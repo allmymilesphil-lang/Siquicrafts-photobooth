@@ -15,6 +15,7 @@ type Screen =
   | { kind: 'pass'; token: string };
 
 const tokenFromHash = () => /(?:^#|&)p=([A-Za-z0-9_-]{20,64})/.exec(location.hash)?.[1] ?? null;
+const standalone = typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true);
 const fmtDate = (iso: string) => new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium' }).format(new Date(iso));
 
 export function App() {
@@ -189,6 +190,9 @@ function Home({ catalog, onStart, onOpen }: { catalog: AppCatalog; onStart: () =
         </section>
       )}
       <p className="muted small center">Your design is kept for 7 days. Your photos are never shown publicly.</p>
+      {!standalone && (
+        <p className="muted small center">Tip: add this page to your Home Screen (Share or ⋮ menu, then Add to Home Screen) to open it like an app.</p>
+      )}
     </Shell>
   );
 }

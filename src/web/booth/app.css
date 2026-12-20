@@ -287,3 +287,11 @@ body {
   border-radius: 14px;
   background: #f4efe8;
 }
+
+/* Opened from the Home Screen (full screen): keep the header clear of the phone's status bar. */
+.top {
+  padding-top: max(12px, env(safe-area-inset-top));
+}
+.bmain {
+  padding-bottom: max(64px, env(safe-area-inset-bottom));
+}
