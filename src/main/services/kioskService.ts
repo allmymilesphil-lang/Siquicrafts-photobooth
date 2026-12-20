@@ -2,10 +2,11 @@ import type { KioskConfig } from '@shared/schemas/booth';
 import type { Repos } from './context';
 import type { SettingsService } from './settingsService';
 import { assetUrl } from './assetService';
+import type { KioskStickerPack } from '@shared/schemas/stickerPacks';
 
 /** Display configuration for the customer kiosk. Deliberately excludes any admin or customer data. */
 export class KioskService {
-  constructor(private repos: Repos, private settings: SettingsService) {}
+  constructor(private repos: Repos, private settings: SettingsService, private stickerPacks: () => KioskStickerPack[] = () => []) {}
 
   config(): KioskConfig {
     const op = this.repos.operating.get();
@@ -25,6 +26,7 @@ export class KioskService {
       showConsentNotice: kiosk.showConsentNotice,
       consentNotice: kiosk.consentNotice,
       stickersEnabled: kiosk.stickersEnabled,
+      stickerPacks: kiosk.stickersEnabled ? this.stickerPacks() : [],
       passportStamp: kiosk.passportStamp,
       stampPlace: ev && ev.status === 'active' ? ev.name.slice(0, 40) : kiosk.stampPlace
     };

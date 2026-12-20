@@ -14,6 +14,7 @@ import { TemplateService } from './templateService';
 import { SessionService } from './sessionService';
 import { DeviceService } from './deviceService';
 import { ProductService } from './productService';
+import { StickerService } from './stickerService';
 import { PrintService } from './printService';
 import { randomUUID } from 'node:crypto';
 import { DeliveryService, type SecretBox } from './deliveryService';
@@ -44,7 +45,8 @@ export function createContainer(opts: ContainerOptions) {
   const assets = new AssetService(repos, join(opts.dataDir, 'assets'));
   const templates = new TemplateService(repos, assets);
   templates.seed();
-  const kiosk = new KioskService(repos, settings);
+  const stickers = new StickerService(repos, assets);
+  const kiosk = new KioskService(repos, settings, () => stickers.kioskPacks());
   const devices = new DeviceService(settings);
   const products = new ProductService(repos);
   const sessions = new SessionService(repos, settings, templates, kiosk, products, boothId, join(opts.dataDir, 'sessions'));
@@ -74,7 +76,8 @@ export function createContainer(opts: ContainerOptions) {
     printing,
     delivery,
     assets,
-    templates
+    templates,
+    stickers
   };
 }
 export type Container = ReturnType<typeof createContainer>;

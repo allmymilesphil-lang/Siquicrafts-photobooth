@@ -82,3 +82,7 @@ galleries show exactly what was produced even after a template is edited.
 ## Print fine-tuning (migration 006)
 
 `print_profiles` gains `offset_x_mm`, `offset_y_mm` (move the printed page right/down, −10 to 10 mm) and `scale_pct` (90 to 110 %, default 100). Borderless printers place the page slightly differently; staff set these after a test print. Changing them clears the profile's confirmed test print.
+
+## Sticker packs (migration 007)
+
+`sticker_packs` (name unique, `enabled`, order) and `custom_stickers` (pack, `asset_id`, name, order). Sticker images are PNG assets of kind `sticker` (content-addressed like template artwork). Guests place them as `custom:<sticker id>`; the main process only accepts ids from enabled packs. Deleting a pack does not change prints already made, because stickers are part of the saved print image. Built-in island stickers are code (`src/shared/stickers.ts`), not rows.

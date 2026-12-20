@@ -312,6 +312,16 @@ app.whenReady().then(async () => {
       const r = adminWindow ? await dialog.showOpenDialog(adminWindow, opts) : await dialog.showOpenDialog(opts);
       return r.canceled ? null : (r.filePaths[0] ?? null);
     },
+    pickImageFiles: async () => {
+      if (e2eDialogDir) return process.env.SQC_E2E_PICK_STICKERS ? process.env.SQC_E2E_PICK_STICKERS.split('|') : [];
+      const opts = {
+        title: 'Add stickers (PNG with transparent background)',
+        properties: ['openFile' as const, 'multiSelections' as const],
+        filters: [{ name: 'PNG images', extensions: ['png'] }]
+      };
+      const r = adminWindow ? await dialog.showOpenDialog(adminWindow, opts) : await dialog.showOpenDialog(opts);
+      return r.canceled ? [] : r.filePaths.slice(0, 60);
+    },
     pickTemplateFile: async () => {
       if (e2eDialogDir) return process.env.SQC_E2E_PICK_TEMPLATE ?? null;
       const opts = { title: 'Import template', properties: ['openFile' as const], filters: [{ name: 'SiquiCrafts template', extensions: ['json'] }] };

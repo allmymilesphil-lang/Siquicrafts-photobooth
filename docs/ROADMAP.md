@@ -54,6 +54,7 @@
   (Settings → Kiosk → Photo filters).
 - Island stickers (12 original vector stickers: add, drag, resize, turn, remove; max 12 per print) and a passport
   stamp with the place (or event name) and date, drawn into the final print. Settings → Kiosk.
+- Stickers page: upload your own sticker packs (transparent PNG), turn packs on or off; guests see each pack as a tab.
 - Final print rendered at full resolution (e.g. 600×1800 px for a 2×6 strip) and saved with the original photos.
   The number of photos comes from the chosen design.
 - Sessions page (filters, session code search, details, Save print file, delete photos) and Photo Gallery.

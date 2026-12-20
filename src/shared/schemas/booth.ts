@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { idSchema } from './common';
 import type { SessionConfig } from './sessionConfig';
+import type { KioskStickerPack } from './stickerPacks';
 
 export const OPERATING_MODES = ['tourist', 'event'] as const;
 export type OperatingMode = (typeof OPERATING_MODES)[number];
@@ -40,6 +41,8 @@ export interface KioskConfig {
   camera: { deviceId: string; width: number; height: number };
   hideCursor: boolean;
   stickersEnabled: boolean;
+  /** Uploaded sticker packs that are turned on (shown after the built-in island stickers). */
+  stickerPacks: KioskStickerPack[];
   passportStamp: boolean;
   /** Place shown on the passport stamp: the event name in Event Mode, otherwise the Tourist Mode place. */
   stampPlace: string;

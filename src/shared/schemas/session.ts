@@ -26,7 +26,7 @@ export const savePhotoSchema = z.object({
 /** What the customer chose. Checked against the template's permissions in the main process. */
 /** A sticker a guest placed on their print, in template pixels (center point). */
 export const placedStickerSchema = z.object({
-  id: z.enum([...STICKER_IDS, STAMP_ID] as [string, ...string[]]),
+  id: z.union([z.enum([...STICKER_IDS, STAMP_ID] as [string, ...string[]]), z.string().regex(/^custom:[0-9a-f-]{36}$/i)]),
   x: z.number().min(-1000).max(20000),
   y: z.number().min(-1000).max(20000),
   size: z.number().min(20).max(5000),

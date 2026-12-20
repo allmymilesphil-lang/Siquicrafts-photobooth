@@ -1,0 +1,8 @@
+.spack__title { display: inline-flex; align-items: center; gap: 10px; }
+.spack__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; }
+.sgrid__item { position: relative; margin: 0; padding: 10px; border: 1px solid var(--color-border); border-radius: 12px; background: repeating-conic-gradient(#f3efe6 0% 25%, #fff 0% 50%) 50% / 16px 16px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.sgrid__item img { width: 72px; height: 72px; object-fit: contain; }
+.sgrid__item figcaption { font-size: 12px; text-align: center; color: var(--color-text-muted); overflow-wrap: anywhere; background: rgba(255, 255, 255, 0.85); border-radius: 6px; padding: 0 4px; }
+.sgrid__remove { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--color-border); background: #fff; cursor: pointer; font-size: 16px; line-height: 1; color: var(--color-text-muted); }
+.sgrid__remove:hover { color: #c0392b; border-color: #c0392b; }

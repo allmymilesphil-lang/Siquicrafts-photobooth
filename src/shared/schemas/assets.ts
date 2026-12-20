@@ -6,7 +6,8 @@ export const ASSET_KINDS = [
   'template_overlay',
   'template_logo',
   'template_decoration',
-  'template_preview'
+  'template_preview',
+  'sticker'
 ] as const;
 export type AssetKind = (typeof ASSET_KINDS)[number];
 

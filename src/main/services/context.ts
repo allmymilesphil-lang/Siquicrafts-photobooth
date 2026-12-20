@@ -11,6 +11,7 @@ import { SessionsRepo } from '../db/repositories/sessionsRepo';
 import { ProductsRepo } from '../db/repositories/productsRepo';
 import { PrintingRepo } from '../db/repositories/printingRepo';
 import { DeliveryRepo } from '../db/repositories/deliveryRepo';
+import { StickersRepo } from '../db/repositories/stickersRepo';
 import { SecretsRepo, UsersRepo } from '../db/repositories/usersRepo';
 
 /** Repositories bundled for services. Created once per database connection. */
@@ -30,7 +31,8 @@ export function createRepos(db: Db) {
     sessions: new SessionsRepo(db),
     products: new ProductsRepo(db),
     printing: new PrintingRepo(db),
-    delivery: new DeliveryRepo(db)
+    delivery: new DeliveryRepo(db),
+    stickers: new StickersRepo(db)
   };
 }
 export type Repos = ReturnType<typeof createRepos>;

@@ -11,7 +11,7 @@ import { loadImage } from './renderTemplate';
  */
 export type StickerImages = Map<string, HTMLImageElement>;
 
-export async function loadStickerImages(): Promise<StickerImages> {
+export async function loadStickerImages(extra: { key: string; url: string }[] = []): Promise<StickerImages> {
   const out: StickerImages = new Map();
   // Fonts used by the passport stamp.
   await Promise.all(['400 20px "Bebas Neue"', '700 20px "Plus Jakarta Sans Variable"'].map((f) => document.fonts.load(f).catch(() => [])));
@@ -21,6 +21,15 @@ export async function loadStickerImages(): Promise<StickerImages> {
         out.set(s.id, await loadImage(stickerDataUrl(s)));
       } catch {
         // A sticker that fails to load is skipped; the rest still work.
+      }
+    })
+  );
+  await Promise.all(
+    extra.map(async (s) => {
+      try {
+        out.set(s.key, await loadImage(s.url));
+      } catch {
+        // Skipped, as above.
       }
     })
   );
@@ -111,7 +120,13 @@ export function drawStickers(ctx: CanvasRenderingContext2D, layout: TemplateLayo
     if (s.id === STAMP_ID) drawStamp(ctx, s.size, opts.stamp);
     else {
       const img = opts.images.get(s.id);
-      if (img) ctx.drawImage(img, -s.size / 2, -s.size / 2, s.size, s.size);
+      if (img) {
+        // Uploaded stickers may not be square: fit inside the size box, keeping their shape.
+        const k = s.size / Math.max(img.naturalWidth || 1, img.naturalHeight || 1);
+        const w = (img.naturalWidth || s.size) * k;
+        const h = (img.naturalHeight || s.size) * k;
+        ctx.drawImage(img, -w / 2, -h / 2, w, h);
+      }
     }
     if (opts.selected === i) {
       ctx.setLineDash([12 / opts.scale, 8 / opts.scale]);

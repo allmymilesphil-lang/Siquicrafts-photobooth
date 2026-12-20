@@ -9,6 +9,7 @@ import type { BoothEvent, EventListItem } from '../schemas/event';
 import { EVENT_STATUSES, eventInputSchema, eventListFilterSchema } from '../schemas/event';
 import { SETTINGS_SECTIONS, type SettingsMap, type SettingsSection } from '../schemas/settings';
 import { ASSET_KINDS, type StoredAsset } from '../schemas/assets';
+import { stickerPackInputSchema, type StickerPack } from '../schemas/stickerPacks';
 import type { PrintFormat } from '../schemas/printFormat';
 import {
   TEMPLATE_STATUSES,
@@ -147,6 +148,13 @@ export const IPC = {
   'sessions:deletePhotos': ch<SessionDetail>()(byId, 'admin', 'sessions.delete'),
 
   // Products and prices (entered by SiquiCrafts).
+  // Uploaded sticker packs (SiquiCrafts' own or licensed artwork).
+  'stickers:list': ch<StickerPack[]>()(none, 'admin', 'booth.view'),
+  'stickers:savePack': ch<StickerPack>()(z.object({ id: idSchema.nullable(), input: stickerPackInputSchema }), 'admin', 'templates.manage'),
+  'stickers:setPackEnabled': ch<StickerPack>()(z.object({ id: idSchema, enabled: z.boolean() }), 'admin', 'templates.manage'),
+  'stickers:deletePack': ch<{ ok: true }>()(byId, 'admin', 'templates.manage'),
+  'stickers:importFiles': ch<{ pack: StickerPack; added: number; skipped: { file: string; reason: string }[] } | null>()(byId, 'admin', 'templates.manage'),
+  'stickers:remove': ch<StickerPack>()(byId, 'admin', 'templates.manage'),
   'products:list': ch<Product[]>()(z.object({ includeArchived: z.boolean().default(false) }), 'admin', 'booth.view'),
   'products:save': ch<Product>()(z.object({ id: idSchema.nullable(), input: productInputSchema }), 'admin', 'products.manage'),
   'products:setStatus': ch<Product>()(z.object({ id: idSchema, status: z.enum(PRODUCT_STATUSES) }), 'admin', 'products.manage'),

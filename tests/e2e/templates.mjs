@@ -19,6 +19,7 @@ const env = {
   SQC_E2E_DIALOG_DIR: dialogDir,
   SQC_E2E_PICK_FILE: join(process.cwd(), 'tests/e2e/fixtures/demo-frame.png'),
   SQC_E2E_PICK_TEMPLATE: exportedTemplate,
+  SQC_E2E_PICK_STICKERS: join(process.cwd(), 'tests/e2e/fixtures/demo-sticker.png'),
   // Chromium's built-in fake webcam (moving test pattern). Test-only; never used by the real booth.
   SQC_E2E_FAKE_CAMERA: '1',
   // A stand-in printer whose jobs are written to dialogDir as JSON. Test-only.
@@ -205,6 +206,20 @@ try {
   await page.getByRole('button', { name: 'Turn off camera' }).click();
   step('devices: camera test');
 
+  // Stickers: make an uploaded pack (demonstration sticker) next to the built-in island stickers
+  await navTo('Stickers');
+  await page.getByText('No sticker packs yet').waitFor();
+  await page.getByRole('button', { name: 'New sticker pack' }).first().click();
+  await page.getByLabel('Pack name').fill('DEMO Party');
+  await page.getByRole('button', { name: 'Create pack' }).click();
+  await toast('Sticker pack created');
+  await page.getByRole('button', { name: 'Add stickers to DEMO Party' }).click();
+  await toast('1 sticker added to DEMO Party');
+  await page.getByRole('img', { name: 'demo sticker' }).waitFor();
+  await page.waitForTimeout(300);
+  await shot('29b-sticker-packs');
+  step('stickers: uploaded pack with a PNG sticker');
+
   // Booth session in Tourist Mode: the only public enabled design opens straight to the camera
   await navTo('Launch Photo Booth');
   const kp = app.waitForEvent('window');
@@ -253,6 +268,9 @@ try {
   await kiosk.getByRole('button', { name: 'Add Fireflies sticker' }).click();
   await kiosk.getByRole('button', { name: 'Remove' }).click();
   await kiosk.getByRole('button', { name: 'Add Palm tree sticker' }).click();
+  // Uploaded pack shows as its own tab
+  await kiosk.getByRole('group', { name: 'Sticker packs' }).getByRole('button', { name: 'DEMO Party' }).click();
+  await kiosk.getByRole('button', { name: 'Add demo sticker sticker' }).click();
   await kiosk.getByRole('button', { name: 'Looks good' }).click();
   await kiosk.waitForTimeout(300);
   await kshot('32b-kiosk-stickers');

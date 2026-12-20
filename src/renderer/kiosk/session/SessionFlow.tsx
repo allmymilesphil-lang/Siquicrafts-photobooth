@@ -70,6 +70,7 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
   const [custom, setCustom] = useState<Customization>({ customerName: '', personalMessage: '', showDate: true, color: null, filter: 'original', stickers: [] });
   const [stickerImgs, setStickerImgs] = useState<StickerImages>(new Map());
   const [selected, setSelected] = useState<number | null>(null);
+  const [pack, setPack] = useState<string>('island');
   const sessionDate = useRef(new Date());
   const [typing, setTyping] = useState<'customerName' | 'personalMessage' | null>(null);
 
@@ -130,7 +131,7 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
       }
       const [imgs, stickerSet] = await Promise.all([
         loadLayoutImages(started.template.layout, started.template.assetUrls),
-        loadStickerImages(),
+        loadStickerImages(cfg.current.stickerPacks.flatMap((pk) => pk.stickers)),
         ensureFonts(started.template.layout)
       ]);
       if (!alive.current) return;
@@ -587,21 +588,36 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
           {(config.stickersEnabled || config.passportStamp) && (
             <section>
               <h2 className="review__label">
-                Island stickers <span>· tap to add, drag on your photo to move</span>
+                Stickers <span>· tap to add, drag on your photo to move</span>
               </h2>
+              {config.stickersEnabled && config.stickerPacks.length > 0 && (
+                <div className="chips sticker-packs" role="group" aria-label="Sticker packs">
+                  <button type="button" className="chip" aria-pressed={pack === 'island'} onClick={() => setPack('island')}>
+                    Island
+                  </button>
+                  {config.stickerPacks.map((pk) => (
+                    <button key={pk.id} type="button" className="chip" aria-pressed={pack === pk.id} onClick={() => setPack(pk.id)}>
+                      {pk.name}
+                    </button>
+                  ))}
+                </div>
+              )}
               {config.stickersEnabled && (
                 <div className="stickers" role="group" aria-label="Stickers">
-                  {STICKERS.map((st) => (
+                  {(pack === 'island' || !config.stickerPacks.some((pk) => pk.id === pack)
+                    ? STICKERS.map((st) => ({ key: st.id, name: st.name, url: stickerDataUrl(st) }))
+                    : config.stickerPacks.find((pk) => pk.id === pack)!.stickers
+                  ).map((st) => (
                     <button
-                      key={st.id}
+                      key={st.key}
                       type="button"
                       className="sticker-btn"
                       aria-label={`Add ${st.name} sticker`}
                       title={st.name}
-                      disabled={stickerCount >= MAX_STICKERS}
-                      onClick={() => addSticker(st.id)}
+                      disabled={stickerCount >= MAX_STICKERS || !stickerImgs.has(st.key)}
+                      onClick={() => addSticker(st.key)}
                     >
-                      <img src={stickerDataUrl(st)} alt="" />
+                      <img src={st.url} alt="" />
                     </button>
                   ))}
                   {config.passportStamp && !hasStamp && (

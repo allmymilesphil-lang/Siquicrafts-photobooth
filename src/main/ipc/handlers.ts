@@ -9,6 +9,8 @@ export interface ShellDeps {
   launchKiosk: () => boolean;
   closeKiosk: () => void;
   pickImageFile: () => Promise<string | null>;
+  /** Several images at once (sticker packs). Empty when cancelled. */
+  pickImageFiles: () => Promise<string[]>;
   pickTemplateFile: () => Promise<string | null>;
   saveFile: (defaultName: string, filters: Array<{ name: string; extensions: string[] }>, data: Buffer | string) => Promise<boolean>;
   openPath: (p: string) => void;
@@ -133,6 +135,16 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
       return changed(c.sessions.get(i.id));
     },
 
+    'stickers:list': () => c.stickers.list(),
+    'stickers:savePack': (i: In<'stickers:savePack'>) => changed(c.stickers.savePack(i.id, i.input, actor())),
+    'stickers:setPackEnabled': (i: In<'stickers:setPackEnabled'>) => changed(c.stickers.setPackEnabled(i.id, i.enabled, actor())),
+    'stickers:deletePack': (i: In<'stickers:deletePack'>) => (c.stickers.deletePack(i.id, actor()), changed({ ok: true as const })),
+    'stickers:importFiles': async (i: In<'stickers:importFiles'>) => {
+      c.stickers.get(i.id);
+      const files = await shell.pickImageFiles();
+      return files.length ? changed(c.stickers.importFiles(i.id, files, actor())) : null;
+    },
+    'stickers:remove': (i: In<'stickers:remove'>) => changed(c.stickers.removeSticker(i.id, actor())),
     'products:list': (i: In<'products:list'>) => c.products.list(i.includeArchived),
     'products:save': (i: In<'products:save'>) => changed(c.products.save(i.id, i.input, actor())),
     'products:setStatus': (i: In<'products:setStatus'>) => changed(c.products.setStatus(i.id, i.status, actor())),
