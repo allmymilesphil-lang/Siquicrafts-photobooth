@@ -6,7 +6,7 @@ This repository holds the booth computer's application: a private admin dashboar
 customer kiosk. It is built so a cloud backend and the future SiquiCrafts customer app can connect later
 without rebuilding it.
 
-> **Status: Phase 4b (QR photo delivery) built; its cloud part is not live yet.** See [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status: Phase 4b (QR photo delivery) complete; the cloud part is live, the website page is waiting to be published.** See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
 
