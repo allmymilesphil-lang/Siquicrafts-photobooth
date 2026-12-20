@@ -214,6 +214,15 @@ function KioskTab({ all }: { all: SettingsMap }) {
           <SelectField label="Starts with" value={k.defaultPhotoFilter} onChange={(e) => set({ defaultPhotoFilter: e.target.value as PhotoFilter })} options={k.photoFilters.map((f) => ({ value: f, label: PHOTO_FILTER_LABEL[f] }))} />
         </div>
       </Card>
+      <Card title="Island stickers and passport stamp" subtitle="Guests decorate their print on the Make it yours screen. All sticker art is original SiquiCrafts artwork.">
+        <div className="stack">
+          <div className="toggle-list">
+            <Toggle label="Island stickers" description="12 stickers (hibiscus, palm tree, sea turtle, fireflies and more). Guests can add, move, resize, turn and remove them." checked={k.stickersEnabled} onChange={(v) => set({ stickersEnabled: v })} />
+            <Toggle label="Passport stamp" description="A blue entry stamp with the place and today's date, added to every print. Guests can move or remove it." checked={k.passportStamp} onChange={(v) => set({ passportStamp: v })} />
+          </div>
+          <TextField label="Stamp place" value={k.stampPlace} onChange={(e) => set({ stampPlace: e.target.value })} error={s.errors.stampPlace} disabled={!k.passportStamp} hint="Used in Tourist Mode. During an event, the stamp shows the event name instead." />
+        </div>
+      </Card>
       <SaveRow s={s} />
       <Card title="Kiosk exit PIN" subtitle="Staff tap the top-left corner of the booth screen 5 times (or press Ctrl+Shift+E, Cmd+Shift+E on a Mac), then enter this PIN">
         <form

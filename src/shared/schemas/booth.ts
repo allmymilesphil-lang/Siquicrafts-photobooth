@@ -39,6 +39,10 @@ export interface KioskConfig {
   thankYouSeconds: number;
   camera: { deviceId: string; width: number; height: number };
   hideCursor: boolean;
+  stickersEnabled: boolean;
+  passportStamp: boolean;
+  /** Place shown on the passport stamp: the event name in Event Mode, otherwise the Tourist Mode place. */
+  stampPlace: string;
 }
 
 export type HardwareState = 'connected' | 'disconnected' | 'not_configured' | 'simulated';

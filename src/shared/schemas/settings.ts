@@ -48,7 +48,13 @@ export const kioskSettingsSchema = z.object({
   consentNotice: optionalText(600, 'Consent notice'),
   /** Looks guests can choose after their photos, for every design. Built into the booth (not per template). */
   photoFilters: z.array(z.enum(PHOTO_FILTERS)).min(1, 'Choose at least one filter'),
-  defaultPhotoFilter: z.enum(PHOTO_FILTERS)
+  defaultPhotoFilter: z.enum(PHOTO_FILTERS),
+  /** Island stickers guests can add on the "Make it yours" screen. */
+  stickersEnabled: z.boolean(),
+  /** Travel-style stamp with the place and date, added to each print (guests can move or remove it). */
+  passportStamp: z.boolean(),
+  /** Place on the stamp in Tourist Mode (events use the event name). */
+  stampPlace: trimmed(1, 40, 'Stamp place')
 });
 
 export const CAPTURE_RESOLUTIONS = ['1280x720', '1920x1080', '3840x2160'] as const;
@@ -128,7 +134,10 @@ export const DEFAULT_SETTINGS: SettingsMap = {
     consentNotice:
       'Your photos stay private. We keep them only to print and deliver your keepsakes, and they are deleted after the retention period.',
     photoFilters: [...PHOTO_FILTERS],
-    defaultPhotoFilter: 'original'
+    defaultPhotoFilter: 'original',
+    stickersEnabled: true,
+    passportStamp: true,
+    stampPlace: 'Siquijor Island'
   },
   hardware: { cameraDeviceId: '', cameraLabel: '', captureResolution: '1920x1080', kioskDisplay: 'auto', hideCursor: false },
   delivery: DEFAULT_QR_DELIVERY,

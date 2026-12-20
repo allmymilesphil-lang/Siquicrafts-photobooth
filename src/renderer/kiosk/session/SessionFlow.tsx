@@ -21,6 +21,9 @@ import { QrCode } from '../../components/QrCode';
 import type { KioskDelivery } from '@shared/schemas/delivery';
 import { SHARE_MAX_SIDE } from '@shared/schemas/delivery';
 import { formatCalendarDate, manilaDate } from '@shared/util/time';
+import { MAX_STICKERS, STAMP_ID, STICKERS, stickerDataUrl } from '@shared/stickers';
+import type { PlacedSticker } from '@shared/schemas/session';
+import { defaultStamp, drawStickers, hitSticker, loadStickerImages, type StampInfo, type StickerImages } from '../../rendering/stickers';
 
 type Step =
   | { kind: 'product' }
@@ -64,7 +67,10 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
   const [flash, setFlash] = useState(false);
   const [justTaken, setJustTaken] = useState<string | null>(null);
   const [shotLabel, setShotLabel] = useState('');
-  const [custom, setCustom] = useState<Customization>({ customerName: '', personalMessage: '', showDate: true, color: null, filter: 'original' });
+  const [custom, setCustom] = useState<Customization>({ customerName: '', personalMessage: '', showDate: true, color: null, filter: 'original', stickers: [] });
+  const [stickerImgs, setStickerImgs] = useState<StickerImages>(new Map());
+  const [selected, setSelected] = useState<number | null>(null);
+  const sessionDate = useRef(new Date());
   const [typing, setTyping] = useState<'customerName' | 'personalMessage' | null>(null);
 
   const video = useRef<HTMLVideoElement>(null);
@@ -122,10 +128,17 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
         problem('The camera is not available', 'Please ask our staff for help.');
         return;
       }
-      const [imgs] = await Promise.all([loadLayoutImages(started.template.layout, started.template.assetUrls), ensureFonts(started.template.layout)]);
+      const [imgs, stickerSet] = await Promise.all([
+        loadLayoutImages(started.template.layout, started.template.assetUrls),
+        loadStickerImages(),
+        ensureFonts(started.template.layout)
+      ]);
       if (!alive.current) return;
       const p = started.template.permissions;
       setImages(imgs);
+      setStickerImgs(stickerSet);
+      setSelected(null);
+      sessionDate.current = new Date();
       setSession(started);
       setPhotos(new Map());
       setRetakesUsed(0);
@@ -134,7 +147,8 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
         personalMessage: '',
         showDate: p.date !== 'hidden',
         color: p.colors === 'presets' ? (p.colorPresets[0] ?? null) : null,
-        filter: p.defaultFilter
+        filter: p.defaultFilter,
+        stickers: cfg.current.passportStamp ? [defaultStamp(started.template.layout)] : []
       });
       setStep({ kind: 'ready' });
     },
@@ -244,11 +258,50 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
       customerName: p.customerName === 'editable' ? custom.customerName.trim() : '',
       personalMessage: p.personalMessage === 'editable' ? custom.personalMessage.trim() : '',
       showDate: custom.showDate,
-      date: new Date(),
+      date: sessionDate.current,
       eventName: session.eventName ?? undefined,
       customerColor: custom.color
     };
   }, [session, custom]);
+  const stamp = useMemo<StampInfo>(() => ({ place: config.stampPlace, date: sessionDate.current }), [config.stampPlace, session]);
+
+  /* ---------- Stickers ---------- */
+  const setStickers = (fn: (list: PlacedSticker[]) => PlacedSticker[]) => setCustom((c) => ({ ...c, stickers: fn(c.stickers) }));
+  const stickerCount = custom.stickers.filter((s) => s.id !== STAMP_ID).length;
+  const hasStamp = custom.stickers.some((s) => s.id === STAMP_ID);
+  const addSticker = (id: string) => {
+    if (!session || stickerCount >= MAX_STICKERS) return;
+    const l = session.template.layout;
+    const size = Math.round(Math.min(l.widthPx, l.heightPx) * 0.3);
+    // Each new sticker lands a little lower than the last so they don't stack exactly.
+    const n = stickerCount % 6;
+    const st: PlacedSticker = { id, x: Math.round(l.widthPx / 2), y: Math.round(l.heightPx * (0.2 + n * 0.12)), size, rotation: 0 };
+    setCustom((c) => {
+      setSelected(c.stickers.length);
+      return { ...c, stickers: [...c.stickers, st] };
+    });
+  };
+  const addStamp = () => {
+    if (!session || hasStamp) return;
+    setCustom((c) => {
+      setSelected(c.stickers.length);
+      return { ...c, stickers: [...c.stickers, defaultStamp(session.template.layout)] };
+    });
+  };
+  const changeSelected = (fn: (s: PlacedSticker) => PlacedSticker | null) => {
+    if (selected === null) return;
+    setStickers((list) => {
+      const cur = list[selected];
+      if (!cur) return list;
+      const next = fn(cur);
+      if (!next) return list.filter((_, i) => i !== selected);
+      return list.map((s, i) => (i === selected ? next : s));
+    });
+    keepAlive();
+  };
+  const maxSize = session ? Math.min(session.template.layout.widthPx, session.template.layout.heightPx) : 1000;
+  const resize = (k: number) =>
+    changeSelected((s) => ({ ...s, size: Math.round(Math.max(Math.max(40, maxSize * 0.12), Math.min(maxSize * 0.9, s.size * k))) }));
 
   const finish = async () => {
     if (!session) return;
@@ -261,6 +314,7 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
       const full = new Map<number, Drawable>();
       for (const [i, c] of photos) full.set(i, applyFilter(c, custom.filter));
       const canvas = renderToCanvas(session.template.layout, { scale: 1, includeBleed: true, images, photos: full, values });
+      drawStickers(canvas.getContext('2d')!, session.template.layout, custom.stickers, { scale: 1, includeBleed: true, images: stickerImgs, stamp });
       // A smaller JPEG copy for QR download; the full PNG stays on the booth for printing.
       const shareJpeg = previewCopy(canvas, SHARE_MAX_SIDE).toDataURL('image/jpeg', 0.85).split(',')[1] ?? null;
       const r = await api('kiosk:completeSession', { sessionId: session.sessionId, customization: custom, finalPng: await canvasToPngBase64(canvas), shareJpeg });
@@ -481,7 +535,22 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
     <div className="ks ks--review" style={theme}>
       <div className="review">
         <div className="review__preview">
-          <LivePreview session={session} images={images} photos={photos} filter={custom.filter} values={values} />
+          <LivePreview
+            session={session}
+            images={images}
+            photos={photos}
+            filter={custom.filter}
+            values={values}
+            stickers={custom.stickers}
+            stickerImages={stickerImgs}
+            stamp={stamp}
+            selected={selected}
+            onSelect={setSelected}
+            onMove={(i, x, y) => {
+              keepAlive();
+              setStickers((list) => list.map((s, k) => (k === i ? { ...s, x: Math.round(x), y: Math.round(y) } : s)));
+            }}
+          />
         </div>
         <div className="review__side">
           <h1 className="ks__title">Make it yours</h1>
@@ -512,6 +581,68 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
                   </button>
                 ))}
               </div>
+            </section>
+          )}
+
+          {(config.stickersEnabled || config.passportStamp) && (
+            <section>
+              <h2 className="review__label">
+                Island stickers <span>· tap to add, drag on your photo to move</span>
+              </h2>
+              {config.stickersEnabled && (
+                <div className="stickers" role="group" aria-label="Stickers">
+                  {STICKERS.map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      className="sticker-btn"
+                      aria-label={`Add ${st.name} sticker`}
+                      title={st.name}
+                      disabled={stickerCount >= MAX_STICKERS}
+                      onClick={() => addSticker(st.id)}
+                    >
+                      <img src={stickerDataUrl(st)} alt="" />
+                    </button>
+                  ))}
+                  {config.passportStamp && !hasStamp && (
+                    <button type="button" className="sticker-btn sticker-btn--stamp" aria-label="Add passport stamp" title="Passport stamp" onClick={addStamp}>
+                      <Icon name="check" size={20} /> Stamp
+                    </button>
+                  )}
+                </div>
+              )}
+              {!config.stickersEnabled && config.passportStamp && !hasStamp && (
+                <button type="button" className="chip" onClick={addStamp}>
+                  Add passport stamp
+                </button>
+              )}
+              {selected !== null && custom.stickers[selected] && (
+                <div className="chips sticker-tools" role="group" aria-label="Selected sticker">
+                  <button type="button" className="chip" onClick={() => resize(1.2)}>
+                    Bigger
+                  </button>
+                  <button type="button" className="chip" onClick={() => resize(1 / 1.2)}>
+                    Smaller
+                  </button>
+                  <button type="button" className="chip" onClick={() => changeSelected((s) => ({ ...s, rotation: ((s.rotation + 15 + 180) % 360) - 180 }))}>
+                    Turn
+                  </button>
+                  <button
+                    type="button"
+                    className="chip"
+                    onClick={() => {
+                      changeSelected(() => null);
+                      setSelected(null);
+                    }}
+                  >
+                    Remove
+                  </button>
+                  <button type="button" className="chip" onClick={() => setSelected(null)}>
+                    Looks good
+                  </button>
+                </div>
+              )}
+              {stickerCount >= MAX_STICKERS && <p className="review__note">That's the most stickers for one print.</p>}
             </section>
           )}
 
@@ -559,7 +690,14 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
           )}
 
           <div className="review__actions">
-            <button type="button" className="kbtn kbtn--primary" onClick={() => void finish()}>
+            <button
+              type="button"
+              className="kbtn kbtn--primary"
+              onClick={() => {
+                setSelected(null);
+                void finish();
+              }}
+            >
               <Icon name="check" size={30} /> Finish
             </button>
           </div>
@@ -599,14 +737,28 @@ function LivePreview({
   images,
   photos,
   filter,
-  values
+  values,
+  stickers,
+  stickerImages,
+  stamp,
+  selected,
+  onSelect,
+  onMove
 }: {
   session: StartedSession;
   images: Map<string, Drawable>;
   photos: Map<number, HTMLCanvasElement>;
   filter: PhotoFilter;
   values: RenderValues;
+  stickers: PlacedSticker[];
+  stickerImages: StickerImages;
+  stamp: StampInfo;
+  selected: number | null;
+  onSelect: (i: number | null) => void;
+  onMove: (i: number, x: number, y: number) => void;
 }) {
+  const fitRef = useRef(1);
+  const drag = useRef<{ i: number; dx: number; dy: number; pointer: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLCanvasElement>(null);
   const small = useMemo(() => {
@@ -634,11 +786,50 @@ function LivePreview({
     c.height = size.height;
     c.style.width = `${size.width / dpr}px`;
     c.style.height = `${size.height / dpr}px`;
-    drawLayout(c.getContext('2d')!, layout, { scale: fit * dpr, includeBleed: false, images, photos: small, values });
-  }, [session, images, small, values, boxSize]);
+    fitRef.current = fit;
+    const ctx = c.getContext('2d')!;
+    drawLayout(ctx, layout, { scale: fit * dpr, includeBleed: false, images, photos: small, values });
+    drawStickers(ctx, layout, stickers, { scale: fit * dpr, includeBleed: false, images: stickerImages, stamp, selected });
+  }, [session, images, small, values, boxSize, stickers, stickerImages, stamp, selected]);
+
+  /** Pointer position in template pixels. */
+  const toTemplate = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / fitRef.current, y: (e.clientY - r.top) / fitRef.current };
+  };
+  const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const p = toTemplate(e);
+    const i = hitSticker(stickers, p.x, p.y);
+    if (i < 0) {
+      onSelect(null);
+      return;
+    }
+    const s = stickers[i]!;
+    drag.current = { i, dx: p.x - s.x, dy: p.y - s.y, pointer: e.pointerId };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    onSelect(i);
+  };
+  const onMoveEvt = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const d = drag.current;
+    if (!d || d.pointer !== e.pointerId) return;
+    const p = toTemplate(e);
+    const l = session.template.layout;
+    onMove(d.i, Math.max(0, Math.min(l.widthPx, p.x - d.dx)), Math.max(0, Math.min(l.heightPx, p.y - d.dy)));
+  };
+  const onUp = () => {
+    drag.current = null;
+  };
   return (
     <div ref={box} className="livepreview">
-      <canvas ref={ref} aria-label="Preview of your print" />
+      <canvas
+        ref={ref}
+        aria-label="Preview of your print"
+        style={{ touchAction: 'none' }}
+        onPointerDown={onDown}
+        onPointerMove={onMoveEvt}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
+      />
     </div>
   );
 }

@@ -13,6 +13,7 @@ import {
 import { sessionConfigSchema, type SessionConfig } from '@shared/schemas/sessionConfig';
 import type { PhotoLayer, TemplatePermissions } from '@shared/schemas/template';
 import { AppError } from '@shared/util/result';
+import { MAX_STICKERS, STAMP_ID } from '@shared/stickers';
 import type { SessionFileRow, SessionRow } from '../db/repositories/sessionsRepo';
 import { ASSET_PROTOCOL, sniffImage } from './assetService';
 import type { Actor, Repos } from './context';
@@ -142,7 +143,7 @@ export class SessionService {
     if (!order.every((i) => have.has(i))) throw new AppError('VALIDATION', 'Some photos are missing');
 
     const t = this.templates.get(s.template_id!, s.template_version_id!);
-    const customization = checkCustomization(customizationSchema.parse(rawCustomization), this.boothPermissions(t.permissions));
+    const customization = checkCustomization(customizationSchema.parse(rawCustomization), this.boothPermissions(t.permissions), this.settings.get('kiosk'));
     const buf = decode(finalPng);
     const info = sniffImage(buf);
     if (!info || info.mime !== 'image/png') throw new AppError('VALIDATION', 'The final print must be a PNG image');
@@ -343,7 +344,11 @@ function cleanText(s: string): string {
 }
 
 /** Enforces the template's customer permissions; the kiosk UI follows them too, this is the safety net. */
-export function checkCustomization(c: Customization, p: TemplatePermissions): Customization {
+export function checkCustomization(
+  c: Customization,
+  p: TemplatePermissions,
+  booth: { stickersEnabled: boolean; passportStamp: boolean } = { stickersEnabled: true, passportStamp: true }
+): Customization {
   const name = cleanText(c.customerName);
   const message = cleanText(c.personalMessage);
   if (p.customerName === 'hidden' && name) throw new AppError('VALIDATION', 'This design does not take a name');
@@ -359,5 +364,10 @@ export function checkCustomization(c: Customization, p: TemplatePermissions): Cu
     color = c.color;
   }
   if (!p.filters.includes(c.filter)) throw new AppError('VALIDATION', 'That filter is not available for this design');
-  return { customerName: name, personalMessage: message, showDate, color, filter: c.filter };
+  const stamps = c.stickers.filter((s) => s.id === STAMP_ID).length;
+  if (stamps > 1) throw new AppError('VALIDATION', 'Only one passport stamp per print');
+  if (c.stickers.length - stamps > MAX_STICKERS) throw new AppError('VALIDATION', `At most ${MAX_STICKERS} stickers`);
+  if (stamps && !booth.passportStamp) throw new AppError('VALIDATION', 'The passport stamp is turned off');
+  if (c.stickers.length - stamps > 0 && !booth.stickersEnabled) throw new AppError('VALIDATION', 'Stickers are turned off');
+  return { customerName: name, personalMessage: message, showDate, color, filter: c.filter, stickers: c.stickers };
 }

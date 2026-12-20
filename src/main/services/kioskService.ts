@@ -23,7 +23,10 @@ export class KioskService {
       businessName: business.businessName,
       inactivityTimeoutSeconds: kiosk.inactivityTimeoutSeconds,
       showConsentNotice: kiosk.showConsentNotice,
-      consentNotice: kiosk.consentNotice
+      consentNotice: kiosk.consentNotice,
+      stickersEnabled: kiosk.stickersEnabled,
+      passportStamp: kiosk.passportStamp,
+      stampPlace: ev && ev.status === 'active' ? ev.name.slice(0, 40) : kiosk.stampPlace
     };
     if (ev && ev.status === 'active') {
       return {

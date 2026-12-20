@@ -238,6 +238,26 @@ try {
   await kshot('32-kiosk-review');
   step('kiosk: look, message on the touch keyboard, retake');
 
+  // Island stickers: the passport stamp is already on; add a sticker, resize, turn and drag it.
+  await kiosk.getByRole('group', { name: 'Stickers' }).waitFor();
+  assert.equal(await kiosk.getByRole('button', { name: 'Add passport stamp' }).count(), 0);
+  await kiosk.getByRole('button', { name: 'Add Hibiscus sticker' }).click();
+  await kiosk.getByRole('button', { name: 'Bigger' }).click();
+  await kiosk.getByRole('button', { name: 'Turn' }).click();
+  await kiosk.getByRole('button', { name: 'Add Sea turtle sticker' }).click();
+  const prev = await kiosk.getByLabel('Preview of your print').boundingBox();
+  await kiosk.mouse.move(prev.x + prev.width / 2, prev.y + prev.height * 0.32);
+  await kiosk.mouse.down();
+  await kiosk.mouse.move(prev.x + prev.width * 0.3, prev.y + prev.height * 0.5, { steps: 6 });
+  await kiosk.mouse.up();
+  await kiosk.getByRole('button', { name: 'Add Fireflies sticker' }).click();
+  await kiosk.getByRole('button', { name: 'Remove' }).click();
+  await kiosk.getByRole('button', { name: 'Add Palm tree sticker' }).click();
+  await kiosk.getByRole('button', { name: 'Looks good' }).click();
+  await kiosk.waitForTimeout(300);
+  await kshot('32b-kiosk-stickers');
+  step('kiosk: island stickers and passport stamp');
+
   await kiosk.getByRole('button', { name: 'Finish' }).click();
   await kiosk.getByRole('heading', { name: 'All done!' }).waitFor({ timeout: 60_000 });
   const code = (await kiosk.locator('.done__code strong').textContent()).trim();

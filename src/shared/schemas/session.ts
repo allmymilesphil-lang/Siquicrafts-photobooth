@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_STICKERS, STAMP_ID, STICKER_IDS } from '../stickers';
 import { hexColorSchema, idSchema } from './common';
 import type { OperatingMode } from './booth';
 import type { SessionConfig } from './sessionConfig';
@@ -23,12 +24,23 @@ export const savePhotoSchema = z.object({
 });
 
 /** What the customer chose. Checked against the template's permissions in the main process. */
+/** A sticker a guest placed on their print, in template pixels (center point). */
+export const placedStickerSchema = z.object({
+  id: z.enum([...STICKER_IDS, STAMP_ID] as [string, ...string[]]),
+  x: z.number().min(-1000).max(20000),
+  y: z.number().min(-1000).max(20000),
+  size: z.number().min(20).max(5000),
+  rotation: z.number().min(-360).max(360).default(0)
+});
+export type PlacedSticker = z.infer<typeof placedStickerSchema>;
+
 export const customizationSchema = z.object({
   customerName: z.string().max(60).default(''),
   personalMessage: z.string().max(160).default(''),
   showDate: z.boolean().default(true),
   color: hexColorSchema.nullable().default(null),
-  filter: z.enum(PHOTO_FILTERS).default('original')
+  filter: z.enum(PHOTO_FILTERS).default('original'),
+  stickers: z.array(placedStickerSchema).max(MAX_STICKERS + 1).default([])
 });
 export type Customization = z.infer<typeof customizationSchema>;
 

@@ -50,7 +50,10 @@
   booth screen choice (automatic second screen for the touchscreen), hide pointer for touch.
 - Kiosk session: choose a design (skipped when only one), countdown, photos taken automatically, retakes within the
   configured limit, looks (filters the template allows), color presets, name and message on a built-in touch
-  keyboard, optional date, live preview drawn by the shared template renderer.
+  keyboard, optional date, live preview drawn by the shared template renderer. Looks are booth-wide
+  (Settings → Kiosk → Photo filters).
+- Island stickers (12 original vector stickers: add, drag, resize, turn, remove; max 12 per print) and a passport
+  stamp with the place (or event name) and date, drawn into the final print. Settings → Kiosk.
 - Final print rendered at full resolution (e.g. 600×1800 px for a 2×6 strip) and saved with the original photos.
   The number of photos comes from the chosen design.
 - Sessions page (filters, session code search, details, Save print file, delete photos) and Photo Gallery.

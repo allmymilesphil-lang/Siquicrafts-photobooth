@@ -141,6 +141,25 @@ describe('photo sessions', () => {
     expect(c.sessions.get(s.sessionId).customization).toMatchObject({ personalMessage: 'Hi there', color: '#03ae9e', filter: 'bw', showDate: true });
   });
 
+  it('checks island stickers and the passport stamp', () => {
+    const c = testContainer();
+    const t = enabledStrip(c);
+    const s = c.sessions.start(t.id);
+    for (const i of [1, 2, 3]) c.sessions.savePhoto(s.sessionId, i, jpeg());
+    const st = (id: string) => ({ id, x: 300, y: 900, size: 180, rotation: 0 });
+    const stamp = st('passport-stamp');
+    expect(() => c.sessions.complete(s.sessionId, { ...custom, stickers: [stamp, stamp] }, png(600, 1800))).toThrow(/one passport stamp/);
+    expect(() => c.sessions.complete(s.sessionId, { ...custom, stickers: Array.from({ length: 13 }, () => st('turtle')) }, png(600, 1800))).toThrow();
+    expect(() => c.sessions.complete(s.sessionId, { ...custom, stickers: [st('not-a-sticker')] }, png(600, 1800))).toThrow();
+    const kiosk = c.settings.get('kiosk');
+    c.settings.update('kiosk', { ...kiosk, stickersEnabled: false, passportStamp: false }, { userId: null });
+    expect(() => c.sessions.complete(s.sessionId, { ...custom, stickers: [st('hibiscus')] }, png(600, 1800))).toThrow(/sticker/i);
+    expect(() => c.sessions.complete(s.sessionId, { ...custom, stickers: [stamp] }, png(600, 1800))).toThrow(/stamp/);
+    c.settings.update('kiosk', kiosk, { userId: null });
+    c.sessions.complete(s.sessionId, { ...custom, stickers: [st('hibiscus'), stamp] }, png(600, 1800));
+    expect(c.sessions.get(s.sessionId).customization?.stickers).toHaveLength(2);
+  });
+
   it('deletes photos of abandoned sessions and keeps the record', () => {
     const c = testContainer();
     const t = enabledStrip(c);
