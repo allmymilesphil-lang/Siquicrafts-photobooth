@@ -112,7 +112,7 @@
 - Original photos are never uploaded in this version (only the finished print).
 - Syncing events, settings and sales to the cloud is not built; it comes with the customer app.
 
-## Phase 5: Customer app — built, cloud part not applied yet (2026-12-21)
+## Phase 5: Customer app — built, cloud part live (2026-12-21)
 
 Plan: https://claude.ai/artifact/Qy7uA6pUoxTQcz1YegWuht
 
@@ -125,7 +125,7 @@ Plan: https://claude.ai/artifact/Qy7uA6pUoxTQcz1YegWuht
   pass QR with the camera (jsQR) or takes the typed code, loads the design (checked against the template's rules)
   and opens the camera; guests can still change everything before printing.
 - Cloud: migration `20261221010000_photobooth_customer_app.sql` (catalogs, app assets with a 100 MB cap, passes) and
-  new Edge Function routes. Not applied to the live project yet: needs SiquiCrafts' approval.
+  new Edge Function routes. Applied to the live project with SiquiCrafts' approval on 2026-12-21 and checked there.
 - Tests: 73 unit tests; end-to-end publishes, designs on a phone-sized browser, claims by code (wrong code refused)
   and links the photo to the pass (local fake cloud).
 
