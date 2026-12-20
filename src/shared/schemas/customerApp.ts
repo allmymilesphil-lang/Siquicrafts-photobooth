@@ -69,10 +69,13 @@ export interface AppCatalog {
   defaultFilter: PhotoFilter;
   primaryColor: string;
   accentColor: string;
+  /** Guests may also create their own design from scratch (keeping a published design's photo slots). */
+  ownDesigns?: boolean;
 }
 
 /* ---------- Admin ---------- */
 export const setInAppSchema = z.object({ kind: z.enum(['template', 'stickerPack']), id: idSchema, inApp: z.boolean() });
+export const setOwnDesignsSchema = z.object({ on: z.boolean() });
 
 export interface CustomerAppStatus {
   connected: boolean;
@@ -81,6 +84,8 @@ export interface CustomerAppStatus {
   lastError: string | null;
   /** Changes since the last publish (templates, packs or settings), so staff know to publish again. */
   changedSincePublish: boolean;
+  /** Guests may create their own design from scratch in the app. */
+  ownDesigns: boolean;
   templates: { id: string; name: string; formatName: string; previewUrl: string | null; inApp: boolean; eligible: boolean; reason: string | null }[];
   stickerPacks: { id: string; name: string; count: number; enabled: boolean; inApp: boolean }[];
 }

@@ -87,6 +87,10 @@ export type ImageLayer = z.infer<typeof imageLayerSchema>;
 export type TextLayer = z.infer<typeof textLayerSchema>;
 export type ShapeLayer = z.infer<typeof shapeLayerSchema>;
 
+/** Built-in background patterns (drawn by the renderer, no image files). Used by guests' own designs. */
+export const BACKGROUND_PATTERNS = ['fade', 'dots', 'stripes', 'checks', 'waves'] as const;
+export type BackgroundPattern = (typeof BACKGROUND_PATTERNS)[number];
+
 export const layoutSchema = z.object({
   schema: z.literal(LAYOUT_SCHEMA_ID),
   orientation: z.enum(['portrait', 'landscape']),
@@ -97,6 +101,8 @@ export const layoutSchema = z.object({
   bleedPx: z.number().int().min(0).max(500),
   safePx: z.number().int().min(0).max(2000),
   background: hexColorSchema,
+  /** Optional pattern drawn over the background color, in a second color. */
+  backgroundPattern: z.object({ kind: z.enum(BACKGROUND_PATTERNS), color: hexColorSchema }).optional(),
   /** Bottom to top drawing order. */
   layers: z.array(layerSchema).max(60)
 });

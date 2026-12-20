@@ -645,6 +645,74 @@ try {
   assert.equal(got.photo.shortCode, code3);
   step(`customer app: booth loaded pass ${passCode} by code (wrong code refused), session ${code3} linked to the pass, ${placed} stickers placed`);
 
+  // A guest creates their own design from scratch (keeps the strip's photo slots, built-in art only).
+  assert.equal(published.ownDesigns, true, 'Create my own is on by default');
+  if (designedOnPhone) {
+    const browser = await chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] });
+    const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const pshot = (name) => phone.screenshot({ path: join(shots, `${name}.png`) });
+    await phone.goto(`${webUrl}/booth.html`);
+    await phone.getByRole('button', { name: 'Start my design' }).click();
+    await phone.getByRole('button', { name: /Create my own/ }).click();
+    await phone.getByRole('heading', { name: 'Pick your photo layout' }).waitFor();
+    await phone.locator('canvas.design__thumb').first().waitFor();
+    await pshot('57-app-own-layout');
+    await phone.getByRole('button', { name: /\d+ photos?/ }).first().click();
+    await phone.getByRole('heading', { name: 'Create your own' }).waitFor();
+    await phone.locator('canvas[aria-label="Preview of your photo strip"]').waitFor();
+    await phone.getByRole('group', { name: 'Background style' }).getByRole('button', { name: 'Dots' }).click();
+    await phone.getByRole('button', { name: 'Pattern color #F2A541' }).click();
+    await phone.getByRole('group', { name: 'Photo shape' }).getByRole('button', { name: 'Oval' }).click();
+    await phone.getByRole('button', { name: 'Frame color #FFFFFF' }).click();
+    await phone.getByRole('button', { name: '+ Add text' }).click();
+    const textBox = phone.getByRole('group', { name: 'Selected text' }).getByRole('textbox', { name: 'Text', exact: true });
+    await textBox.fill('Ana & Ben 2026');
+    await phone.getByRole('group', { name: 'Font' }).getByRole('button', { name: 'Bold' }).click();
+    await phone.getByRole('group', { name: 'Selected text' }).getByRole('button', { name: 'Looks good' }).click();
+    await phone.waitForTimeout(400);
+    await pshot('58-app-own-editor');
+    await phone.getByRole('button', { name: 'Save and get my pass' }).click();
+    await phone.getByRole('heading', { name: 'Your Session Pass' }).waitFor();
+    await phone.getByRole('heading', { name: 'Your design: My own design' }).waitFor();
+    const ownCode = (await phone.locator('.pass__code .code').textContent()).trim();
+    await phone.waitForTimeout(400);
+    await pshot('59-app-own-pass');
+    await browser.close();
+    const ownPass = cloud.state.passes.find((x) => x.code === ownCode);
+    assert.equal(ownPass.design.own.background, 'dots');
+    assert.deepEqual(ownPass.design.own.texts.map((t) => t.text), ['Siquijor', 'Ana & Ben 2026']);
+
+    await navTo('Launch Photo Booth');
+    const kp4 = app.waitForEvent('window');
+    await page.getByRole('button', { name: 'Launch Photo Booth' }).click();
+    const kiosk4 = await kp4;
+    await kiosk4.getByRole('button', { name: /Scan Session Pass/ }).click();
+    await kiosk4.getByRole('button', { name: /Type my pass code/ }).click();
+    await kiosk4.getByRole('dialog', { name: /Pass code/ }).locator('input').fill(ownCode);
+    await kiosk4.getByRole('button', { name: 'Done', exact: true }).click();
+    await kiosk4.getByRole('button', { name: 'Start', exact: true }).or(kiosk4.getByRole('alert')).first().waitFor({ timeout: 30_000 });
+    if (await kiosk4.getByRole('alert').isVisible()) throw new Error(`own pass refused: ${await kiosk4.getByRole('alert').textContent()}`);
+    await kiosk4.getByRole('button', { name: 'Start', exact: true }).click();
+    await kiosk4.getByRole('heading', { name: 'Make it yours' }).waitFor({ timeout: 90_000 });
+    // Name and message belong to the original artwork, so an own design does not offer them.
+    assert.equal(await kiosk4.getByText('Your name', { exact: false }).count(), 0);
+    await kiosk4.waitForTimeout(500);
+    await kiosk4.screenshot({ path: join(shots, '60-kiosk-own-design.png') });
+    await kiosk4.getByRole('button', { name: 'Finish' }).click();
+    await kiosk4.getByRole('heading', { name: 'All done!' }).waitFor({ timeout: 60_000 });
+    const code4 = (await kiosk4.locator('.done__code strong').textContent()).trim();
+    await kiosk4.getByRole('button', { name: 'Finish' }).click();
+    await kiosk4.getByRole('button', { name: /Start photo session/i }).waitFor();
+    for (let i = 0; i < 5; i++) await kiosk4.getByRole('button', { name: 'Staff' }).dispatchEvent('pointerdown');
+    await kiosk4.getByRole('button', { name: /Forgot PIN/ }).click();
+    const kclosed4 = kiosk4.waitForEvent('close');
+    await kiosk4.getByLabel('Username').fill('owner');
+    await kiosk4.getByLabel('Password').fill('demo-password-123');
+    await kiosk4.getByRole('button', { name: 'Exit to admin' }).click();
+    await kclosed4;
+    step(`customer app: guest created their own design (pass ${ownCode}), booth printed it as session ${code4}`);
+  }
+
   await app.close();
   await cloud.close();
   web.close();

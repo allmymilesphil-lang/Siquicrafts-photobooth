@@ -116,6 +116,27 @@ export function CustomerAppPage() {
         )}
       </Card>
 
+      <Card
+        title="Guests create their own design"
+        subtitle="Adds Create my own in the app: guests pick the photo layout of one of the designs above, then choose a background, photo shape, frame, text and stickers. Only built-in colors, patterns and fonts; guests cannot upload pictures."
+      >
+        <div className="capp__item">
+          <span className="capp__name">
+            <strong>Create my own</strong>
+            <span className="field__hint">{chosen === 0 ? 'Needs at least one design in the app for its photo layout.' : 'Takes effect after you publish.'}</span>
+          </span>
+          {s.ownDesigns && chosen > 0 && <Badge tone="palm" dot>In the app</Badge>}
+          {canEdit && (
+            <Toggle
+              label={<span className="visually-hidden">Let guests create their own design</span>}
+              checked={s.ownDesigns}
+              disabled={busy !== null}
+              onChange={(v) => void run('own', () => api('customerApp:setOwnDesigns', { on: v }))}
+            />
+          )}
+        </div>
+      </Card>
+
       <Card title="Sticker packs in the app" subtitle="The built-in island stickers are always included. Only add your own packs if you made the art or its license allows use in an app.">
         {s.stickerPacks.length === 0 ? (
           <p className="field__hint">No sticker packs yet. Add them on the Stickers page.</p>

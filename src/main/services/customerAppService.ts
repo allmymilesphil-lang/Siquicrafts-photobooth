@@ -42,7 +42,7 @@ export class CustomerAppService {
   /* ---------------- Admin ---------------- */
 
   private state() {
-    return this.repos.db.get<{ published_at: string | null; catalog_hash: string | null; last_error: string | null; changed_at: string | null }>(
+    return this.repos.db.get<{ published_at: string | null; catalog_hash: string | null; last_error: string | null; changed_at: string | null; own_designs: number }>(
       'SELECT * FROM app_publish_state WHERE id = 1'
     )!;
   }
@@ -69,6 +69,7 @@ export class CustomerAppService {
       publishedAt: st.published_at,
       lastError: st.last_error,
       changedSincePublish: !st.published_at || (!!st.changed_at && st.changed_at > st.published_at),
+      ownDesigns: !!st.own_designs,
       templates: all.map((t) => ({
         id: t.id,
         name: t.name,
@@ -88,6 +89,14 @@ export class CustomerAppService {
       })),
       stickerPacks: this.stickers.list().map((p) => ({ id: p.id, name: p.name, count: p.stickers.length, enabled: p.enabled, inApp: packIn.has(p.id) }))
     };
+  }
+
+  /** Lets guests create their own design from scratch in the app (takes effect after the next publish). */
+  setOwnDesigns(on: boolean, actor: Actor): CustomerAppStatus {
+    this.repos.db.run('UPDATE app_publish_state SET own_designs = ? WHERE id = 1', [on ? 1 : 0]);
+    this.markChanged();
+    this.repos.audit.record({ actorUserId: actor.userId, action: 'customer_app.own_designs', entityType: 'customer_app', entityId: 'catalog', details: { on } });
+    return this.status();
   }
 
   setInApp(kind: 'template' | 'stickerPack', id: string, inApp: boolean, actor: Actor): CustomerAppStatus {
@@ -171,7 +180,8 @@ export class CustomerAppService {
         filters: kiosk.photoFilters,
         defaultFilter: kiosk.defaultPhotoFilter,
         primaryColor: tourist.primaryColor,
-        accentColor: tourist.accentColor
+        accentColor: tourist.accentColor,
+        ownDesigns: !!this.state().own_designs
       }
     };
   }
@@ -248,6 +258,7 @@ export class CustomerAppService {
     const cfg = this.kiosk.config();
     const ok = this.templates.available({ mode: cfg.mode, eventId: cfg.eventId }).some((t) => t.id === parsed.data.templateId);
     if (!ok) throw new AppError('CONFLICT', 'The design on this pass is not available right now. Please choose another design here.');
+    if (parsed.data.own && !this.state().own_designs) throw new AppError('CONFLICT', 'Designs made from scratch are turned off at this booth. Please choose a design here.');
     const now = this.now().getTime();
     for (const [h, t] of this.claimed) if (t < now) this.claimed.delete(h);
     this.claimed.set(r.tokenHash, now + CLAIM_MS);

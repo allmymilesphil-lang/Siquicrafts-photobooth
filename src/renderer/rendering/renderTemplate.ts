@@ -140,6 +140,69 @@ function drawLayer(ctx: CanvasRenderingContext2D, l: Layer, opts: RenderOptions)
   ctx.restore();
 }
 
+/** Built-in background patterns, sized from the print so they look the same on every paper size. */
+function drawPattern(ctx: CanvasRenderingContext2D, layout: TemplateLayout, w: number, h: number) {
+  const p = layout.backgroundPattern!;
+  const u = Math.max(8, Math.min(layout.widthPx, layout.heightPx) / 10);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, w, h);
+  ctx.clip();
+  ctx.fillStyle = p.color;
+  ctx.strokeStyle = p.color;
+  switch (p.kind) {
+    case 'fade': {
+      const g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, layout.background);
+      g.addColorStop(1, p.color);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      break;
+    }
+    case 'dots': {
+      const r = u * 0.16;
+      for (let row = 0, y = u / 2; y < h + u; row++, y += u * 0.87) {
+        for (let x = row % 2 ? u : u / 2; x < w + u; x += u) {
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      break;
+    }
+    case 'stripes': {
+      const d = w + h;
+      ctx.translate(w / 2, h / 2);
+      ctx.rotate(-Math.PI / 4);
+      for (let x = -d; x < d; x += u) ctx.fillRect(x, -d, u * 0.4, 2 * d);
+      break;
+    }
+    case 'checks': {
+      ctx.globalAlpha = 0.45;
+      for (let x = 0; x < w; x += u) ctx.fillRect(x, 0, u / 2, h);
+      for (let y = 0; y < h; y += u) ctx.fillRect(0, y, w, u / 2);
+      break;
+    }
+    case 'waves': {
+      ctx.lineWidth = u * 0.1;
+      ctx.lineCap = 'round';
+      const amp = u * 0.18;
+      const len = u * 1.6;
+      for (let y = u / 2; y < h + u; y += u * 0.75) {
+        ctx.beginPath();
+        for (let x = -len; x <= w + len; x += len / 16) {
+          const yy = y + Math.sin((x / len) * Math.PI * 2) * amp;
+          if (x === -len) ctx.moveTo(x, yy);
+          else ctx.lineTo(x, yy);
+        }
+        ctx.stroke();
+      }
+      break;
+    }
+  }
+  ctx.restore();
+}
+
 /** Draws the whole layout onto a context that is already sized with `canvasSize`. */
 export function drawLayout(ctx: CanvasRenderingContext2D, layout: TemplateLayout, opts: RenderOptions) {
   const b = opts.includeBleed ? layout.bleedPx : 0;
@@ -148,6 +211,7 @@ export function drawLayout(ctx: CanvasRenderingContext2D, layout: TemplateLayout
   ctx.imageSmoothingQuality = 'high';
   ctx.fillStyle = layout.background;
   ctx.fillRect(0, 0, layout.widthPx + 2 * b, layout.heightPx + 2 * b);
+  if (layout.backgroundPattern) drawPattern(ctx, layout, layout.widthPx + 2 * b, layout.heightPx + 2 * b);
   ctx.translate(b, b);
   if (!opts.includeBleed) {
     ctx.beginPath();

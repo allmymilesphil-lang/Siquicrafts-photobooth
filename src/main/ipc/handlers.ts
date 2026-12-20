@@ -148,6 +148,7 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
     'customerApp:status': () => c.customerApp.status(),
     'customerApp:setInApp': (i: In<'customerApp:setInApp'>) => changed(c.customerApp.setInApp(i.kind, i.id, i.inApp, actor())),
     'customerApp:publish': async () => changed(await c.customerApp.publish(actor())),
+    'customerApp:setOwnDesigns': (i: In<'customerApp:setOwnDesigns'>) => changed(c.customerApp.setOwnDesigns(i.on, actor())),
     'kiosk:claimPass': (i: In<'kiosk:claimPass'>) => c.customerApp.claim(i),
     'products:list': (i: In<'products:list'>) => c.products.list(i.includeArchived),
     'products:save': (i: In<'products:save'>) => changed(c.products.save(i.id, i.input, actor())),

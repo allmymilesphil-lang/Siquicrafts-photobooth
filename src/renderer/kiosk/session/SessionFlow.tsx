@@ -20,6 +20,7 @@ import { OnScreenKeyboard } from './OnScreenKeyboard';
 import { QrCode } from '../../components/QrCode';
 import type { KioskDelivery } from '@shared/schemas/delivery';
 import type { KioskPass } from '@shared/schemas/customerApp';
+import { applyOwnDesign } from '@shared/render/ownDesign';
 import { SHARE_MAX_SIDE } from '@shared/schemas/delivery';
 import { formatCalendarDate, manilaDate } from '@shared/util/time';
 import { MAX_STICKERS, STAMP_ID, STICKERS, stickerDataUrl } from '@shared/stickers';
@@ -61,7 +62,8 @@ function fromPass(pass: KioskPass, fresh: Customization, p: StartedSession['temp
     showDate: p.date === 'optional' ? d.showDate : fresh.showDate,
     color: p.colors === 'presets' && d.color && p.colorPresets.some((c) => c.toLowerCase() === d.color!.toLowerCase()) ? d.color : fresh.color,
     filter: p.filters.includes(d.filter) ? d.filter : fresh.filter,
-    stickers: [...stickers.filter((s) => s.id === STAMP_ID), ...nonStamp]
+    stickers: [...stickers.filter((s) => s.id === STAMP_ID), ...nonStamp],
+    own: d.own ?? null
   };
 }
 
@@ -105,7 +107,7 @@ export function SessionFlow({
   const [flash, setFlash] = useState(false);
   const [justTaken, setJustTaken] = useState<string | null>(null);
   const [shotLabel, setShotLabel] = useState('');
-  const [custom, setCustom] = useState<Customization>({ customerName: '', personalMessage: '', showDate: true, color: null, filter: 'original', stickers: [] });
+  const [custom, setCustom] = useState<Customization>({ customerName: '', personalMessage: '', showDate: true, color: null, filter: 'original', stickers: [], own: null });
   const [stickerImgs, setStickerImgs] = useState<StickerImages>(new Map());
   const [selected, setSelected] = useState<number | null>(null);
   const [pack, setPack] = useState<string>('island');
@@ -156,6 +158,20 @@ export function SessionFlow({
         return;
       }
       live.current = { sessionId: started.sessionId, done: false };
+      const own = pass && pass.design.templateId === started.template.id ? pass.design.own : null;
+      if (own) {
+        // The guest made their own design in the app: same photo slots, their background, frames and text.
+        // Name, message, date and color belong to the original artwork, so they are not offered.
+        const perms = started.template.permissions;
+        started = {
+          ...started,
+          template: {
+            ...started.template,
+            layout: applyOwnDesign(started.template.layout, own),
+            permissions: { ...perms, customerName: 'hidden', personalMessage: 'hidden', date: 'hidden', colors: 'locked' }
+          }
+        };
+      }
       try {
         const s = await openCamera(cfg.current.camera);
         if (!alive.current) return stopStream(s);
@@ -188,7 +204,8 @@ export function SessionFlow({
         showDate: p.date !== 'hidden',
         color: p.colors === 'presets' ? (p.colorPresets[0] ?? null) : null,
         filter: p.defaultFilter,
-        stickers: cfg.current.passportStamp ? [defaultStamp(started.template.layout)] : []
+        stickers: cfg.current.passportStamp ? [defaultStamp(started.template.layout)] : [],
+        own: null
       };
       setCustom(pass && pass.design.templateId === started.template.id ? fromPass(pass, fresh, p, cfg.current) : fresh);
       setStep({ kind: 'ready' });

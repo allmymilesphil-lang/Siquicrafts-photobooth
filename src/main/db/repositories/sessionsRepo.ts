@@ -21,6 +21,8 @@ export interface SessionRow {
   photos_deleted_at: string | null;
   product_id: string | null;
   price_centavos: number | null;
+  /** Set when the session came from a customer app Session Pass. */
+  pass_token_hash?: string | null;
   /** Joined columns */
   event_name?: string | null;
   template_name?: string | null;

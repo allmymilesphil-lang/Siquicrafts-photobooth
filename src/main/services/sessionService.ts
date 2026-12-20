@@ -146,7 +146,12 @@ export class SessionService {
     if (!order.every((i) => have.has(i))) throw new AppError('VALIDATION', 'Some photos are missing');
 
     const t = this.templates.get(s.template_id!, s.template_version_id!);
-    const customization = checkCustomization(customizationSchema.parse(rawCustomization), this.boothPermissions(t.permissions), this.settings.get('kiosk'), this.repos.stickers.enabledStickerIds());
+    const customization = checkCustomization(
+      customizationSchema.parse(rawCustomization),
+      this.boothPermissions(t.permissions),
+      { ...this.settings.get('kiosk'), ownDesigns: !!s.pass_token_hash },
+      this.repos.stickers.enabledStickerIds()
+    );
     const buf = decode(finalPng);
     const info = sniffImage(buf);
     if (!info || info.mime !== 'image/png') throw new AppError('VALIDATION', 'The final print must be a PNG image');
@@ -350,10 +355,16 @@ function cleanText(s: string): string {
 export function checkCustomization(
   c: Customization,
   p: TemplatePermissions,
-  booth: { stickersEnabled: boolean; passportStamp: boolean } = { stickersEnabled: true, passportStamp: true },
+  booth: { stickersEnabled: boolean; passportStamp: boolean; ownDesigns?: boolean } = { stickersEnabled: true, passportStamp: true },
   /** Uploaded stickers a guest may place (ids without the custom: prefix). */
   customIds: Set<string> = new Set()
 ): Customization {
+  if (c.own && !booth.ownDesigns) throw new AppError('VALIDATION', 'Own designs come only from a Session Pass');
+  const own = c.own ? { ...c.own, texts: c.own.texts.map((t) => ({ ...t, text: cleanText(t.text) })).filter((t) => t.text) } : null;
+  if (own) {
+    // An own design replaces the design's artwork, so its name, message, date and color fields are not printed.
+    c = { ...c, customerName: '', personalMessage: '', color: null };
+  }
   const name = cleanText(c.customerName);
   const message = cleanText(c.personalMessage);
   if (p.customerName === 'hidden' && name) throw new AppError('VALIDATION', 'This design does not take a name');
@@ -379,5 +390,6 @@ export function checkCustomization(
       throw new AppError('VALIDATION', 'That sticker is not available');
     }
   }
-  return { customerName: name, personalMessage: message, showDate, color, filter: c.filter, stickers: c.stickers };
+  if (own) return { customerName: '', personalMessage: '', showDate: false, color: null, filter: c.filter, stickers: c.stickers, own };
+  return { customerName: name, personalMessage: message, showDate, color, filter: c.filter, stickers: c.stickers, own: null };
 }

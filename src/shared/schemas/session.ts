@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { MAX_STICKERS, STAMP_ID, STICKER_IDS } from '../stickers';
 import { hexColorSchema, idSchema } from './common';
 import type { OperatingMode } from './booth';
+import { ownDesignSchema } from './ownDesign';
 import type { SessionConfig } from './sessionConfig';
 import { PHOTO_FILTERS, type PhotoFilter, type TemplateLayout, type TemplatePermissions } from './template';
 
@@ -45,7 +46,9 @@ export const customizationSchema = z.object({
   showDate: z.boolean().default(true),
   color: hexColorSchema.nullable().default(null),
   filter: z.enum(PHOTO_FILTERS).default('original'),
-  stickers: z.array(placedStickerSchema).max(MAX_STICKERS + 1).default([])
+  stickers: z.array(placedStickerSchema).max(MAX_STICKERS + 1).default([]),
+  /** Set when the guest made their own design in the customer app (replaces the design's artwork). */
+  own: ownDesignSchema.nullable().default(null)
 });
 export type Customization = z.infer<typeof customizationSchema>;
 

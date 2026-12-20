@@ -3,6 +3,20 @@ import QRCode from 'qrcode';
 import type { AppCatalog, CatalogTemplate, PassDesign } from '@shared/schemas/customerApp';
 import type { PlacedSticker } from '@shared/schemas/session';
 import { MAX_STICKERS, STAMP_ID, STICKERS, stickerDataUrl } from '@shared/stickers';
+import { TEMPLATE_FONTS, type TemplateLayout } from '@shared/schemas/template';
+import {
+  MAX_OWN_TEXT_LENGTH,
+  MAX_OWN_TEXTS,
+  OWN_BACKGROUND_LABEL,
+  OWN_BACKGROUNDS,
+  OWN_FONT_LABEL,
+  OWN_PALETTE,
+  OWN_PHOTO_SHAPE_LABEL,
+  OWN_PHOTO_SHAPES,
+  type OwnDesign,
+  type OwnText
+} from '@shared/schemas/ownDesign';
+import { applyOwnDesign, defaultOwnDesign, fitOwnText, newOwnText } from '@shared/render/ownDesign';
 import { canvasSize, drawLayout, ensureFonts, loadLayoutImages, type Drawable, type RenderValues } from '../../renderer/rendering/renderTemplate';
 import { defaultStamp, drawStickers, fitSticker, loadStickerImages, type StampInfo, type StickerImages } from '../../renderer/rendering/stickers';
 import { useStickerGestures } from '../../renderer/rendering/useStickerGestures';
@@ -11,11 +25,21 @@ import { accessToken, AppError, createPass, forgetPass, getCatalog, getPass, sav
 type Screen =
   | { kind: 'home' }
   | { kind: 'choose' }
+  | { kind: 'chooseLayout' }
   | { kind: 'edit'; template: CatalogTemplate; design: PassDesign; token: string | null }
   | { kind: 'pass'; token: string };
 
 const tokenFromHash = () => /(?:^#|&)p=([A-Za-z0-9_-]{20,64})/.exec(location.hash)?.[1] ?? null;
 const standalone = typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true);
+/** On-screen box (template px per font px) used to select and drag a line of text like a sticker. */
+const TEXT_BOX = 2.4;
+const OWN_NAME = 'My own design';
+const designName = (t: CatalogTemplate, d: PassDesign | undefined) => (d?.own ? OWN_NAME : t.name);
+/** The layout a design really prints: a guest's own design replaces the artwork. */
+const layoutOf = (t: CatalogTemplate, d: PassDesign) => (d.own ? applyOwnDesign(t.layout, d.own) : t.layout);
+/** Own designs can use every font, so load them all before drawing. */
+const loadAllFonts = () =>
+  Promise.all(TEMPLATE_FONTS.map((f) => document.fonts.load(`${f === 'Bebas Neue' ? 400 : 700} 20px "${f}"`).catch(() => []))).then(() => undefined);
 const fmtDate = (iso: string) => new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium' }).format(new Date(iso));
 
 export function App() {
@@ -76,14 +100,54 @@ export function App() {
     showDate: t.permissions.date !== 'hidden',
     color: t.permissions.colors === 'presets' ? (t.permissions.colorPresets[0] ?? null) : null,
     filter: catalog.defaultFilter,
-    stickers: catalog.stamp.enabled ? [defaultStamp(t.layout)] : []
+    stickers: catalog.stamp.enabled ? [defaultStamp(t.layout)] : [],
+    own: null
   });
+  const newOwn = (t: CatalogTemplate): PassDesign => ({
+    ...newDesign(t),
+    customerName: '',
+    personalMessage: '',
+    showDate: false,
+    color: null,
+    own: defaultOwnDesign(t.layout)
+  });
+  const ownOn = catalog.ownDesigns === true;
+
+  if (screen.kind === 'chooseLayout')
+    return (
+      <Shell onBack={() => setScreen({ kind: 'choose' })}>
+        <h1>Pick your photo layout</h1>
+        <p className="muted small">Then choose your own background, photo shape, frame, text and stickers.</p>
+        <div className="designs">
+          {catalog.templates.map((t) => (
+            <button key={t.id} type="button" className="design" onClick={() => setScreen({ kind: 'edit', template: t, design: newOwn(t), token: null })}>
+              <span className="design__img">
+                <LayoutThumb layout={t.layout} />
+              </span>
+              <b>
+                {t.photoSlots} photo{t.photoSlots === 1 ? '' : 's'}
+              </b>
+              <span className="muted">{t.formatName}</span>
+            </button>
+          ))}
+        </div>
+      </Shell>
+    );
 
   if (screen.kind === 'choose')
     return (
       <Shell onBack={() => setScreen({ kind: 'home' })}>
         <h1>Choose your design</h1>
         <div className="designs">
+          {ownOn && (
+            <button type="button" className="design design--own" onClick={() => setScreen({ kind: 'chooseLayout' })}>
+              <span className="design__img design__own" aria-hidden="true">
+                ✨
+              </span>
+              <b>Create my own</b>
+              <span className="muted">Start from a blank strip</span>
+            </button>
+          )}
           {catalog.templates.map((t) => (
             <button key={t.id} type="button" className="design" onClick={() => setScreen({ kind: 'edit', template: t, design: newDesign(t), token: null })}>
               <span className="design__img">{t.previewUrl ? <img src={t.previewUrl} alt="" loading="lazy" /> : null}</span>
@@ -104,7 +168,7 @@ export function App() {
         template={screen.template}
         initial={screen.design}
         token={screen.token}
-        onBack={() => (screen.token ? setScreen({ kind: 'pass', token: screen.token }) : setScreen({ kind: 'choose' }))}
+        onBack={() => (screen.token ? setScreen({ kind: 'pass', token: screen.token }) : setScreen({ kind: screen.design.own ? 'chooseLayout' : 'choose' }))}
         onSaved={(token) => setScreen({ kind: 'pass', token })}
       />
     );
@@ -157,7 +221,7 @@ function Home({ catalog, onStart, onOpen }: { catalog: AppCatalog; onStart: () =
         <img className="hero__logo" src="assets/img/logo.webp" alt="SiquiCrafts Studio" />
         <h1>Design your photo strip before your turn</h1>
         <p className="muted">
-          Pick a design, add island stickers and your name, and get a Session Pass. At the {catalog.boothName || 'photo booth'}, tap <b>Scan Session Pass</b>{' '}
+          Pick a design{catalog.ownDesigns ? ' or create your own' : ''}, add island stickers and your name, and get a Session Pass. At the {catalog.boothName || 'photo booth'}, tap <b>Scan Session Pass</b>{' '}
           and show your pass. Then just smile for the camera.
         </p>
         <button className="btn pri big" type="button" onClick={onStart}>
@@ -228,7 +292,8 @@ function useImages(template: CatalogTemplate, catalog: AppCatalog) {
     void Promise.all([
       loadLayoutImages(template.layout, template.assetUrls),
       loadStickerImages(catalog.stickerPacks.flatMap((p) => p.stickers)),
-      ensureFonts(template.layout)
+      ensureFonts(template.layout),
+      loadAllFonts()
     ]).then(([imgs, st]) => {
       if (!alive) return;
       setImages(imgs);
@@ -242,6 +307,7 @@ function useImages(template: CatalogTemplate, catalog: AppCatalog) {
 }
 
 function valuesFor(d: PassDesign, t: CatalogTemplate): RenderValues {
+  if (d.own) return { customerName: '', personalMessage: '', showDate: false, date: new Date(), customerColor: null };
   return {
     customerName: t.permissions.customerName === 'editable' ? d.customerName.trim() : '',
     personalMessage: t.permissions.personalMessage === 'editable' ? d.personalMessage.trim() : '',
@@ -283,8 +349,10 @@ function Preview({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const layout = template.layout;
+  const layout = useMemo(() => layoutOf(template, design), [template, design]);
   const values = useMemo(() => valuesFor(design, template), [design, template]);
+  // Own texts can be picked and dragged like stickers; they sit under the stickers.
+  const items = useMemo(() => [...(design.own?.texts ?? []).map(textItem), ...design.stickers], [design.own, design.stickers]);
   useEffect(() => {
     const c = ref.current;
     if (!c || !w) return;
@@ -298,13 +366,13 @@ function Preview({
     fit.current = f;
     const ctx = c.getContext('2d')!;
     drawLayout(ctx, layout, { scale: f * dpr, includeBleed: false, images, values, labelPlaceholders: true });
-    drawStickers(ctx, layout, design.stickers, { scale: f * dpr, includeBleed: false, images: stickerImgs, stamp, selected });
-  }, [w, layout, images, values, design.stickers, stickerImgs, stamp, selected, maxHeight]);
+    drawStickers(ctx, layout, items, { scale: f * dpr, includeBleed: false, images: stickerImgs, stamp, selected });
+  }, [w, layout, images, values, items, stickerImgs, stamp, selected, maxHeight]);
   const g = useStickerGestures({
     canvas: ref,
     fit,
     layout,
-    stickers: design.stickers,
+    stickers: items,
     selected,
     onSelect: onSelect ?? (() => {}),
     onChange: onChange ?? (() => {})
@@ -320,6 +388,31 @@ function Preview({
       <canvas ref={ref} aria-label="Preview of your photo strip" />
     </div>
   );
+}
+
+function textItem(t: OwnText): PlacedSticker {
+  return { id: 'own-text', x: t.x, y: t.y, size: t.size * TEXT_BOX, rotation: t.rotation };
+}
+
+/** A small drawing of a design's photo slots on a blank strip, for picking a layout. */
+function LayoutThumb({ layout }: { layout: TemplateLayout }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const own: OwnDesign = { ...defaultOwnDesign(layout), texts: [] };
+    const shown = applyOwnDesign(layout, own);
+    const dpr = window.devicePixelRatio || 1;
+    const fit = Math.min(200 / shown.widthPx, 204 / shown.heightPx);
+    const scale = fit * dpr;
+    const size = canvasSize(shown, { scale, includeBleed: false });
+    c.width = size.width;
+    c.height = size.height;
+    c.style.width = `${size.width / dpr}px`;
+    c.style.height = `${size.height / dpr}px`;
+    drawLayout(c.getContext('2d')!, shown, { scale, includeBleed: false, images: new Map(), labelPlaceholders: true });
+  }, [layout]);
+  return <canvas ref={ref} className="design__thumb" aria-hidden="true" />;
 }
 
 /* ---------------- Editor ---------------- */
@@ -339,7 +432,8 @@ function Editor({
   onBack: () => void;
   onSaved: (token: string) => void;
 }) {
-  const [design, setDesign] = useState<PassDesign>(initial);
+  const [design, setDesign] = useState<PassDesign>({ ...initial, own: initial.own ?? null });
+  /** Index into [own texts…, stickers…], the order they are picked on the preview. */
   const [selected, setSelected] = useState<number | null>(null);
   const [pack, setPack] = useState('island');
   const [saving, setSaving] = useState(false);
@@ -348,32 +442,63 @@ function Editor({
   const stamp = useMemo<StampInfo>(() => ({ place: catalog.stamp.place, date: new Date() }), [catalog.stamp.place]);
   const p = template.permissions;
   const layout = template.layout;
+  const own = design.own;
+  const texts = own?.texts ?? [];
+  const nT = texts.length;
   const count = design.stickers.filter((s) => s.id !== STAMP_ID).length;
   const hasStamp = design.stickers.some((s) => s.id === STAMP_ID);
+  const selText = selected !== null && selected < nT ? selected : null;
+  const selSticker = selected !== null && selected >= nT ? selected - nT : null;
 
+  const setOwn = (fn: (o: OwnDesign) => OwnDesign) => setDesign((d) => (d.own ? { ...d, own: fn(d.own) } : d));
+  const setTexts = (fn: (l: OwnText[]) => OwnText[]) => setOwn((o) => ({ ...o, texts: fn(o.texts) }));
   const setStickers = (fn: (l: PlacedSticker[]) => PlacedSticker[]) => setDesign((d) => ({ ...d, stickers: fn(d.stickers) }));
   const add = (id: string) => {
     if (count >= MAX_STICKERS) return;
     const size = Math.round(Math.min(layout.widthPx, layout.heightPx) * 0.3);
     const n = count % 6;
     setDesign((d) => {
-      setSelected(d.stickers.length);
+      setSelected((d.own?.texts.length ?? 0) + d.stickers.length);
       return { ...d, stickers: [...d.stickers, { id, x: Math.round(layout.widthPx / 2), y: Math.round(layout.heightPx * (0.2 + n * 0.12)), size, rotation: 0 }] };
     });
   };
-  const change = (fn: (s: PlacedSticker) => PlacedSticker | null) => {
-    if (selected === null) return;
-    setStickers((l) => {
-      const cur = l[selected];
-      if (!cur) return l;
-      const next = fn(cur);
-      return next ? l.map((s, i) => (i === selected ? fitSticker(next, layout) : s)) : l.filter((_, i) => i !== selected);
-    });
+  const addText = () => {
+    if (!own || nT >= MAX_OWN_TEXTS) return;
+    setSelected(nT);
+    setTexts((l) => [...l, newOwnText(layout, l, { text: 'Your text', font: 'Plus Jakarta Sans Variable' })]);
+  };
+  /** Changes the selected sticker or text; returning null removes it. */
+  const change = (fnS: (s: PlacedSticker) => PlacedSticker | null, fnT: (t: OwnText) => OwnText | null) => {
+    if (selText !== null) {
+      setTexts((l) => {
+        const cur = l[selText];
+        if (!cur) return l;
+        const next = fnT(cur);
+        return next ? l.map((t, i) => (i === selText ? fitOwnText(next, layout) : t)) : l.filter((_, i) => i !== selText);
+      });
+    } else if (selSticker !== null) {
+      setStickers((l) => {
+        const cur = l[selSticker];
+        if (!cur) return l;
+        const next = fnS(cur);
+        return next ? l.map((s, i) => (i === selSticker ? fitSticker(next, layout) : s)) : l.filter((_, i) => i !== selSticker);
+      });
+    }
+  };
+  const onDrag = (i: number, patch: Partial<Pick<PlacedSticker, 'x' | 'y' | 'size' | 'rotation'>>) => {
+    if (i < nT) {
+      setTexts((l) =>
+        l.map((t, k) =>
+          k === i ? fitOwnText({ ...t, x: patch.x ?? t.x, y: patch.y ?? t.y, rotation: patch.rotation ?? t.rotation, size: patch.size !== undefined ? patch.size / TEXT_BOX : t.size }, layout) : t
+        )
+      );
+    } else setStickers((l) => l.map((s, k) => (k === i - nT ? fitSticker({ ...s, ...patch }, layout) : s)));
   };
   const packs = catalog.stickersEnabled
     ? [{ id: 'island', name: 'Island', stickers: STICKERS.map((s) => ({ key: s.id, name: s.name, url: stickerDataUrl(s) })) }, ...catalog.stickerPacks]
     : [];
   const shown = packs.find((x) => x.id === pack) ?? packs[0];
+  const name = designName(template, design);
 
   const save = async () => {
     setSaving(true);
@@ -383,11 +508,11 @@ function Editor({
       if (token) {
         const r = await updatePass(token, design);
         const old = savedPasses().find((x) => x.token === token);
-        if (old) savePass({ ...old, templateName: template.name, expiresAt: r.expiresAt });
+        if (old) savePass({ ...old, templateName: name, expiresAt: r.expiresAt });
         onSaved(token);
       } else {
         const r = await createPass(design);
-        savePass({ token: r.token, code: r.code, templateName: template.name, expiresAt: r.expiresAt, savedAt: new Date().toISOString() });
+        savePass({ token: r.token, code: r.code, templateName: name, expiresAt: r.expiresAt, savedAt: new Date().toISOString() });
         onSaved(r.token);
       }
     } catch (e) {
@@ -397,10 +522,28 @@ function Editor({
     }
   };
 
+  const swatches = (label: string, value: string | null, pick: (c: string) => void, none?: () => void) => (
+    <div className="chips" role="group" aria-label={label}>
+      {none && (
+        <button type="button" className="chip" aria-pressed={value === null} onClick={none}>
+          None
+        </button>
+      )}
+      {OWN_PALETTE.map((c) => (
+        <button key={c} type="button" className="swatch" style={{ background: c }} aria-label={`${label} ${c}`} aria-pressed={value?.toUpperCase() === c} onClick={() => pick(c)} />
+      ))}
+    </div>
+  );
+  const selectedText = selText !== null ? texts[selText] : undefined;
+
   return (
     <Shell onBack={onBack}>
-      <h1>Make it yours</h1>
-      <p className="muted small">Your photos go in the empty boxes at the booth. Tap a sticker to add it, drag to move, pinch to resize and turn.</p>
+      <h1>{own ? 'Create your own' : 'Make it yours'}</h1>
+      <p className="muted small">
+        {own
+          ? 'Your photos go in the empty boxes at the booth. Choose a background, then tap a text or sticker to move it, pinch to resize and turn.'
+          : 'Your photos go in the empty boxes at the booth. Tap a sticker to add it, drag to move, pinch to resize and turn.'}
+      </p>
       <div className="editor">
         <div className="editor__preview">
           {images ? (
@@ -412,7 +555,7 @@ function Editor({
               stamp={stamp}
               selected={selected}
               onSelect={setSelected}
-              onChange={(i, patch) => setStickers((l) => l.map((s, k) => (k === i ? fitSticker({ ...s, ...patch }, layout) : s)))}
+              onChange={onDrag}
               maxHeight={Math.min(window.innerHeight * 0.62, 640)}
             />
           ) : (
@@ -420,22 +563,49 @@ function Editor({
           )}
         </div>
         <div className="editor__side">
-          {selected !== null && design.stickers[selected] && (
-            <div className="tools" role="group" aria-label="Selected sticker">
-              <button type="button" className="chip" onClick={() => change((s) => ({ ...s, size: s.size * 1.2 }))}>
+          {selected !== null && (selectedText || design.stickers[selSticker ?? -1]) && (
+            <div className="tools" role="group" aria-label={selectedText ? 'Selected text' : 'Selected sticker'}>
+              {selectedText && (
+                <>
+                  <label className="f tools__wide">
+                    Text
+                    <input
+                      type="text"
+                      maxLength={MAX_OWN_TEXT_LENGTH}
+                      value={selectedText.text}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setTexts((l) => l.map((t, i) => (i === selText ? { ...t, text: v } : t)));
+                      }}
+                    />
+                  </label>
+                  <div className="chips tools__wide" role="group" aria-label="Font">
+                    {TEMPLATE_FONTS.map((f) => (
+                      <button key={f} type="button" className="chip" style={{ fontFamily: `"${f}"` }} aria-pressed={selectedText.font === f} onClick={() => change((s) => s, (t) => ({ ...t, font: f }))}>
+                        {OWN_FONT_LABEL[f]}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="tools__wide">{swatches('Text color', selectedText.color, (c) => change((s) => s, (t) => ({ ...t, color: c })))}</div>
+                </>
+              )}
+              <button type="button" className="chip" onClick={() => change((s) => ({ ...s, size: s.size * 1.2 }), (t) => ({ ...t, size: t.size * 1.2 }))}>
                 Bigger
               </button>
-              <button type="button" className="chip" onClick={() => change((s) => ({ ...s, size: s.size / 1.2 }))}>
+              <button type="button" className="chip" onClick={() => change((s) => ({ ...s, size: s.size / 1.2 }), (t) => ({ ...t, size: t.size / 1.2 }))}>
                 Smaller
               </button>
-              <button type="button" className="chip" onClick={() => change((s) => ({ ...s, rotation: s.rotation + 15 }))}>
+              <button type="button" className="chip" onClick={() => change((s) => ({ ...s, rotation: s.rotation + 15 }), (t) => ({ ...t, rotation: t.rotation + 15 }))}>
                 Turn
               </button>
               <button
                 type="button"
                 className="chip"
                 onClick={() => {
-                  change(() => null);
+                  change(
+                    () => null,
+                    () => null
+                  );
                   setSelected(null);
                 }}
               >
@@ -445,6 +615,60 @@ function Editor({
                 Looks good
               </button>
             </div>
+          )}
+
+          {own && (
+            <>
+              <section>
+                <h2 className="label">Background</h2>
+                <div className="chips" role="group" aria-label="Background style">
+                  {OWN_BACKGROUNDS.map((b) => (
+                    <button key={b} type="button" className="chip" aria-pressed={own.background === b} onClick={() => setOwn((o) => ({ ...o, background: b }))}>
+                      {OWN_BACKGROUND_LABEL[b]}
+                    </button>
+                  ))}
+                </div>
+                {swatches('Background color', own.color, (c) => setOwn((o) => ({ ...o, color: c })))}
+                {own.background !== 'solid' && (
+                  <>
+                    <p className="muted small">{own.background === 'fade' ? 'Fades to' : 'Pattern color'}</p>
+                    {swatches('Pattern color', own.color2, (c) => setOwn((o) => ({ ...o, color2: c })))}
+                  </>
+                )}
+              </section>
+              <section>
+                <h2 className="label">Photos</h2>
+                <div className="chips" role="group" aria-label="Photo shape">
+                  {OWN_PHOTO_SHAPES.map((s) => (
+                    <button key={s} type="button" className="chip" aria-pressed={own.photoShape === s} onClick={() => setOwn((o) => ({ ...o, photoShape: s }))}>
+                      {OWN_PHOTO_SHAPE_LABEL[s]}
+                    </button>
+                  ))}
+                </div>
+                <p className="muted small">Frame</p>
+                {swatches(
+                  'Frame color',
+                  own.frame,
+                  (c) => setOwn((o) => ({ ...o, frame: c })),
+                  () => setOwn((o) => ({ ...o, frame: null }))
+                )}
+              </section>
+              <section>
+                <h2 className="label">Text</h2>
+                <div className="chips" role="group" aria-label="Your text">
+                  {texts.map((t, i) => (
+                    <button key={i} type="button" className="chip" aria-pressed={selText === i} onClick={() => setSelected(i)}>
+                      {t.text || 'Text'}
+                    </button>
+                  ))}
+                  {nT < MAX_OWN_TEXTS && (
+                    <button type="button" className="chip" onClick={addText}>
+                      + Add text
+                    </button>
+                  )}
+                </div>
+              </section>
+            </>
           )}
 
           {packs.length > 0 && (
@@ -474,7 +698,7 @@ function Editor({
             </section>
           )}
 
-          {p.colors === 'presets' && p.colorPresets.length > 1 && (
+          {!own && p.colors === 'presets' && p.colorPresets.length > 1 && (
             <section>
               <h2 className="label">Color</h2>
               <div className="chips" role="group" aria-label="Color">
@@ -485,13 +709,13 @@ function Editor({
             </section>
           )}
 
-          {p.customerName === 'editable' && (
+          {!own && p.customerName === 'editable' && (
             <label className="f">
               Your name (optional)
               <input type="text" maxLength={40} value={design.customerName} onChange={(e) => setDesign({ ...design, customerName: e.target.value })} />
             </label>
           )}
-          {p.personalMessage === 'editable' && (
+          {!own && p.personalMessage === 'editable' && (
             <label className="f">
               Message (optional)
               <input
@@ -502,16 +726,17 @@ function Editor({
               />
             </label>
           )}
-          {p.date === 'optional' && (
+          {!own && p.date === 'optional' && (
             <label className="check">
               <input type="checkbox" checked={design.showDate} onChange={(e) => setDesign({ ...design, showDate: e.target.checked })} /> Show the date
             </label>
           )}
 
           {error && <p className="msg">{error}</p>}
-          <button type="button" className="btn pri big" disabled={saving || !images} onClick={() => void save()}>
+          <button type="button" className="btn pri big" disabled={saving || !images || texts.some((t) => !t.text.trim())} onClick={() => void save()}>
             {saving ? 'Saving…' : token ? 'Save changes' : 'Save and get my pass'}
           </button>
+          {texts.some((t) => !t.text.trim()) && <p className="muted small">Type something in each text, or remove the empty one.</p>}
         </div>
       </div>
     </Shell>
@@ -541,7 +766,7 @@ function PassView({
         if (r.code && r.expiresAt) {
           const t = catalog.templates.find((x) => x.id === r.design?.templateId);
           const old = savedPasses().find((x) => x.token === token);
-          savePass({ token, code: r.code, templateName: t?.name ?? old?.templateName ?? 'Photo strip', expiresAt: r.expiresAt, savedAt: old?.savedAt ?? new Date().toISOString() });
+          savePass({ token, code: r.code, templateName: t ? designName(t, r.design) : (old?.templateName ?? 'Photo strip'), expiresAt: r.expiresAt, savedAt: old?.savedAt ?? new Date().toISOString() });
         }
       })
       .catch((e) => setInfo(e instanceof AppError && e.code === 'not_found' ? 'missing' : 'error'));
@@ -625,7 +850,7 @@ function PassView({
       </div>
       {template && images && info.design && (
         <div className="card">
-          <h2>Your design: {template.name}</h2>
+          <h2>Your design: {designName(template, info.design)}</h2>
           <Preview template={template} design={info.design} images={images} stickerImgs={stickerImgs} stamp={stamp} maxHeight={420} />
           <button type="button" className="btn" onClick={() => onEdit(template, info.design!)}>
             Change my design
@@ -645,7 +870,8 @@ function useImagesMaybe(template: CatalogTemplate | undefined, catalog: AppCatal
     void Promise.all([
       loadLayoutImages(template.layout, template.assetUrls),
       loadStickerImages(catalog.stickerPacks.flatMap((p) => p.stickers)),
-      ensureFonts(template.layout)
+      ensureFonts(template.layout),
+      loadAllFonts()
     ]).then(([images, stickerImgs]) => alive && setState({ images, stickerImgs }));
     return () => {
       alive = false;

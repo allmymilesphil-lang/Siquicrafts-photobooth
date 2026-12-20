@@ -126,7 +126,14 @@ Plan: https://claude.ai/artifact/Qy7uA6pUoxTQcz1YegWuht
   and opens the camera; guests can still change everything before printing.
 - Cloud: migration `20261221010000_photobooth_customer_app.sql` (catalogs, app assets with a 100 MB cap, passes) and
   new Edge Function routes. Applied to the live project with SiquiCrafts' approval on 2026-12-21 and checked there.
-- Tests: 73 unit tests; end-to-end publishes, designs on a phone-sized browser, claims by code (wrong code refused)
+- Create my own (2026-12-21): guests can also build a design from scratch. They pick the photo layout of a published
+  design, then a background (plain, fade, dots, stripes, gingham, waves), photo shape (square, rounded, oval), an
+  optional photo frame and up to 3 lines of text in the 4 template fonts, plus stickers. Built-in colors, patterns
+  and fonts only (no customer uploads). Stored on the pass as `own` (`src/shared/schemas/ownDesign.ts`); the booth
+  turns it into a layout with `applyOwnDesign` (`src/shared/render/ownDesign.ts`), so photo slots, print size and
+  product stay the same. Admin switch on the Customer App page (migration 009, on by default, needs Publish). The
+  booth only accepts own designs from a Session Pass. No cloud change was needed.
+- Tests: 78 unit tests; end-to-end publishes, designs on a phone-sized browser (also an own design), claims by code (wrong code refused)
   and links the photo to the pass (local fake cloud).
 
 ### Known limitations
