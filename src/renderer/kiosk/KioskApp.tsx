@@ -5,12 +5,13 @@ import { Icon } from '../design-system/Icon';
 import { Logo } from '../design-system/Logo';
 import { WelcomeScreen } from './WelcomeScreen';
 import { PinPad } from './PinPad';
+import { SessionFlow } from './session/SessionFlow';
 
 type Screen = 'welcome' | 'start' | 'scan';
 
 /**
- * Customer-facing kiosk. Phase 1 delivers the welcome screen, live mode/branding updates,
- * inactivity reset and the PIN-protected staff exit. Capture flow screens arrive in Phase 3.
+ * Customer-facing kiosk: welcome screen, the photo session (Phase 3), inactivity reset and the PIN-protected staff exit.
+ * Session Pass scanning arrives with the customer app (Phase 5).
  */
 export function KioskApp() {
   const [config, setConfig] = useState<KioskConfig | null>(null);
@@ -18,6 +19,7 @@ export function KioskApp() {
   const [screen, setScreen] = useState<Screen>('welcome');
   const [exitOpen, setExitOpen] = useState(false);
   const taps = useRef<number[]>([]);
+  const resetIdle = useRef<() => void>(() => {});
 
   const load = useCallback(async () => {
     try {
@@ -47,6 +49,7 @@ export function KioskApp() {
     const events = ['pointerdown', 'keydown', 'touchstart'] as const;
     events.forEach((e) => window.addEventListener(e, reset, { passive: true }));
     reset();
+    resetIdle.current = reset;
     return () => {
       clearTimeout(timer);
       events.forEach((e) => window.removeEventListener(e, reset));
@@ -74,6 +77,8 @@ export function KioskApp() {
     }
   };
 
+  const backToWelcome = useCallback(() => setScreen('welcome'), []);
+
   if (error) {
     return (
       <div className="kiosk-message">
@@ -86,7 +91,7 @@ export function KioskApp() {
   if (!config) return <div className="kiosk-message" />;
 
   return (
-    <div className="kiosk">
+    <div className={`kiosk${config.hideCursor ? ' kiosk--no-cursor' : ''}`}>
       {screen === 'welcome' && (
         <WelcomeScreen
           config={config}
@@ -95,22 +100,14 @@ export function KioskApp() {
           footer={config.showConsentNotice ? <p className="welcome__consent">{config.consentNotice}</p> : null}
         />
       )}
-      {screen === 'start' && (
-        <NotYet
-          config={config}
-          icon="camera"
-          title="Photo sessions are coming soon"
-          body="This booth is being set up. Template selection and photo capture are added in the next development phase."
-          onBack={() => setScreen('welcome')}
-        />
-      )}
+      {screen === 'start' && <SessionFlow config={config} onExit={backToWelcome} keepAlive={() => resetIdle.current()} />}
       {screen === 'scan' && (
         <NotYet
           config={config}
           icon="qrScan"
           title="Session Pass scanning is coming soon"
           body="Soon you can prepare your design in the SiquiCrafts app while you wait in line, then scan your pass here."
-          onBack={() => setScreen('welcome')}
+          onBack={backToWelcome}
         />
       )}
 
@@ -120,7 +117,7 @@ export function KioskApp() {
   );
 }
 
-function NotYet({ config, icon, title, body, onBack }: { config: KioskConfig; icon: 'camera' | 'qrScan'; title: string; body: string; onBack: () => void }) {
+function NotYet({ config, icon, title, body, onBack }: { config: KioskConfig; icon: 'qrScan'; title: string; body: string; onBack: () => void }) {
   return (
     <div className="kscreen" style={{ ['--k-primary' as string]: config.primaryColor, ['--k-accent' as string]: config.accentColor }}>
       <div className="kscreen__icon">

@@ -121,7 +121,7 @@ export function OverviewPage() {
       <Card title="Recent sessions">
         {data.recentSessions.length === 0 ? (
           <EmptyState icon="camera" title="No photo sessions yet">
-            Sessions appear here once photo capture is built in Phase 3.
+            Sessions appear here when customers take photos on the booth screen.
           </EmptyState>
         ) : (
           <table className="table">

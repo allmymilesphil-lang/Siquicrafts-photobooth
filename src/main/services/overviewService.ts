@@ -2,10 +2,12 @@ import type { ConnectivityStatus, OverviewData } from '@shared/schemas/booth';
 import { manilaDate, manilaDayRange } from '@shared/util/time';
 import type { Repos } from './context';
 import type { ModeService } from './modeService';
+import type { DeviceService } from './deviceService';
 
 export interface OverviewDeps {
   isKioskOpen: () => boolean;
   connectivity: () => ConnectivityStatus;
+  devices: DeviceService;
 }
 
 /** Builds the admin Overview strictly from stored data and live checks. */
@@ -24,8 +26,11 @@ export class OverviewService {
         printJobs: this.repos.stats.printJobsBetween(start, end)
       },
       pendingUploads: this.repos.outbox.countOpen('upload'),
-      // Hardware drivers arrive in Phase 3 (camera) and Phase 4 (printer). Until then we report that honestly.
-      camera: { state: 'not_configured', detail: 'Camera setup arrives in Phase 3' },
+      // Camera status is what the last real test or kiosk session reported. Printer drivers arrive in Phase 4.
+      camera: (() => {
+        const c = this.deps.devices.cameraStatus();
+        return { state: c.state, detail: `${c.label}: ${c.detail}` };
+      })(),
       printer: { state: 'not_configured', detail: 'Printer setup arrives in Phase 4' },
       internet: this.deps.connectivity(),
       recentSessions: this.repos.stats.recentSessions(8),

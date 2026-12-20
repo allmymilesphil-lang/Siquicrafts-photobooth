@@ -36,9 +36,9 @@ try {
   step('setup and overview');
 
   // Planned section is honest
-  await admin.getByRole('navigation').getByRole('link', { name: /Sessions/ }).click();
-  await admin.getByText('Planned for Phase 3').waitFor();
-  await shot(admin, '03-planned-sessions');
+  await admin.getByRole('navigation').getByRole('link', { name: /Print Manager/ }).click();
+  await admin.getByText('Planned for Phase 4').waitFor();
+  await shot(admin, '03-planned-print-manager');
   step('planned sections');
 
   // Create an event
@@ -113,7 +113,8 @@ try {
 
   // Mode change propagates live to the kiosk: back to Tourist Mode via event deactivate is admin-side; here we just verify flows.
   await kiosk.getByRole('button', { name: /Start photo session/i }).click();
-  await kiosk.getByText('Photo sessions are coming soon').waitFor();
+  // No templates exist in this test, so the booth says so honestly.
+  await kiosk.getByText('No designs are ready yet').waitFor();
   await shot(kiosk, '10-kiosk-start-preview');
   await kiosk.getByRole('button', { name: /Back to start/i }).click();
   step('kiosk welcome and navigation');

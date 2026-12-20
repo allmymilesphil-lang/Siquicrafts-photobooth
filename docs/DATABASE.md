@@ -41,11 +41,18 @@ Migrations live in `src/main/db/migrations` and run automatically at start-up, e
 Template artwork lives in `assets` (kinds `template_background`, `template_overlay`, `template_logo`,
 `template_decoration`, `template_preview`).
 
+## Capture (migration 003)
+
+| Change | Purpose |
+|---|---|
+| `sessions` + `template_id`, `template_version_id` | The exact template version used, so reprints match even after edits |
+| `sessions` + `photo_count`, `customization_json`, `retakes_used`, `photos_deleted_at` | What was taken and chosen; when photos were removed (retention, abandon or staff) |
+| `session_files` | Original photos (`kind='original'`, capture index 1–8, JPEG) and the final print (`kind='final'`, index 0, PNG). Files live in `<data>/sessions/<yyyy-mm>/<session id>/` |
+
 ## Planned tables
 
 | Phase | Tables |
 |---|---|
-| 3 Capture | `session_photos` (originals), `session_outputs` (print, share, thumbnail renders), `session_customizations` |
 | 4 Production | `products`, `packages`, `event_packages`, `printers`, `print_profiles`, `delivery_tokens` (hashed QR tokens with expiry and redemption counts) |
 | 5 Customer app | `session_passes` (validated pass snapshots), `customer_links` (session ↔ cloud customer id) |
 

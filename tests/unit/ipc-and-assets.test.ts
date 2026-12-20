@@ -26,7 +26,10 @@ function harness() {
     },
     openPath: () => {},
     notifyStateChanged: () => {},
-    appInfo: () => ({ appVersion: 'test', dataDirectory: '/tmp', platform: 'test', electron: 'test' })
+    appInfo: () => ({ appVersion: 'test', dataDirectory: '/tmp', platform: 'test', electron: 'test' }),
+    displays: () => [{ id: 1, label: 'Built-in', width: 1470, height: 956, scaleFactor: 2, internal: true, primary: true, touch: 'unknown' as const }],
+    cameraAccess: () => 'not-required' as const,
+    requestCameraAccess: async () => true
   });
   return {
     c,
@@ -44,6 +47,10 @@ describe('IPC router security', () => {
     expect(await h.call('kiosk:config', undefined, 'admin')).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
     expect(await h.call('overview:get', undefined, 'kiosk')).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
     expect(await h.call('auth:login', { username: 'a', password: 'b' }, 'kiosk')).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+    // Customer photos: only signed-in staff in the admin window can list them; only the kiosk runs sessions.
+    expect(await h.call('sessions:list', {}, 'kiosk')).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+    expect(await h.call('kiosk:startSession', { templateId: '00000000-0000-4000-8000-000000000000' }, 'admin')).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+    expect(await h.call('kiosk:templates', undefined, 'kiosk')).toEqual({ ok: true, data: [] });
   });
 
   it('requires sign-in and validates input', async () => {

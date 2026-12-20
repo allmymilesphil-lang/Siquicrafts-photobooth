@@ -1,0 +1,335 @@
+import { createHash, randomInt, randomUUID } from 'node:crypto';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  customizationSchema,
+  MAX_SESSION_IMAGE_BYTES,
+  type Customization,
+  type SessionDetail,
+  type SessionListFilter,
+  type SessionSummary,
+  type StartedSession
+} from '@shared/schemas/session';
+import { sessionConfigSchema, type SessionConfig } from '@shared/schemas/sessionConfig';
+import type { PhotoLayer, TemplatePermissions } from '@shared/schemas/template';
+import { AppError } from '@shared/util/result';
+import type { SessionFileRow, SessionRow } from '../db/repositories/sessionsRepo';
+import { ASSET_PROTOCOL, sniffImage } from './assetService';
+import type { Actor, Repos } from './context';
+import type { KioskService } from './kioskService';
+import type { SettingsService } from './settingsService';
+import type { TemplateService } from './templateService';
+
+export const sessionFileUrl = (id: string) => `${ASSET_PROTOCOL}://session/${id}`;
+
+/** Unambiguous characters (no 0/O, 1/I/L) so staff can read codes aloud. */
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const DAY_MS = 86_400_000;
+
+/**
+ * Photo sessions: started by the kiosk once a template is chosen, filled with original photos,
+ * completed with the final print rendered by the shared template renderer.
+ * Photos are private files in the booth's data folder. Abandoned sessions keep no photos.
+ */
+export class SessionService {
+  constructor(
+    private repos: Repos,
+    private settings: SettingsService,
+    private templates: TemplateService,
+    private kiosk: KioskService,
+    private boothId: string,
+    private sessionsDir: string
+  ) {
+    mkdirSync(sessionsDir, { recursive: true });
+  }
+
+  /* ---------------- Kiosk ---------------- */
+
+  start(templateId: string): StartedSession {
+    const cfg = this.kiosk.config();
+    const allowed = this.templates.available({ mode: cfg.mode, eventId: cfg.eventId });
+    if (!allowed.some((t) => t.id === templateId)) throw new AppError('VALIDATION', 'This design is not available right now');
+    const t = this.templates.get(templateId);
+    const captureOrder = [...new Set(t.layout.layers.filter((l): l is PhotoLayer => l.type === 'photo').map((l) => l.captureIndex))].sort((a, b) => a - b);
+    if (captureOrder.length === 0) throw new AppError('VALIDATION', 'This design has no photo slots');
+
+    const config: SessionConfig = { ...cfg.sessionConfig, photosPerSession: captureOrder.length };
+    const id = randomUUID();
+    let shortCode = '';
+    do shortCode = Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
+    while (this.repos.sessions.shortCodeTaken(shortCode));
+    const at = new Date().toISOString();
+    this.repos.db.transaction(() => {
+      this.repos.sessions.insert({
+        id,
+        shortCode,
+        boothId: this.boothId,
+        mode: cfg.mode,
+        eventId: cfg.mode === 'event' ? cfg.eventId : null,
+        locationName: this.settings.get('booth').locationName,
+        configJson: JSON.stringify(config),
+        templateId: t.id,
+        templateVersionId: t.versionId,
+        photoCount: captureOrder.length,
+        at
+      });
+      this.repos.audit.record({ actorUserId: null, action: 'sessions.start', entityType: 'session', entityId: id, details: { template: t.id } });
+    });
+    return {
+      sessionId: id,
+      shortCode,
+      config,
+      template: {
+        id: t.id,
+        versionId: t.versionId,
+        name: t.name,
+        layout: t.layout,
+        permissions: t.permissions,
+        assetUrls: t.assetUrls,
+        captureOrder
+      },
+      eventName: cfg.eventName
+    };
+  }
+
+  /** Stores (or, for a retake, replaces) one original photo. */
+  savePhoto(sessionId: string, captureIndex: number, data: string): { retakesUsed: number } {
+    const s = this.inProgress(sessionId);
+    const order = this.captureOrder(s);
+    if (!order.includes(captureIndex)) throw new AppError('VALIDATION', 'This design has no photo slot with that number');
+    const buf = decode(data);
+    const info = sniffImage(buf);
+    if (!info || info.mime !== 'image/jpeg') throw new AppError('VALIDATION', 'Photos must be JPEG images');
+    const config = sessionConfigSchema.parse(JSON.parse(s.session_config_json));
+
+    const existing = this.repos.sessions.fileAt(sessionId, 'original', captureIndex);
+    // A retake is a second photo for a slot that was already taken.
+    if (existing) {
+      if (!config.retakesAllowed || s.retakes_used >= config.maxRetakes) throw new AppError('VALIDATION', 'No retakes left for this session');
+    }
+    this.repos.db.transaction(() => {
+      if (existing) {
+        this.removeFile(existing);
+        this.repos.sessions.incrementRetakes(sessionId);
+      }
+      this.writeFile(s, 'original', captureIndex, buf, info);
+    });
+    return { retakesUsed: s.retakes_used + (existing ? 1 : 0) };
+  }
+
+  complete(sessionId: string, rawCustomization: unknown, finalPng: string): { shortCode: string } {
+    const s = this.inProgress(sessionId);
+    const order = this.captureOrder(s);
+    const have = new Set(this.repos.sessions.files(sessionId).filter((f) => f.kind === 'original').map((f) => f.capture_index));
+    if (!order.every((i) => have.has(i))) throw new AppError('VALIDATION', 'Some photos are missing');
+
+    const t = this.templates.get(s.template_id!, s.template_version_id!);
+    const customization = checkCustomization(customizationSchema.parse(rawCustomization), t.permissions);
+    const buf = decode(finalPng);
+    const info = sniffImage(buf);
+    if (!info || info.mime !== 'image/png') throw new AppError('VALIDATION', 'The final print must be a PNG image');
+    const wantW = t.layout.widthPx + 2 * t.layout.bleedPx;
+    const wantH = t.layout.heightPx + 2 * t.layout.bleedPx;
+    if (info.width !== wantW || info.height !== wantH) {
+      throw new AppError('VALIDATION', `The final print must be ${wantW}×${wantH} px`);
+    }
+    const at = new Date().toISOString();
+    this.repos.db.transaction(() => {
+      const old = this.repos.sessions.fileAt(sessionId, 'final', 0);
+      if (old) this.removeFile(old);
+      this.writeFile(s, 'final', 0, buf, info);
+      this.repos.sessions.complete(sessionId, JSON.stringify(customization), at);
+      this.repos.audit.record({ actorUserId: null, action: 'sessions.complete', entityType: 'session', entityId: sessionId });
+      this.repos.outbox.enqueue('session', sessionId, 'upsert');
+    });
+    return { shortCode: s.short_code };
+  }
+
+  /** The customer walked away or cancelled: keep the record for statistics, delete the photos. */
+  abandon(sessionId: string): void {
+    const s = this.repos.sessions.get(sessionId);
+    if (!s || s.status !== 'in_progress') return;
+    this.repos.db.transaction(() => {
+      this.repos.sessions.setStatus(sessionId, 'abandoned', null);
+      this.deletePhotosInternal(s);
+      this.repos.audit.record({ actorUserId: null, action: 'sessions.abandon', entityType: 'session', entityId: sessionId });
+    });
+  }
+
+  /* ---------------- Admin ---------------- */
+
+  list(f: SessionListFilter): { items: SessionSummary[]; total: number } {
+    const { rows, total } = this.repos.sessions.list(f);
+    return { items: rows.map((r) => this.toSummary(r)), total };
+  }
+
+  get(id: string): SessionDetail {
+    const r = this.repos.sessions.get(id);
+    if (!r) throw new AppError('NOT_FOUND', 'Session not found');
+    const files = r.photos_deleted_at ? [] : this.repos.sessions.files(id);
+    const final = files.find((f) => f.kind === 'final');
+    const parsedCustom = r.customization_json ? customizationSchema.safeParse(JSON.parse(r.customization_json)) : null;
+    return {
+      ...this.toSummary(r),
+      customization: parsedCustom?.success ? parsedCustom.data : null,
+      config: sessionConfigSchema.parse(JSON.parse(r.session_config_json)),
+      retakesUsed: Number(r.retakes_used),
+      originals: files
+        .filter((f) => f.kind === 'original')
+        .map((f) => ({ captureIndex: Number(f.capture_index), url: sessionFileUrl(f.id), width: nullableNum(f.width), height: nullableNum(f.height) })),
+      finalSize: final && final.width && final.height ? { width: Number(final.width), height: Number(final.height) } : null
+    };
+  }
+
+  /** Bytes of a session's final print, for "Save print file". */
+  finalFile(id: string): { fileName: string; path: string } {
+    const r = this.repos.sessions.get(id);
+    if (!r) throw new AppError('NOT_FOUND', 'Session not found');
+    const f = r.photos_deleted_at ? undefined : this.repos.sessions.fileAt(id, 'final', 0);
+    if (!f) throw new AppError('NOT_FOUND', 'This session has no saved print');
+    return { fileName: `SiquiCrafts-${r.short_code}.png`, path: join(this.sessionsDir, f.storage_path) };
+  }
+
+  deletePhotos(id: string, actor: Actor): void {
+    const r = this.repos.sessions.get(id);
+    if (!r) throw new AppError('NOT_FOUND', 'Session not found');
+    if (r.status === 'in_progress') throw new AppError('CONFLICT', 'This session is still in progress');
+    this.repos.db.transaction(() => {
+      this.deletePhotosInternal(r);
+      this.repos.audit.record({ actorUserId: actor.userId, action: 'sessions.delete_photos', entityType: 'session', entityId: id });
+    });
+  }
+
+  /**
+   * Applies the local retention setting and cleans up sessions left in progress by a crash.
+   * Runs at startup and periodically. Returns how many sessions were cleaned.
+   */
+  purge(now = new Date()): { expired: number; stale: number } {
+    const { localRetentionDays } = this.settings.get('retention');
+    let expired = 0;
+    if (localRetentionDays > 0) {
+      const cutoff = new Date(now.getTime() - localRetentionDays * DAY_MS).toISOString();
+      for (const id of this.repos.sessions.expiredCompleted(cutoff)) {
+        const r = this.repos.sessions.get(id)!;
+        this.repos.db.transaction(() => {
+          this.deletePhotosInternal(r);
+          this.repos.audit.record({ actorUserId: null, action: 'sessions.retention_delete', entityType: 'session', entityId: id });
+        });
+        expired++;
+      }
+    }
+    const staleCutoff = new Date(now.getTime() - 2 * 3_600_000).toISOString();
+    const staleIds = this.repos.sessions.staleInProgress(staleCutoff);
+    for (const id of staleIds) this.abandon(id);
+    return { expired, stale: staleIds.length };
+  }
+
+  /** Resolves a session file id for the sqc-asset://session/<id> protocol. */
+  resolveFile(id: string): { path: string; mime: string } | null {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+    const f = this.repos.sessions.file(id);
+    return f ? { path: join(this.sessionsDir, f.storage_path), mime: f.mime_type } : null;
+  }
+
+  /* ---------------- internals ---------------- */
+
+  private inProgress(id: string): SessionRow {
+    const s = this.repos.sessions.get(id);
+    if (!s) throw new AppError('NOT_FOUND', 'Session not found');
+    if (s.status !== 'in_progress') throw new AppError('CONFLICT', 'This session has already ended');
+    return s;
+  }
+
+  private captureOrder(s: SessionRow): number[] {
+    const t = this.templates.get(s.template_id!, s.template_version_id!);
+    return [...new Set(t.layout.layers.filter((l): l is PhotoLayer => l.type === 'photo').map((l) => l.captureIndex))].sort((a, b) => a - b);
+  }
+
+  private writeFile(s: SessionRow, kind: 'original' | 'final', captureIndex: number, buf: Buffer, info: { mime: string; width: number; height: number }) {
+    const month = s.started_at.slice(0, 7);
+    const dir = join(month, s.id);
+    mkdirSync(join(this.sessionsDir, dir), { recursive: true });
+    const id = randomUUID();
+    const name = kind === 'final' ? `final-${id.slice(0, 8)}.png` : `photo-${captureIndex}-${id.slice(0, 8)}.jpg`;
+    const rel = join(dir, name);
+    writeFileSync(join(this.sessionsDir, rel), buf);
+    const row: SessionFileRow = {
+      id,
+      session_id: s.id,
+      kind,
+      capture_index: captureIndex,
+      mime_type: info.mime,
+      bytes: buf.length,
+      width: info.width || null,
+      height: info.height || null,
+      sha256: createHash('sha256').update(buf).digest('hex'),
+      storage_path: rel,
+      created_at: new Date().toISOString()
+    };
+    this.repos.sessions.insertFile(row);
+  }
+
+  private removeFile(f: SessionFileRow) {
+    this.repos.sessions.deleteFile(f.id);
+    rmSync(join(this.sessionsDir, f.storage_path), { force: true });
+  }
+
+  private deletePhotosInternal(r: SessionRow) {
+    for (const f of this.repos.sessions.files(r.id)) this.removeFile(f);
+    rmSync(join(this.sessionsDir, r.started_at.slice(0, 7), r.id), { recursive: true, force: true });
+    this.repos.sessions.markPhotosDeleted(r.id, new Date().toISOString());
+  }
+
+  private toSummary(r: SessionRow): SessionSummary {
+    return {
+      id: r.id,
+      shortCode: r.short_code,
+      status: r.status,
+      mode: r.mode,
+      eventId: r.event_id,
+      eventName: r.event_name ?? null,
+      templateName: r.template_name ?? null,
+      templateVersion: r.template_version === null || r.template_version === undefined ? null : Number(r.template_version),
+      photoCount: Number(r.photo_count),
+      startedAt: r.started_at,
+      completedAt: r.completed_at,
+      finalUrl: r.final_file_id && !r.photos_deleted_at ? sessionFileUrl(r.final_file_id) : null,
+      photosDeletedAt: r.photos_deleted_at,
+      isDemo: !!Number(r.is_demo)
+    };
+  }
+}
+
+function decode(data: string): Buffer {
+  const buf = Buffer.from(data, 'base64');
+  if (buf.length === 0) throw new AppError('VALIDATION', 'Image data is empty');
+  if (buf.length > MAX_SESSION_IMAGE_BYTES) throw new AppError('VALIDATION', 'Image is too large');
+  return buf;
+}
+
+const nullableNum = (v: number | null) => (v === null ? null : Number(v));
+
+/** Removes control characters and squeezes whitespace in customer text. */
+function cleanText(s: string): string {
+  return s.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** Enforces the template's customer permissions; the kiosk UI follows them too, this is the safety net. */
+export function checkCustomization(c: Customization, p: TemplatePermissions): Customization {
+  const name = cleanText(c.customerName);
+  const message = cleanText(c.personalMessage);
+  if (p.customerName === 'hidden' && name) throw new AppError('VALIDATION', 'This design does not take a name');
+  if (name.length > 40) throw new AppError('VALIDATION', 'Name is too long');
+  if (p.personalMessage === 'hidden' && message) throw new AppError('VALIDATION', 'This design does not take a message');
+  if (message.length > p.personalMessageMaxLength) throw new AppError('VALIDATION', 'Message is too long');
+  const showDate = p.date === 'always' ? true : p.date === 'hidden' ? false : c.showDate;
+  let color: string | null = null;
+  if (c.color) {
+    if (p.colors !== 'presets' || !p.colorPresets.some((x) => x.toLowerCase() === c.color!.toLowerCase())) {
+      throw new AppError('VALIDATION', 'That color is not available for this design');
+    }
+    color = c.color;
+  }
+  if (!p.filters.includes(c.filter)) throw new AppError('VALIDATION', 'That filter is not available for this design');
+  return { customerName: name, personalMessage: message, showDate, color, filter: c.filter };
+}

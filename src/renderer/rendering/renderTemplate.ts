@@ -256,3 +256,13 @@ export function samplePhotos(count: number): Map<number, Drawable> {
   }
   return map;
 }
+
+/** Draws a layout into a new canvas with already-loaded images (used by the kiosk for the final print). */
+export function renderToCanvas(layout: TemplateLayout, opts: RenderOptions): HTMLCanvasElement {
+  const size = canvasSize(layout, opts);
+  const canvas = document.createElement('canvas');
+  canvas.width = size.width;
+  canvas.height = size.height;
+  drawLayout(canvas.getContext('2d')!, layout, opts);
+  return canvas;
+}

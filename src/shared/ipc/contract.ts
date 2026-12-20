@@ -16,6 +16,19 @@ import {
   type TemplateDetail,
   type TemplateSummary
 } from '../schemas/template';
+import { hardwareSettingsSchema } from '../schemas/settings';
+import {
+  completeSessionSchema,
+  reportCameraSchema,
+  savePhotoSchema,
+  sessionListSchema,
+  startSessionSchema,
+  type DevicesInfo,
+  type KioskTemplate,
+  type SessionDetail,
+  type SessionSummary,
+  type StartedSession
+} from '../schemas/session';
 
 /**
  * Single source of truth for every call between the user interface and the Electron main process.
@@ -116,8 +129,26 @@ export const IPC = {
   ),
   'system:openDataFolder': ch<{ ok: true }>()(none, 'admin', 'settings.manage'),
 
-  // Kiosk (customer-facing window): display config only, plus the PIN-protected exit.
+  // Devices: webcam and booth screen (Phase 3). Printers arrive in Phase 4.
+  'devices:info': ch<DevicesInfo>()(none, 'admin', 'booth.view'),
+  'devices:requestCameraAccess': ch<DevicesInfo>()(none, 'admin', 'devices.manage'),
+  'devices:save': ch<SettingsMap['hardware']>()(hardwareSettingsSchema, 'admin', 'devices.manage'),
+  'devices:reportCamera': ch<{ ok: true }>()(reportCameraSchema, 'admin', 'booth.view'),
+
+  // Sessions and photos (admin). Photos are private; only signed-in staff can list or save them.
+  'sessions:list': ch<{ items: SessionSummary[]; total: number }>()(sessionListSchema, 'admin', 'booth.view'),
+  'sessions:get': ch<SessionDetail>()(byId, 'admin', 'booth.view'),
+  'sessions:saveFinal': ch<{ saved: boolean }>()(byId, 'admin', 'booth.view'),
+  'sessions:deletePhotos': ch<SessionDetail>()(byId, 'admin', 'sessions.delete'),
+
+  // Kiosk (customer-facing window): display config, the photo session, and the PIN-protected exit.
   'kiosk:config': ch<KioskConfig>()(none, 'kiosk'),
+  'kiosk:templates': ch<KioskTemplate[]>()(none, 'kiosk'),
+  'kiosk:startSession': ch<StartedSession>()(startSessionSchema, 'kiosk'),
+  'kiosk:savePhoto': ch<{ retakesUsed: number }>()(savePhotoSchema, 'kiosk'),
+  'kiosk:completeSession': ch<{ shortCode: string }>()(completeSessionSchema, 'kiosk'),
+  'kiosk:abandonSession': ch<{ ok: true }>()(z.object({ sessionId: idSchema }), 'kiosk'),
+  'kiosk:reportCamera': ch<{ ok: true }>()(reportCameraSchema, 'kiosk'),
   'kiosk:exit': ch<{ ok: boolean }>()(kioskExitInputSchema, 'kiosk')
 } as const;
 

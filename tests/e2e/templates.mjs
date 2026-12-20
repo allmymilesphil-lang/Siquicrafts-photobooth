@@ -16,7 +16,9 @@ const env = {
   SQC_USER_DATA: userData,
   SQC_E2E_DIALOG_DIR: dialogDir,
   SQC_E2E_PICK_FILE: join(process.cwd(), 'tests/e2e/fixtures/demo-frame.png'),
-  SQC_E2E_PICK_TEMPLATE: exportedTemplate
+  SQC_E2E_PICK_TEMPLATE: exportedTemplate,
+  // Chromium's built-in fake webcam (moving test pattern). Test-only; never used by the real booth.
+  SQC_E2E_FAKE_CAMERA: '1'
 };
 delete env.NODE_OPTIONS;
 delete env.SQC_DEV;
@@ -163,6 +165,9 @@ try {
   await page.locator('.versions li', { hasText: 'v1' }).getByRole('button', { name: 'Restore' }).click();
   await toast('Version 1 restored as a new version');
   await page.getByText('v3', { exact: false }).first().waitFor();
+  // Bring back version 2 (frame, message, color presets) for the booth session below.
+  await page.locator('.versions li', { hasText: 'v2' }).getByRole('button', { name: 'Restore' }).click();
+  await toast('Version 2 restored as a new version');
   step('version history restore');
 
   // Assign to an event
@@ -182,6 +187,90 @@ try {
   await page.locator('.mini-tpl', { hasText: 'DEMO Paliton Sunset Strip' }).waitFor();
   await shot('28-launch-templates');
   step('launch page shows customer templates');
+
+  // Devices: webcam test (Chromium fake camera in this test)
+  await navTo('Devices');
+  await page.getByRole('button', { name: 'Test camera' }).click();
+  await page.locator('p', { hasText: 'Live:' }).waitFor();
+  await page.getByRole('button', { name: 'Take test photo' }).click();
+  await page.getByRole('img', { name: 'Test photo' }).waitFor();
+  await page.waitForTimeout(400);
+  await shot('29-devices');
+  await page.getByRole('button', { name: 'Turn off camera' }).click();
+  step('devices: camera test');
+
+  // Booth session in Tourist Mode: the only public enabled design opens straight to the camera
+  await navTo('Launch Photo Booth');
+  const kp = app.waitForEvent('window');
+  await page.getByRole('button', { name: 'Launch Photo Booth' }).click();
+  const kiosk = await kp;
+  const kshot = (name) => kiosk.screenshot({ path: join(shots, `${name}.png`) });
+  await kiosk.getByRole('button', { name: /Start photo session/i }).click();
+  await kiosk.getByRole('button', { name: 'Start', exact: true }).click();
+  await kiosk.locator('.cam__count').waitFor();
+  await kshot('30-kiosk-countdown');
+  await kiosk.getByRole('heading', { name: 'Make it yours' }).waitFor({ timeout: 90_000 });
+  step('kiosk: 3 photos taken with countdown');
+
+  await kiosk.getByRole('button', { name: 'Black and white' }).click();
+  await kiosk.getByRole('button', { name: /^Message/ }).click();
+  for (const k of ['S', 'A', 'L', 'A', 'M', 'A', 'T']) await kiosk.locator('.osk__key', { hasText: new RegExp(`^${k}$`, 'i') }).first().dispatchEvent('pointerdown');
+  assert.equal(await kiosk.locator('.osk__field input').inputValue(), 'Salamat');
+  await kshot('31-kiosk-keyboard');
+  await kiosk.getByRole('button', { name: 'Done' }).click();
+  await kiosk.getByText('Salamat').waitFor();
+  await kiosk.getByRole('button', { name: 'Retake' }).first().click();
+  await kiosk.getByText('Retake', { exact: true }).waitFor();
+  await kiosk.getByRole('heading', { name: 'Make it yours' }).waitFor({ timeout: 60_000 });
+  // One retake allowed by default: the buttons are gone now
+  assert.equal(await kiosk.getByRole('button', { name: 'Retake' }).count(), 0);
+  await kiosk.waitForTimeout(500);
+  await kshot('32-kiosk-review');
+  step('kiosk: look, message on the touch keyboard, retake');
+
+  await kiosk.getByRole('button', { name: 'Finish' }).click();
+  await kiosk.getByRole('heading', { name: 'All done!' }).waitFor({ timeout: 60_000 });
+  const code = (await kiosk.locator('.done__code strong').textContent()).trim();
+  assert.match(code, /^[A-Z2-9]{6}$/);
+  await kshot('33-kiosk-done');
+  await kiosk.getByRole('button', { name: 'Finish' }).click();
+  await kiosk.getByRole('button', { name: /Start photo session/i }).waitFor();
+  for (let i = 0; i < 5; i++) await kiosk.getByRole('button', { name: 'Staff' }).dispatchEvent('pointerdown');
+  const kclosed = kiosk.waitForEvent('close');
+  for (const d of '2468') await kiosk.getByRole('button', { name: d, exact: true }).click();
+  await kiosk.getByRole('button', { name: 'Exit to admin' }).click();
+  await kclosed;
+  step(`kiosk: print saved, session ${code}`);
+
+  // Admin: Sessions, print file, Gallery, delete photos
+  await navTo('Sessions');
+  await page.getByRole('button', { name: code }).click();
+  const dlg = page.getByRole('dialog', { name: `Session ${code}` });
+  await dlg.getByRole('img', { name: `Final print for session ${code}` }).waitFor();
+  await dlg.getByText('Salamat').waitFor();
+  await dlg.getByText('Black and white').waitFor();
+  await page.waitForTimeout(500);
+  await shot('34-session-detail');
+  await dlg.getByRole('button', { name: 'Save print file' }).click();
+  await toast('Print file saved');
+  const printPath = join(dialogDir, `SiquiCrafts-${code}.png`);
+  assert.deepEqual(pngSize(printPath), [600, 1800]);
+  await dlg.getByRole('button', { name: 'Close' }).click();
+  await navTo('Photo Gallery');
+  await page.getByRole('button', { name: `Open session ${code}` }).waitFor();
+  await page.waitForTimeout(500);
+  await shot('35-gallery');
+  await navTo('Overview');
+  await page.getByText(/Webcam working/).first().waitFor();
+  step('admin: session detail, 600×1800 print file, gallery, overview camera status');
+
+  await navTo('Sessions');
+  await page.getByRole('button', { name: code }).click();
+  await dlg.getByRole('button', { name: 'Delete photos' }).click();
+  await dlg.getByRole('button', { name: 'Delete photos' }).click();
+  await toast('Photos deleted from this booth');
+  await dlg.getByText(/Photos deleted/).waitFor();
+  step('delete photos');
 
   await app.close();
   console.log('E2E templates test passed.');

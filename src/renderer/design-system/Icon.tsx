@@ -36,6 +36,9 @@ const PATHS = {
   folder: 'M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
   edit: 'M4 20h4L19 9l-4-4L4 16z',
   power: 'M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6',
+  download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  monitor: 'M3 5h18v11H3zM8 20h8M12 16v4',
   user: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
   qrScan: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8h3v3H8zM13 13h3v3h-3zM13 8h3M8 13v3'
 } as const;

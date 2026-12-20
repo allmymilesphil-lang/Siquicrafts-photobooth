@@ -7,6 +7,7 @@ import { OutboxRepo } from '../db/repositories/outboxRepo';
 import { SettingsRepo } from '../db/repositories/settingsRepo';
 import { StatsRepo } from '../db/repositories/statsRepo';
 import { TemplatesRepo } from '../db/repositories/templatesRepo';
+import { SessionsRepo } from '../db/repositories/sessionsRepo';
 import { SecretsRepo, UsersRepo } from '../db/repositories/usersRepo';
 
 /** Repositories bundled for services. Created once per database connection. */
@@ -22,7 +23,8 @@ export function createRepos(db: Db) {
     users: new UsersRepo(db),
     secrets: new SecretsRepo(db),
     assets: new AssetsRepo(db),
-    templates: new TemplatesRepo(db)
+    templates: new TemplatesRepo(db),
+    sessions: new SessionsRepo(db)
   };
 }
 export type Repos = ReturnType<typeof createRepos>;

@@ -9,7 +9,7 @@ import { PageHeader } from '../AdminLayout';
 
 export function SessionSummary({ c }: { c: SessionConfig }) {
   const rows: Array<[string, string]> = [
-    ['Photos per session', String(c.photosPerSession)],
+    ['Photos per session', 'Set by each design'],
     ['Countdown', `${c.countdownSeconds} s`],
     ['Between photos', `${c.captureIntervalSeconds} s`],
     ['Retakes', c.retakesAllowed ? `Up to ${c.maxRetakes}` : 'Off'],
@@ -145,7 +145,7 @@ export function LaunchPage() {
             </Button>
             {dirty && <span className="field__hint">Apply the mode change first.</span>}
             <Alert tone="info">
-              This version shows the welcome screen only. Camera capture arrives in Phase 3 and printing in Phase 4.
+              Customers can take photos with the webcam and their print is saved on this booth. Printing from the booth arrives in Phase 4; until then use Save print file in Sessions.
             </Alert>
           </div>
         </Card>
@@ -163,7 +163,7 @@ export function LaunchPage() {
         {!available.data ? (
           <Spinner />
         ) : available.data.length === 0 ? (
-          <Alert tone="warn">No templates are available yet. Enable at least one template before photo sessions start (Phase 3).</Alert>
+          <Alert tone="warn">No designs are available yet. Enable at least one template, or customers will see “No designs are ready yet”.</Alert>
         ) : (
           <div className="mini-tpls">
             {available.data.map((t) => (

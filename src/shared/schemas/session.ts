@@ -1,0 +1,143 @@
+import { z } from 'zod';
+import { hexColorSchema, idSchema } from './common';
+import type { OperatingMode } from './booth';
+import type { SessionConfig } from './sessionConfig';
+import { PHOTO_FILTERS, type PhotoFilter, type TemplateLayout, type TemplatePermissions } from './template';
+
+/** Largest image accepted from the kiosk (base64 is decoded first). */
+export const MAX_SESSION_IMAGE_BYTES = 25 * 1024 * 1024;
+const base64 = z
+  .string()
+  .max(Math.ceil((MAX_SESSION_IMAGE_BYTES * 4) / 3) + 4, 'Image is too large')
+  .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'Image data is not valid');
+
+/* ---------- Kiosk → main ---------- */
+export const startSessionSchema = z.object({ templateId: idSchema });
+
+export const savePhotoSchema = z.object({
+  sessionId: idSchema,
+  captureIndex: z.number().int().min(1).max(8),
+  /** JPEG bytes, base64. */
+  data: base64
+});
+
+/** What the customer chose. Checked against the template's permissions in the main process. */
+export const customizationSchema = z.object({
+  customerName: z.string().max(60).default(''),
+  personalMessage: z.string().max(160).default(''),
+  showDate: z.boolean().default(true),
+  color: hexColorSchema.nullable().default(null),
+  filter: z.enum(PHOTO_FILTERS).default('original')
+});
+export type Customization = z.infer<typeof customizationSchema>;
+
+export const completeSessionSchema = z.object({
+  sessionId: idSchema,
+  customization: customizationSchema,
+  /** Final print, PNG bytes as base64, rendered by the shared template renderer. */
+  finalPng: base64
+});
+
+export const reportCameraSchema = z.object({
+  ok: z.boolean(),
+  label: z.string().max(200).default(''),
+  width: z.number().int().min(0).max(10000).default(0),
+  height: z.number().int().min(0).max(10000).default(0),
+  error: z.string().max(300).default('')
+});
+export type CameraReport = z.infer<typeof reportCameraSchema>;
+
+/** A template as the kiosk sees it: enough to draw it, nothing else. */
+export interface KioskTemplate {
+  id: string;
+  name: string;
+  formatName: string;
+  previewUrl: string | null;
+  photoSlots: number;
+}
+
+export interface StartedSession {
+  sessionId: string;
+  shortCode: string;
+  config: SessionConfig;
+  template: {
+    id: string;
+    versionId: string;
+    name: string;
+    layout: TemplateLayout;
+    permissions: TemplatePermissions;
+    assetUrls: Record<string, string>;
+    /** Capture indexes in the order photos are taken. */
+    captureOrder: number[];
+  };
+  eventName: string | null;
+}
+
+/* ---------- Admin ---------- */
+export const SESSION_STATUSES = ['in_progress', 'completed', 'abandoned', 'failed'] as const;
+export type SessionStatus = (typeof SESSION_STATUSES)[number];
+
+export const sessionListSchema = z.object({
+  status: z.enum([...SESSION_STATUSES, 'all']).default('completed'),
+  eventId: z.union([idSchema, z.literal('all'), z.literal('tourist')]).default('all'),
+  search: z.string().trim().max(20).default(''),
+  /** Only sessions whose photos are still on this booth. */
+  withPhotos: z.boolean().default(false),
+  limit: z.number().int().min(1).max(200).default(50),
+  offset: z.number().int().min(0).default(0)
+});
+export type SessionListFilter = z.infer<typeof sessionListSchema>;
+
+export interface SessionSummary {
+  id: string;
+  shortCode: string;
+  status: SessionStatus;
+  mode: OperatingMode;
+  eventId: string | null;
+  eventName: string | null;
+  templateName: string | null;
+  templateVersion: number | null;
+  photoCount: number;
+  startedAt: string;
+  completedAt: string | null;
+  finalUrl: string | null;
+  photosDeletedAt: string | null;
+  isDemo: boolean;
+}
+
+export interface SessionDetail extends SessionSummary {
+  customization: Customization | null;
+  config: SessionConfig;
+  retakesUsed: number;
+  originals: Array<{ captureIndex: number; url: string; width: number | null; height: number | null }>;
+  finalSize: { width: number; height: number } | null;
+}
+
+export interface CameraStatus {
+  state: 'connected' | 'disconnected' | 'not_configured';
+  label: string;
+  detail: string;
+  checkedAt: string | null;
+}
+
+export interface DisplayInfo {
+  id: number;
+  label: string;
+  width: number;
+  height: number;
+  scaleFactor: number;
+  internal: boolean;
+  primary: boolean;
+  touch: 'available' | 'unavailable' | 'unknown';
+}
+
+export interface DevicesInfo {
+  platform: string;
+  cameraAccess: 'granted' | 'denied' | 'restricted' | 'not-determined' | 'not-required';
+  camera: CameraStatus;
+  displays: DisplayInfo[];
+  /** The display the kiosk will open on with current settings, and why. */
+  kioskTarget: { displayId: number; reason: string };
+}
+
+export type { PhotoFilter };

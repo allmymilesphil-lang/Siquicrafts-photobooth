@@ -19,8 +19,8 @@ export function SessionConfigEditor({
   const err = (k: string) => errors[`${prefix}.${k}`];
   return (
     <div className="stack">
+      <p className="field__hint">The number of photos is set by the design the customer chooses (its photo slots).</p>
       <div className="form-grid form-grid--3">
-        <NumberField label="Photos per session" value={value.photosPerSession} onValue={(n) => set('photosPerSession', n)} min={1} max={8} error={err('photosPerSession')} />
         <NumberField label="Countdown" value={value.countdownSeconds} onValue={(n) => set('countdownSeconds', n)} min={1} max={15} suffix="seconds" error={err('countdownSeconds')} />
         <NumberField label="Pause between photos" value={value.captureIntervalSeconds} onValue={(n) => set('captureIntervalSeconds', n)} min={0} max={30} suffix="seconds" error={err('captureIntervalSeconds')} />
         <NumberField label="Prints per session" value={value.printQuantity} onValue={(n) => set('printQuantity', n)} min={0} max={10} error={err('printQuantity')} />

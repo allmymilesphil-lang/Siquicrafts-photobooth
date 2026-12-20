@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell, type WebContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, screen, session, shell, systemPreferences, type WebContents } from 'electron';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -7,6 +7,8 @@ import { createContainer, type Container } from './services/container';
 import { ASSET_PROTOCOL } from './services/assetService';
 import { createHandlers } from './ipc/handlers';
 import { dispatch, type WindowRole } from './ipc/router';
+import type { DevicesInfo, DisplayInfo } from '@shared/schemas/session';
+import { chooseKioskDisplay } from './services/deviceService';
 
 const isDev = process.env.SQC_DEV === '1';
 /**
@@ -19,6 +21,13 @@ const rendererUrl = process.env.SQC_RENDERER_URL;
 // Allow a custom data folder (used by automated tests); defaults to the OS app-data folder.
 if (process.env.SQC_USER_DATA) app.setPath('userData', process.env.SQC_USER_DATA);
 app.setName('SiquiCrafts Photo Booth');
+
+// Automated tests only: Chromium's built-in fake webcam (a moving test pattern) and auto-accepted camera prompt.
+// Never set in normal use; the Devices page always reports what the real camera does.
+if (process.env.SQC_E2E_FAKE_CAMERA === '1') {
+  app.commandLine.appendSwitch('use-fake-device-for-media-stream');
+  app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
+}
 
 protocol.registerSchemesAsPrivileged([
   { scheme: ASSET_PROTOCOL, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }
@@ -87,17 +96,42 @@ function createAdminWindow() {
   loadRoute(adminWindow, '/');
 }
 
+function listDisplays(): DisplayInfo[] {
+  const primaryId = screen.getPrimaryDisplay().id;
+  return screen.getAllDisplays().map((d) => ({
+    id: d.id,
+    label: d.label || (d.internal ? 'Built-in display' : 'External display'),
+    width: d.size.width,
+    height: d.size.height,
+    scaleFactor: d.scaleFactor,
+    internal: !!d.internal,
+    primary: d.id === primaryId,
+    touch: d.touchSupport
+  }));
+}
+
+function cameraAccess(): DevicesInfo['cameraAccess'] {
+  // Only macOS (and Windows privacy settings) gate camera access per app; Electron reports it on macOS.
+  if (process.platform !== 'darwin') return 'not-required';
+  const s = systemPreferences.getMediaAccessStatus('camera');
+  return s === 'granted' || s === 'denied' || s === 'restricted' || s === 'not-determined' ? s : 'not-determined';
+}
+
 function launchKiosk(): boolean {
   if (kioskWindow) {
     kioskWindow.focus();
     return true;
   }
   const lock = container.settings.get('kiosk').lockKioskWindow && !isDev;
+  const target = chooseKioskDisplay(listDisplays(), container.settings.get('hardware').kioskDisplay);
+  const display = screen.getAllDisplays().find((d) => d.id === target.displayId) ?? screen.getPrimaryDisplay();
   kioskWindow = new BrowserWindow({
     fullscreen: !isDev || process.env.SQC_KIOSK_FULLSCREEN === '1',
     kiosk: lock,
-    width: 1280,
-    height: 800,
+    x: display.bounds.x + Math.max(0, Math.round((display.bounds.width - 1280) / 2)),
+    y: display.bounds.y + Math.max(0, Math.round((display.bounds.height - 800) / 2)),
+    width: Math.min(1280, display.bounds.width),
+    height: Math.min(800, display.bounds.height),
     autoHideMenuBar: true,
     title: 'SiquiCrafts Photo Booth',
     backgroundColor: '#FFF9F0',
@@ -139,9 +173,29 @@ app.whenReady().then(async () => {
     connectivity: () => ({ ...connectivity })
   });
 
+  // Camera only, and only for our own windows. Microphone, location, notifications etc. are always refused.
+  const ours = (wc: WebContents | null) => !!wc && (wc.id === adminWindow?.webContents.id || wc.id === kioskWindow?.webContents.id);
+  session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
+    const media = details as { mediaTypes?: string[] };
+    callback(permission === 'media' && ours(wc) && (media.mediaTypes ?? []).every((t) => t === 'video'));
+  });
+  session.defaultSession.setPermissionCheckHandler((wc, permission) => permission === 'media' && ours(wc));
+
+  // Purge photos past the local retention period, and sessions left open by a crash. Every 6 hours.
+  const purge = () => {
+    try {
+      container.sessions.purge();
+    } catch (e) {
+      console.error('Photo retention cleanup failed', e);
+    }
+  };
+  purge();
+  setInterval(purge, 6 * 3_600_000).unref();
+
   protocol.handle(ASSET_PROTOCOL, async (req) => {
-    const id = new URL(req.url).pathname.replace(/^\//, '');
-    const found = container.assets.resolvePath(id);
+    const url = new URL(req.url);
+    const id = url.pathname.replace(/^\//, '');
+    const found = url.hostname === 'session' ? container.sessions.resolveFile(id) : container.assets.resolvePath(id);
     if (!found) return new Response('Not found', { status: 404 });
     const res = await net.fetch(pathToFileURL(found.path).toString());
     return new Response(res.body, { headers: { 'content-type': found.mime, 'cache-control': 'no-store', 'access-control-allow-origin': '*' } });
@@ -179,6 +233,9 @@ app.whenReady().then(async () => {
       writeFileSync(r.filePath, data);
       return true;
     },
+    displays: listDisplays,
+    cameraAccess,
+    requestCameraAccess: async () => (process.platform === 'darwin' ? systemPreferences.askForMediaAccess('camera') : true),
     appInfo: () => ({
       appVersion: app.getVersion(),
       dataDirectory: dataDir,

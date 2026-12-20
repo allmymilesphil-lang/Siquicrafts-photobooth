@@ -88,11 +88,20 @@ assets/brand/
 - Customers only ever see templates from `templates:available`: enabled, on an approved print size, and either
   assigned to the live event or public (Tourist Mode, or an event with none assigned).
 
+## Photo sessions
+
+- The kiosk starts a session only for a template returned by `templates:available` for the current mode.
+- Photos are captured in the renderer (`src/renderer/camera/camera.ts`) and sent as JPEG; the final print is drawn by
+  `renderTemplate.ts` and sent as PNG. `SessionService` checks image signatures, sizes, slot numbers, retake limits
+  and the template's customer permissions before saving.
+- Files are served to the app's windows as `sqc-asset://session/<file id>`; template artwork as `sqc-asset://asset/<id>`.
+- Electron grants camera permission only for video, only to the app's own windows. Microphone is always refused.
+
 ## Test hooks
 
 End-to-end tests replace native dialogs with environment variables read in `main.ts`: `SQC_E2E_DIALOG_DIR`
 (save dialogs write there), `SQC_E2E_PICK_FILE` and `SQC_E2E_PICK_TEMPLATE` (open dialogs return that file).
-They have no effect when unset.
+`SQC_E2E_FAKE_CAMERA=1` turns on Chromium's fake webcam. They have no effect when unset.
 
 ## Time, money and language
 

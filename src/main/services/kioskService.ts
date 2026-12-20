@@ -13,7 +13,12 @@ export class KioskService {
     const business = this.settings.get('business');
     const kiosk = this.settings.get('kiosk');
     const ev = op.mode === 'event' && op.activeEventId ? this.repos.events.get(op.activeEventId) : undefined;
+    const hw = this.settings.get('hardware');
+    const [cw, chh] = hw.captureResolution.split('x').map(Number) as [number, number];
     const base = {
+      thankYouSeconds: kiosk.thankYouSeconds,
+      camera: { deviceId: hw.cameraDeviceId, width: cw, height: chh },
+      hideCursor: hw.hideCursor,
       boothName: booth.boothName,
       businessName: business.businessName,
       inactivityTimeoutSeconds: kiosk.inactivityTimeoutSeconds,

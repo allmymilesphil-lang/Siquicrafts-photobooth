@@ -42,12 +42,33 @@
 ### Known limitations
 
 - Bleed is 0 mm and safe margin 3 mm as starting values; confirm both with a test print once the printer is chosen.
-- Photo filters are stored as allowed choices but are applied in Phase 3, when real photos are captured.
-- The number of photos per session in Settings is independent of the template's photo slots; Phase 3 will take
-  the count from the template the customer picks.
 - Text uses bundled fonts (Plus Jakarta Sans, Fraunces, Dancing Script, Bebas Neue); custom font upload is not built.
 
-## Phases 3–6
+## Phase 3: Photo session with a webcam — done
 
-See the project brief: kiosk capture flow and camera drivers (3); print manager, products, QR delivery and sync (4);
-Session Pass and customer app APIs (5); future expansion (6).
+- Devices page: webcam test with live preview and test photo, camera and resolution choice, macOS camera permission,
+  booth screen choice (automatic second screen for the touchscreen), hide pointer for touch.
+- Kiosk session: choose a design (skipped when only one), countdown, photos taken automatically, retakes within the
+  configured limit, looks (filters the template allows), color presets, name and message on a built-in touch
+  keyboard, optional date, live preview drawn by the shared template renderer.
+- Final print rendered at full resolution (e.g. 600×1800 px for a 2×6 strip) and saved with the original photos.
+  The number of photos comes from the chosen design.
+- Sessions page (filters, session code search, details, Save print file, delete photos) and Photo Gallery.
+- Privacy: photos are files in the app's data folder, served only to the app's own windows; customers who leave
+  mid-session have their photos deleted; local retention (Settings, default 90 days) deletes old photos automatically;
+  sessions left open by a crash are closed after 2 hours.
+- Overview camera status from real tests only.
+- Tests: 46 unit tests; end-to-end runs a full booth session with Chromium's fake camera.
+
+### Known limitations
+
+- Tested with Chromium's fake camera only. It still needs a real test on the MacBook's camera and the touchscreen.
+- No printing from the booth yet (Phase 4). The thank-you screen tells customers to see staff, and staff use Save print file.
+- Session file URLs are unguessable ids, but any window of the app could load one; fine for a single-booth app,
+  revisit when a customer-facing web gallery exists (Phase 4).
+- "Prints per session" and "Auto print" are saved but do nothing until Phase 4.
+
+## Phases 4–6
+
+See the project brief: print manager, products, QR delivery and sync (4); Session Pass and customer app APIs (5);
+future expansion (6).

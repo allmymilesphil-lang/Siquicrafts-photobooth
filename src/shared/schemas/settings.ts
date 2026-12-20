@@ -46,6 +46,26 @@ export const kioskSettingsSchema = z.object({
   consentNotice: optionalText(600, 'Consent notice')
 });
 
+export const CAPTURE_RESOLUTIONS = ['1280x720', '1920x1080', '3840x2160'] as const;
+export type CaptureResolution = (typeof CAPTURE_RESOLUTIONS)[number];
+
+/**
+ * Booth hardware choices. The camera is a webcam reached through the operating system (built-in or USB).
+ * Professional cameras need dedicated drivers and are not supported yet.
+ */
+export const hardwareSettingsSchema = z.object({
+  /** Browser media device id of the chosen webcam. Empty = the system's default camera. */
+  cameraDeviceId: z.string().max(300).default(''),
+  /** Label shown to staff; device ids are not human readable. */
+  cameraLabel: z.string().max(200).default(''),
+  /** Requested capture size. The camera may deliver less; the actual size is shown in Devices. */
+  captureResolution: z.enum(CAPTURE_RESOLUTIONS).default('1920x1080'),
+  /** Which screen the customer kiosk opens on: 'auto' = an external screen if one is connected. */
+  kioskDisplay: z.union([z.literal('auto'), z.literal('primary'), z.number().int()]).default('auto'),
+  /** Hides the mouse pointer on the customer screen (for touchscreens). */
+  hideCursor: z.boolean().default(false)
+});
+
 export const deliverySettingsSchema = qrDeliverySchema;
 export const retentionSettingsSchema = retentionSchema;
 
@@ -67,6 +87,7 @@ export const SETTINGS_SCHEMAS = {
   booth: boothSettingsSchema,
   touristMode: touristModeSettingsSchema,
   kiosk: kioskSettingsSchema,
+  hardware: hardwareSettingsSchema,
   delivery: deliverySettingsSchema,
   retention: retentionSettingsSchema,
   locale: localeSettingsSchema,
@@ -101,6 +122,7 @@ export const DEFAULT_SETTINGS: SettingsMap = {
     consentNotice:
       'Your photos stay private. We keep them only to print and deliver your keepsakes, and they are deleted after the retention period.'
   },
+  hardware: { cameraDeviceId: '', cameraLabel: '', captureResolution: '1920x1080', kioskDisplay: 'auto', hideCursor: false },
   delivery: DEFAULT_QR_DELIVERY,
   retention: DEFAULT_RETENTION,
   locale: { language: 'en', timeZone: 'Asia/Manila', currency: 'PHP' },

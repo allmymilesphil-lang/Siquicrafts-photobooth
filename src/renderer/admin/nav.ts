@@ -69,8 +69,8 @@ export const NAV: NavItem[] = [
     label: 'Devices',
     icon: 'devices',
     phase: 3,
-    summary: 'Cameras, printers and booth computers.',
-    planned: ['Webcam and simulated camera first', 'DSLR/mirrorless only through tested manufacturer SDKs', 'Connection monitoring and recovery']
+    summary: 'Camera and booth screen.',
+    planned: []
   },
   { path: '/settings', label: 'Settings', icon: 'settings', phase: 1, summary: 'Branding, booth, kiosk and access' }
 ];

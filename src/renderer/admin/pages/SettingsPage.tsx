@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import type { SettingsMap, SettingsSection } from '@shared/schemas/settings';
 import { ADMIN_ROLES, type AdminRole } from '@shared/schemas/auth';
@@ -244,11 +245,10 @@ function HardwareTab() {
   return (
     <Card title="Camera and printer">
       <div className="stack">
-        <Alert tone="warn">
-          No camera or printer is set up yet. Phase 3 adds webcam support and a simulated camera for testing. Phase 4 adds printers. Professional
-          cameras are only listed as supported after testing with the real model.
+        <Alert tone="info">
+          The webcam and the booth screen are set up on the <Link to="/devices">Devices</Link> page. Printers arrive in Phase 4. Professional cameras are
+          only listed as supported after testing with the real model.
         </Alert>
-        <p className="page-sub">To prepare, please share: the booth computer’s operating system, whether it has a touchscreen, your camera model, and your printer model and paper sizes.</p>
       </div>
     </Card>
   );

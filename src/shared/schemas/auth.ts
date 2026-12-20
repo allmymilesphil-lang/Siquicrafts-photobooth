@@ -13,6 +13,8 @@ export const PERMISSIONS = {
   'mode.change': ['owner', 'manager'],
   'events.manage': ['owner', 'manager'],
   'templates.manage': ['owner', 'manager'],
+  'sessions.delete': ['owner', 'manager'],
+  'devices.manage': ['owner', 'manager'],
   'settings.manage': ['owner'],
   'users.manage': ['owner']
 } as const satisfies Record<string, readonly AdminRole[]>;

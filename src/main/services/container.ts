@@ -11,6 +11,8 @@ import { ModeService } from './modeService';
 import { OverviewService } from './overviewService';
 import { SettingsService } from './settingsService';
 import { TemplateService } from './templateService';
+import { SessionService } from './sessionService';
+import { DeviceService } from './deviceService';
 import { randomUUID } from 'node:crypto';
 
 export interface ContainerOptions {
@@ -34,6 +36,9 @@ export function createContainer(opts: ContainerOptions) {
   const assets = new AssetService(repos, join(opts.dataDir, 'assets'));
   const templates = new TemplateService(repos, assets);
   templates.seed();
+  const kiosk = new KioskService(repos, settings);
+  const devices = new DeviceService(settings);
+  const sessions = new SessionService(repos, settings, templates, kiosk, boothId, join(opts.dataDir, 'sessions'));
   return {
     db,
     boothId,
@@ -43,8 +48,10 @@ export function createContainer(opts: ContainerOptions) {
     mode,
     auth: new AuthService(repos, settings),
     events: new EventService(repos, settings),
-    overview: new OverviewService(repos, mode, { isKioskOpen: opts.isKioskOpen, connectivity: opts.connectivity }),
-    kiosk: new KioskService(repos, settings),
+    overview: new OverviewService(repos, mode, { isKioskOpen: opts.isKioskOpen, connectivity: opts.connectivity, devices }),
+    kiosk,
+    devices,
+    sessions,
     assets,
     templates
   };

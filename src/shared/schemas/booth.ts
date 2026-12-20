@@ -35,6 +35,10 @@ export interface KioskConfig {
   inactivityTimeoutSeconds: number;
   showConsentNotice: boolean;
   consentNotice: string;
+  /** Seconds the thank-you screen stays before resetting. */
+  thankYouSeconds: number;
+  camera: { deviceId: string; width: number; height: number };
+  hideCursor: boolean;
 }
 
 export type HardwareState = 'connected' | 'disconnected' | 'not_configured' | 'simulated';

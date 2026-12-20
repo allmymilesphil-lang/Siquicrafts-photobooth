@@ -1,6 +1,9 @@
 import type { Handlers } from './router';
 import type { Container } from '../services/container';
 import { AppError } from '@shared/util/result';
+import { readFileSync } from 'node:fs';
+import type { DevicesInfo, DisplayInfo } from '@shared/schemas/session';
+import { chooseKioskDisplay } from '../services/deviceService';
 
 export interface ShellDeps {
   launchKiosk: () => boolean;
@@ -11,6 +14,9 @@ export interface ShellDeps {
   openPath: (p: string) => void;
   notifyStateChanged: () => void;
   appInfo: () => { appVersion: string; dataDirectory: string; platform: string; electron: string };
+  displays: () => DisplayInfo[];
+  cameraAccess: () => DevicesInfo['cameraAccess'];
+  requestCameraAccess: () => Promise<boolean>;
 }
 
 /** Maps every IPC channel to a service call. Business rules live in services, not here. */
@@ -21,6 +27,17 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
     return v;
   };
   type In<K extends keyof Handlers> = Parameters<Handlers[K]>[0];
+
+  const devicesInfo = (): DevicesInfo => {
+    const displays = shell.displays();
+    return {
+      platform: shell.appInfo().platform,
+      cameraAccess: shell.cameraAccess(),
+      camera: c.devices.cameraStatus(),
+      displays,
+      kioskTarget: chooseKioskDisplay(displays, c.settings.get('hardware').kioskDisplay)
+    };
+  };
 
   const h: Handlers = {
     'auth:state': () => c.auth.state(),
@@ -97,7 +114,41 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
     'system:info': () => ({ ...shell.appInfo(), schemaVersion: c.migrations.current, boothId: c.boothId }),
     'system:openDataFolder': () => (shell.openPath(shell.appInfo().dataDirectory), { ok: true as const }),
 
+    'devices:info': () => devicesInfo(),
+    'devices:requestCameraAccess': async () => {
+      await shell.requestCameraAccess();
+      return devicesInfo();
+    },
+    'devices:save': (i: In<'devices:save'>) => changed(c.settings.update('hardware', i, actor())),
+    'devices:reportCamera': (i: In<'devices:reportCamera'>) => (c.devices.reportCamera(i, 'admin'), { ok: true as const }),
+
+    'sessions:list': (i: In<'sessions:list'>) => c.sessions.list(i),
+    'sessions:get': (i: In<'sessions:get'>) => c.sessions.get(i.id),
+    'sessions:saveFinal': async (i: In<'sessions:saveFinal'>) => {
+      const f = c.sessions.finalFile(i.id);
+      return { saved: await shell.saveFile(f.fileName, [{ name: 'PNG image', extensions: ['png'] }], readFileSync(f.path)) };
+    },
+    'sessions:deletePhotos': (i: In<'sessions:deletePhotos'>) => {
+      c.sessions.deletePhotos(i.id, actor());
+      return changed(c.sessions.get(i.id));
+    },
+
     'kiosk:config': () => c.kiosk.config(),
+    'kiosk:templates': () => {
+      const k = c.kiosk.config();
+      return c.templates.available({ mode: k.mode, eventId: k.eventId }).map((t) => ({
+        id: t.id,
+        name: t.name,
+        formatName: t.formatName,
+        previewUrl: t.previewUrl,
+        photoSlots: t.photoSlots
+      }));
+    },
+    'kiosk:startSession': (i: In<'kiosk:startSession'>) => changed(c.sessions.start(i.templateId)),
+    'kiosk:savePhoto': (i: In<'kiosk:savePhoto'>) => c.sessions.savePhoto(i.sessionId, i.captureIndex, i.data),
+    'kiosk:completeSession': (i: In<'kiosk:completeSession'>) => changed(c.sessions.complete(i.sessionId, i.customization, i.finalPng)),
+    'kiosk:abandonSession': (i: In<'kiosk:abandonSession'>) => (c.sessions.abandon(i.sessionId), changed({ ok: true as const })),
+    'kiosk:reportCamera': (i: In<'kiosk:reportCamera'>) => (c.devices.reportCamera(i, 'kiosk'), { ok: true as const }),
     'kiosk:exit': (i: In<'kiosk:exit'>) => {
       const ok = c.auth.verifyKioskPin(i.pin);
       if (ok) shell.closeKiosk();

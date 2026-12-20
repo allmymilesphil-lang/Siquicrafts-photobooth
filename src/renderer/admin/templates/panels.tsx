@@ -303,7 +303,7 @@ export function PermissionsPanel({
               </label>
             ))}
           </div>
-          <span className="field__hint">Filters are applied in Phase 3. Original photos are never changed.</span>
+          <span className="field__hint">Customers pick a look after taking their photos. Original photos are never changed.</span>
         </div>
         <SelectField label="Default filter" value={value.defaultFilter} onChange={(e) => set({ defaultFilter: e.target.value as 'original' })} options={value.filters.map((f) => ({ value: f, label: PHOTO_FILTER_LABEL[f] }))} />
       </div>
