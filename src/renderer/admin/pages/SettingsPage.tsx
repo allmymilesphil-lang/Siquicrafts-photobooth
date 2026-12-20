@@ -229,7 +229,7 @@ function DeliveryTab({ all }: { all: SettingsMap }) {
   if (!s.draft) return null;
   return (
     <>
-      <Alert tone="info">These are the defaults for Tourist Mode and for new events. Cloud delivery itself is built in Phase 4.</Alert>
+      <Alert tone="info">These are the defaults for Tourist Mode and for new events. The cloud connection and download page are set up in QR and Photo Delivery.</Alert>
       <Card title="QR photo delivery">
         <DeliveryEditor value={s.draft.delivery} onChange={(v) => s.set('delivery', v)} errors={s.errors} prefix="" />
       </Card>
@@ -297,13 +297,9 @@ function StorageTab({ all }: { all: SettingsMap }) {
       </Card>
       <Card title="Cloud synchronization">
         <div className="stack">
-          <div className="row">
-            <Badge tone={all.sync.cloudEnabled ? 'palm' : 'neutral'}>{all.sync.cloudEnabled ? 'Connected' : 'Not connected'}</Badge>
-          </div>
           <p className="page-sub">
-            The booth works fully offline. Every change is already recorded in a local sync queue, so when the cloud backend is connected in Phase 4,
-            pending events, settings and photos upload automatically with retries and duplicate protection. Connecting a cloud service will be
-            discussed with you first because it may involve costs.
+            The booth works fully offline. QR photo delivery is the only thing that goes online so far: see <Link to="/delivery">QR and Photo Delivery</Link>.
+            Syncing events, settings and sales to the cloud comes with the customer app (Phase 5).
           </p>
         </div>
       </Card>

@@ -262,7 +262,7 @@ export function EventEditorPage() {
         </Card>
 
         <div className="grid-2">
-          <Card title="QR photo delivery" subtitle="Takes effect when cloud delivery is built (Phase 4)">
+          <Card title="QR photo delivery" subtitle="Needs the booth connected in QR and Photo Delivery">
             <DeliveryEditor value={form.qrDelivery} onChange={(v) => update({ qrDelivery: v })} errors={errors} prefix="qrDelivery" />
           </Card>
           <Card title="Photo retention" subtitle="How long this event’s photos are kept">

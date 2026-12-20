@@ -186,8 +186,25 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
     },
     'kiosk:startSession': (i: In<'kiosk:startSession'>) => changed(c.sessions.start(i.templateId, i.productId)),
     'kiosk:savePhoto': (i: In<'kiosk:savePhoto'>) => c.sessions.savePhoto(i.sessionId, i.captureIndex, i.data),
+    'cloud:status': () => c.delivery.status(),
+    'cloud:connect': async (i: In<'cloud:connect'>) => changed(await c.delivery.connect(i, actor())),
+    'cloud:disconnect': () => changed(c.delivery.disconnect(actor())),
+    'cloud:refresh': async () => {
+      await c.delivery.refreshUsage();
+      void c.delivery.kick();
+      return c.delivery.status();
+    },
+    'delivery:list': () => c.delivery.recent(),
+    'delivery:session': (i: In<'delivery:session'>) => c.delivery.forSession(i.id),
+    'delivery:retry': (i: In<'delivery:retry'>) => changed(c.delivery.retry(i.id, actor())),
     'kiosk:completeSession': (i: In<'kiosk:completeSession'>) => {
       const r = c.sessions.complete(i.sessionId, i.customization, i.finalPng);
+      let delivery = null;
+      try {
+        delivery = c.delivery.createForSession(i.sessionId, i.shareJpeg);
+      } catch {
+        // A bad share copy must not lose the finished session; staff can still print it.
+      }
       let printing = false;
       if (c.sessions.get(i.sessionId).config.autoPrint) {
         try {
@@ -197,7 +214,7 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
           // No printer chosen or file missing: staff will see the session in Sessions and can print it there.
         }
       }
-      return changed({ ...r, printing });
+      return changed({ ...r, printing, delivery });
     },
     'kiosk:abandonSession': (i: In<'kiosk:abandonSession'>) => (c.sessions.abandon(i.sessionId), changed({ ok: true as const })),
     'kiosk:reportCamera': (i: In<'kiosk:reportCamera'>) => (c.devices.reportCamera(i, 'kiosk'), { ok: true as const }),

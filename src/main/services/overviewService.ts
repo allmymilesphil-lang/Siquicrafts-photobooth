@@ -4,12 +4,14 @@ import type { Repos } from './context';
 import type { ModeService } from './modeService';
 import type { DeviceService } from './deviceService';
 import type { PrintService } from './printService';
+import type { DeliveryService } from './deliveryService';
 
 export interface OverviewDeps {
   isKioskOpen: () => boolean;
   connectivity: () => ConnectivityStatus;
   devices: DeviceService;
   printing: PrintService;
+  delivery: DeliveryService;
 }
 
 /** Builds the admin Overview strictly from stored data and live checks. */
@@ -27,7 +29,10 @@ export class OverviewService {
         completedSessions: this.repos.stats.completedSessionsBetween(start, end),
         printJobs: this.repos.stats.printJobsBetween(start, end)
       },
-      pendingUploads: this.repos.outbox.countOpen('upload'),
+      pendingUploads: (() => {
+        const c = this.repos.delivery.counts();
+        return c.waiting + c.failed;
+      })(),
       // Camera status is what the last real test or kiosk session reported; printer status is what macOS last listed.
       camera: (() => {
         const c = this.deps.devices.cameraStatus();

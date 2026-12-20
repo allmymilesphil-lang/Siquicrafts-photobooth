@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { cloudConnectSchema, type CloudStatus, type DeliveryInfo, type KioskDelivery } from '../schemas/delivery';
 import type { AdminUser, AuthState, Permission } from '../schemas/auth';
 import { changeKioskPinSchema, changePasswordSchema, createUserSchema, firstRunSetupSchema, loginSchema } from '../schemas/auth';
 import type { KioskConfig, OperatingState, OverviewData } from '../schemas/booth';
@@ -174,13 +175,22 @@ export const IPC = {
   'print:cancel': ch<PrintJob>()(byId, 'admin', 'booth.launch'),
   'print:sessionJobs': ch<PrintJob[]>()(byId, 'admin', 'booth.view'),
 
+  // Cloud connection and QR photo delivery.
+  'cloud:status': ch<CloudStatus>()(none, 'admin', 'booth.view'),
+  'cloud:connect': ch<CloudStatus>()(cloudConnectSchema, 'admin', 'settings.manage'),
+  'cloud:disconnect': ch<CloudStatus>()(none, 'admin', 'settings.manage'),
+  'cloud:refresh': ch<CloudStatus>()(none, 'admin', 'booth.view'),
+  'delivery:list': ch<DeliveryInfo[]>()(none, 'admin', 'booth.view'),
+  'delivery:session': ch<DeliveryInfo | null>()(byId, 'admin', 'booth.view'),
+  'delivery:retry': ch<DeliveryInfo>()(byId, 'admin', 'booth.launch'),
+
   // Kiosk (customer-facing window): display config, the photo session, and the PIN-protected exit.
   'kiosk:products': ch<KioskProduct[]>()(none, 'kiosk'),
   'kiosk:config': ch<KioskConfig>()(none, 'kiosk'),
   'kiosk:templates': ch<KioskTemplate[]>()(kioskTemplatesSchema.default({ productId: null }), 'kiosk'),
   'kiosk:startSession': ch<StartedSession>()(startSessionSchema, 'kiosk'),
   'kiosk:savePhoto': ch<{ retakesUsed: number }>()(savePhotoSchema, 'kiosk'),
-  'kiosk:completeSession': ch<{ shortCode: string; printing: boolean }>()(completeSessionSchema, 'kiosk'),
+  'kiosk:completeSession': ch<{ shortCode: string; printing: boolean; delivery: KioskDelivery | null }>()(completeSessionSchema, 'kiosk'),
   'kiosk:abandonSession': ch<{ ok: true }>()(z.object({ sessionId: idSchema }), 'kiosk'),
   'kiosk:reportCamera': ch<{ ok: true }>()(reportCameraSchema, 'kiosk'),
   'kiosk:exit': ch<{ ok: boolean }>()(kioskExitInputSchema, 'kiosk')

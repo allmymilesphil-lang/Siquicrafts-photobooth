@@ -99,3 +99,11 @@
 .pchoice__desc { font-size: 2.4vh; opacity: 0.75; }
 .pchoice__meta { font-size: 2.2vh; opacity: 0.7; }
 .pchoice__price { margin-top: 1vh; font-size: 5.5vh; font-weight: 800; color: var(--k-primary); }
+
+/* QR download on the thank-you screen */
+.done__row { display: flex; flex-wrap: wrap; gap: 2.4vh; align-items: stretch; }
+.done__qr { display: flex; align-items: center; gap: 2.4vh; background: #fff; border-radius: 2.4vh; padding: 1.6vh 3vh 1.6vh 1.6vh; box-shadow: var(--shadow-sm); }
+.done__qr img { border-radius: 1vh; }
+.done__qr div { display: flex; flex-direction: column; gap: 0.8vh; max-width: 22vh; }
+.done__qr strong { font-size: 3vh; font-weight: 800; color: var(--sqc-navy); }
+.done__qr span { font-size: 2vh; color: var(--color-text-muted); }

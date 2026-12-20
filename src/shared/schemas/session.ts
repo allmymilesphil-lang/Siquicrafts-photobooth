@@ -36,7 +36,9 @@ export const completeSessionSchema = z.object({
   sessionId: idSchema,
   customization: customizationSchema,
   /** Final print, PNG bytes as base64, rendered by the shared template renderer. */
-  finalPng: base64
+  finalPng: base64,
+  /** Smaller JPEG copy of the final print for QR delivery (base64). Absent when delivery is off. */
+  shareJpeg: base64.nullable().default(null)
 });
 
 export const reportCameraSchema = z.object({

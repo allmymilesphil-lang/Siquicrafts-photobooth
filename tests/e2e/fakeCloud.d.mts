@@ -1,0 +1,14 @@
+export interface FakeCloud {
+  url: string;
+  owner: { email: string; password: string };
+  state: {
+    booths: Array<{ id: string; name: string; keyHash: string; revoked: boolean }>;
+    deliveries: Map<string, { id: string; sessionId: string; shortCode: string; tokenHash: string; expiresAt: string; bytes: number; deletedAt: string | null }>;
+    objects: Map<string, string>;
+    capBytes: number;
+    offline: boolean;
+    requests: string[];
+  };
+  close(): Promise<void>;
+}
+export function startFakeCloud(opts?: { capBytes?: number; owner?: { email: string; password: string } }): Promise<FakeCloud>;

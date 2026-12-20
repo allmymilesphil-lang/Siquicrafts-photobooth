@@ -36,9 +36,9 @@ try {
   step('setup and overview');
 
   // Planned section is honest
-  await admin.getByRole('navigation').getByRole('link', { name: /QR and Photo Delivery/ }).click();
-  await admin.getByText('Planned for Phase 4').waitFor();
-  await shot(admin, '03-planned-delivery');
+  await admin.getByRole('navigation').getByRole('link', { name: /Customer Management/ }).click();
+  await admin.getByText('Planned for Phase 5').waitFor();
+  await shot(admin, '03-planned-customers');
   step('planned sections');
 
   // Create an event

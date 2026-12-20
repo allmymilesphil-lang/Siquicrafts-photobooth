@@ -30,6 +30,7 @@ function StatusRow({ icon, tint, title, detail, badge }: { icon: IconName; tint:
 
 export function OverviewPage() {
   const { data, error } = useApi('overview:get', undefined, { pollMs: 15_000 });
+  const cloud = useApi('cloud:status', undefined, { pollMs: 15_000 });
   if (error) return <Alert tone="error">{error.message}</Alert>;
   if (!data) return <Spinner />;
   const p = data.today.printJobs;
@@ -61,7 +62,7 @@ export function OverviewPage() {
       <div className="grid-4">
         <Stat label="Sessions today" value={data.today.completedSessions} meta="Completed photo sessions" />
         <Stat label="Print jobs today" value={p.total} meta={p.total ? `${p.completed} done · ${p.pending} waiting · ${p.failed} failed` : 'No prints yet'} />
-        <Stat label="Pending uploads" value={data.pendingUploads} meta="Files waiting for the cloud" />
+        <Stat label="Pending uploads" value={data.pendingUploads} meta="Photos waiting to upload for QR download" />
         <Stat label="Upcoming events" value={data.upcomingEvents.length} meta="Not archived, from today" />
       </div>
 
@@ -95,9 +96,25 @@ export function OverviewPage() {
           <StatusRow
             icon="cloud"
             tint="palm"
-            title="Cloud sync"
-            detail="Cloud backend is not connected yet (Phase 4). Everything is saved on this computer."
-            badge={<Badge>Local only</Badge>}
+            title="QR photo delivery"
+            detail={
+              !cloud.data
+                ? '…'
+                : !cloud.data.connected
+                  ? 'Not connected. Everything is saved on this computer.'
+                  : cloud.data.lastError
+                    ? cloud.data.lastError
+                    : `${cloud.data.counts.uploaded} online · ${cloud.data.counts.waiting + cloud.data.counts.failed} waiting to upload`
+            }
+            badge={
+              cloud.data?.ready ? (
+                <Badge tone={cloud.data.lastError ? 'sunset' : 'palm'} dot>
+                  {cloud.data.lastError ? 'Needs attention' : 'On'}
+                </Badge>
+              ) : (
+                <Badge>{cloud.data?.connected ? 'No download page' : 'Local only'}</Badge>
+              )
+            }
           />
         </Card>
 

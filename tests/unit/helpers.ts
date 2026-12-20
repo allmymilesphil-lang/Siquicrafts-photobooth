@@ -4,13 +4,15 @@ import { join } from 'node:path';
 import { createContainer } from '../../src/main/services/container';
 import type { EventInput } from '../../src/shared/schemas/event';
 
-export function testContainer(opts: { kioskOpen?: boolean } = {}) {
+export function testContainer(opts: { kioskOpen?: boolean; secretBox?: Parameters<typeof createContainer>[0]['secretBox']; fetch?: Parameters<typeof createContainer>[0]['fetch'] } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), 'sqc-test-'));
   return createContainer({
     databaseFile: ':memory:',
     dataDir,
     isKioskOpen: () => !!opts.kioskOpen,
-    connectivity: () => ({ online: false, checkedAt: new Date().toISOString(), method: 'test' })
+    connectivity: () => ({ online: false, checkedAt: new Date().toISOString(), method: 'test' }),
+    secretBox: opts.secretBox,
+    fetch: opts.fetch
   });
 }
 

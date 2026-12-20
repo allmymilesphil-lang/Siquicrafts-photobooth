@@ -1,0 +1,90 @@
+/**
+ * Talks to the SiquiCrafts cloud (Supabase Auth + the `photobooth` Edge Function, see cloud/supabase/).
+ * Every call has a timeout; errors come back as CloudError with the cloud's code so the queue can decide to retry.
+ */
+export type FetchFn = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{
+  ok: boolean;
+  status: number;
+  json(): Promise<unknown>;
+}>;
+
+export class CloudError extends Error {
+  constructor(public code: string, message: string, public status = 0) {
+    super(message);
+  }
+  /** Errors worth retrying later (network, server busy). */
+  get retryable(): boolean {
+    return this.status === 0 || this.status >= 500 || this.status === 429;
+  }
+}
+
+export interface CloudTarget {
+  projectUrl: string;
+  publishableKey: string;
+}
+
+const TIMEOUT_MS = 30_000;
+
+export class CloudClient {
+  constructor(private fetchFn: FetchFn) {}
+
+  private async call<T>(url: string, init: { method: string; headers: Record<string, string>; body?: unknown }): Promise<T> {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+    let res;
+    try {
+      res = await this.fetchFn(url, {
+        method: init.method,
+        headers: { 'Content-Type': 'application/json', ...init.headers },
+        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+        signal: ctrl.signal
+      });
+    } catch {
+      throw new CloudError('offline', 'Could not reach the internet or the SiquiCrafts cloud.');
+    } finally {
+      clearTimeout(t);
+    }
+    const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok) {
+      const msg = typeof body.message === 'string' ? body.message : typeof body.error_description === 'string' ? body.error_description : `Cloud error ${res.status}`;
+      throw new CloudError(typeof body.error === 'string' ? body.error : `http_${res.status}`, msg, res.status);
+    }
+    return body as T;
+  }
+
+  private fn(t: CloudTarget, route: string) {
+    return `${t.projectUrl.replace(/\/+$/, '')}/functions/v1/photobooth${route}`;
+  }
+
+  /** Signs in an owner with Supabase Auth. Only the short-lived access token is used; nothing is stored. */
+  async signIn(t: CloudTarget, email: string, password: string): Promise<string> {
+    try {
+      const r = await this.call<{ access_token?: string }>(`${t.projectUrl.replace(/\/+$/, '')}/auth/v1/token?grant_type=password`, {
+        method: 'POST',
+        headers: { apikey: t.publishableKey },
+        body: { email, password }
+      });
+      if (!r.access_token) throw new CloudError('sign_in_failed', 'Sign-in failed.');
+      return r.access_token;
+    } catch (e) {
+      if (e instanceof CloudError && e.status >= 400 && e.status < 500) throw new CloudError('sign_in_failed', 'Email or password is not correct.', e.status);
+      throw e;
+    }
+  }
+
+  register(t: CloudTarget, accessToken: string, name: string, keyHash: string): Promise<{ boothId: string; name: string }> {
+    return this.call(this.fn(t, '/register'), { method: 'POST', headers: { apikey: t.publishableKey, Authorization: `Bearer ${accessToken}` }, body: { name, keyHash } });
+  }
+
+  upload(t: CloudTarget, key: string, body: { sessionId: string; shortCode: string; tokenHash: string; expiresAt: string; jpeg: string }): Promise<{ usedBytes: number; capBytes: number }> {
+    return this.call(this.fn(t, '/upload'), { method: 'POST', headers: { apikey: t.publishableKey, 'x-booth-key': key }, body });
+  }
+
+  revoke(t: CloudTarget, key: string, sessionId: string): Promise<{ ok: true }> {
+    return this.call(this.fn(t, '/revoke'), { method: 'POST', headers: { apikey: t.publishableKey, 'x-booth-key': key }, body: { sessionId } });
+  }
+
+  usage(t: CloudTarget, key: string): Promise<{ usedBytes: number; capBytes: number }> {
+    return this.call(this.fn(t, '/usage'), { method: 'POST', headers: { apikey: t.publishableKey, 'x-booth-key': key }, body: {} });
+  }
+}

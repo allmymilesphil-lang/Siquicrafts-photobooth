@@ -89,7 +89,24 @@
 - SELPHY postcard paper is 100×148 mm, slightly smaller than 4×6 in: strips are scaled about 3%, 4R is cropped.
 - No payment handling: the booth shows prices; staff collect payment.
 
-## Phases 4b–6
+## Phase 4b: QR photo delivery — built, not yet live
 
-4b: QR photo delivery and cloud sync (needs an online service; costs and hosting to be agreed first).
-5: Session Pass and customer app APIs. 6: future expansion.
+- Cloud part in `cloud/` (see cloud/README.md): private schema and bucket in the existing Supabase project, an Edge
+  Function, and the website download page. **Not applied to the live project until SiquiCrafts approves.**
+- Booth: connect once with a SiquiCrafts owner account (key kept in the macOS Keychain); the thank-you screen shows a
+  QR code at once; a JPEG copy of the print uploads in the background and waits while offline; links expire after
+  7 days by default; deleting photos on the booth removes the online copy; 300 MB storage cap with warnings.
+- Admin: QR and Photo Delivery page (connection, download page, storage use, recent links with QR and retry),
+  QR status in session details, Overview row.
+- Tests: 64 unit tests (a local fake cloud with the same routes); end-to-end connects, shows the QR, uploads and removes.
+
+### Known limitations
+
+- The Edge Function has not run on Supabase yet (it is written for Deno and checked by reading; the fake cloud in
+  the tests follows the same contract). It needs a live test after deployment.
+- Original photos are never uploaded in this version (only the finished print).
+- Syncing events, settings and sales to the cloud is not built; it comes with the customer app.
+
+## Phases 5–6
+
+5: Session Pass and customer app APIs (the SiquiCrafts app can reuse the same delivery links). 6: future expansion.

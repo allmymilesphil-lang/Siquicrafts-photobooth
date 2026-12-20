@@ -49,11 +49,11 @@ export function DeliveryEditor({ value, onChange, errors = {}, prefix }: { value
     <div className="stack">
       <div className="toggle-list">
         <Toggle label="Photo Collection QR code" description="Show a QR code after each session so guests can download their photos" checked={value.enabled} onChange={(v) => set('enabled', v)} />
-        <Toggle label="Include original photos" checked={value.includeOriginals} onChange={(v) => set('includeOriginals', v)} disabled={!value.enabled} />
-        <Toggle label="Include final designed artwork" checked={value.includeFinalArtwork} onChange={(v) => set('includeFinalArtwork', v)} disabled={!value.enabled} />
+        <Toggle label="Include final designed artwork" description="A smaller JPEG copy of the finished print" checked={value.includeFinalArtwork} onChange={(v) => set('includeFinalArtwork', v)} disabled={!value.enabled} />
+        <Toggle label="Include original photos" description="Not available yet: originals stay on the booth to save online storage" checked={false} onChange={() => {}} disabled />
       </div>
       <div className="form-grid form-grid--3">
-        <NumberField label="Download link expires after" value={value.linkExpiryDays} onValue={(n) => set('linkExpiryDays', n)} min={1} max={365} suffix="days" error={errors[`${prefix}.linkExpiryDays`]} />
+        <NumberField label="Download link expires after" hint="Online copies are deleted when the link expires (shorter of this and cloud retention)" value={value.linkExpiryDays} onValue={(n) => set('linkExpiryDays', n)} min={1} max={365} suffix="days" error={errors[`${prefix}.linkExpiryDays`]} />
       </div>
     </div>
   );

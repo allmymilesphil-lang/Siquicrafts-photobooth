@@ -289,6 +289,13 @@ export class SessionService {
     for (const f of this.repos.sessions.files(r.id)) this.removeFile(f);
     rmSync(join(this.sessionsDir, r.started_at.slice(0, 7), r.id), { recursive: true, force: true });
     this.repos.sessions.markPhotosDeleted(r.id, new Date().toISOString());
+    for (const fn of this.photoListeners) fn(r.id);
+  }
+
+  private photoListeners: Array<(sessionId: string) => void> = [];
+  /** Called whenever a session's photos are deleted on this booth (used to remove online copies too). */
+  onPhotosDeleted(fn: (sessionId: string) => void) {
+    this.photoListeners.push(fn);
   }
 
   private toSummary(r: SessionRow): SessionSummary {

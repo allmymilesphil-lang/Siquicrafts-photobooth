@@ -61,11 +61,19 @@ Template artwork lives in `assets` (kinds `template_background`, `template_overl
 | `sessions` + `product_id`, `price_centavos` | What the customer chose and its price at the time |
 | `print_jobs` + `printer_id`, `profile_id`, `sheets`, `reason`, `attempts` | Queue with retries; a unique index allows one `session` print per session (reprints are separate) |
 
+## Delivery (migration 005)
+
+| Table | Purpose |
+|---|---|
+| `deliveries` | One per session with a QR link: random token (to show the QR again), its hash, share JPEG path, expiry, upload status, retries. Also the upload queue |
+| `cloud_link` | This booth's cloud connection: cloud booth id, name, booth key encrypted by the OS, last contact, storage use |
+
+The cloud side has its own schema, documented in `cloud/README.md`.
+
 ## Planned tables
 
 | Phase | Tables |
 |---|---|
-| 4b Delivery | `delivery_tokens` (hashed QR tokens with expiry and redemption counts) |
 | 5 Customer app | `session_passes` (validated pass snapshots), `customer_links` (session ↔ cloud customer id) |
 
 Sessions will always record the **template version id**, not just the template id, so reprints and customer

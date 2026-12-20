@@ -16,6 +16,7 @@ import { TemplateEditorPage } from './templates/TemplateEditorPage';
 import { DevicesPage } from './devices/DevicesPage';
 import { ProductsPage } from './production/ProductsPage';
 import { PrintManagerPage } from './production/PrintManagerPage';
+import { DeliveryPage } from './production/DeliveryPage';
 import { GalleryPage, SessionsPage } from './sessions/SessionsPage';
 
 const ROLE_LABEL = { owner: 'Owner', manager: 'Manager', operator: 'Operator' } as const;
@@ -39,7 +40,7 @@ export function AdminLayout() {
             <NavLink key={item.path} to={item.path} className={({ isActive }) => `nav-item${isActive ? ' is-active' : ''}`}>
               <Icon name={item.icon} size={19} />
               <span className="nav-item__label">{item.label}</span>
-              {(item.phase > 4 || item.path === '/delivery') && <span className="nav-item__soon">P{item.phase}</span>}
+              {item.phase > 4 && <span className="nav-item__soon">P{item.phase}</span>}
             </NavLink>
           ))}
         </nav>
@@ -93,7 +94,8 @@ export function AdminLayout() {
             <Route path="/devices" element={<DevicesPage />} />
             <Route path="/products" element={<ProductsPage />} />
             <Route path="/print" element={<PrintManagerPage />} />
-            {NAV.filter((n) => n.phase > 4 || n.path === '/delivery').map((n) => (
+            <Route path="/delivery" element={<DeliveryPage />} />
+            {NAV.filter((n) => n.phase > 4).map((n) => (
               <Route key={n.path} path={n.path} element={<PlannedPage item={n} />} />
             ))}
             <Route path="*" element={<Navigate to="/overview" replace />} />

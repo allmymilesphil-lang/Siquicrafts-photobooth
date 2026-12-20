@@ -107,12 +107,21 @@ assets/brand/
   silently with the paper size in microns. Unit tests use a fake backend.
 - A job is marked "completed" (shown as "Sent to printer") when macOS accepts it; the app does not claim more.
 
+## QR photo delivery
+
+- `DeliveryService` creates a random token when a session finishes (QR shown at once), stores a JPEG share copy
+  next to the session's photos, and uploads it through `CloudClient` (`src/main/cloud/`) in a single-worker queue
+  with backoff. Only the token's SHA-256 leaves the booth. `SessionService.onPhotosDeleted` triggers removal online.
+- The booth key is encrypted with Electron `safeStorage` (`SecretBox` in `main.ts`). Cloud calls use `net.fetch`.
+- Cloud code lives in `cloud/` and is deployed separately (see cloud/README.md).
+
 ## Test hooks
 
 End-to-end tests replace native dialogs with environment variables read in `main.ts`: `SQC_E2E_DIALOG_DIR`
 (save dialogs write there), `SQC_E2E_PICK_FILE` and `SQC_E2E_PICK_TEMPLATE` (open dialogs return that file).
 `SQC_E2E_FAKE_CAMERA=1` turns on Chromium's fake webcam. `SQC_E2E_PRINT_LOG=1` (with the dialog dir) lists one stand-in
-printer and writes each sheet spec as `print-*.json` instead of printing. They have no effect when unset.
+printer and writes each sheet spec as `print-*.json` instead of printing. `SQC_E2E_CLOUD=1` lets the booth key be
+stored without a keychain (Linux test machines); the tests run a local fake cloud (`tests/e2e/fakeCloud.mjs`). They have no effect when unset.
 
 ## Time, money and language
 

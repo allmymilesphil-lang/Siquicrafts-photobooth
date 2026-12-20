@@ -17,6 +17,10 @@ import {
 } from '../../camera/camera';
 import { canvasSize, drawLayout, ensureFonts, loadLayoutImages, renderToCanvas, type Drawable, type RenderValues } from '../../rendering/renderTemplate';
 import { OnScreenKeyboard } from './OnScreenKeyboard';
+import { QrCode } from '../../components/QrCode';
+import type { KioskDelivery } from '@shared/schemas/delivery';
+import { SHARE_MAX_SIDE } from '@shared/schemas/delivery';
+import { formatCalendarDate, manilaDate } from '@shared/util/time';
 
 type Step =
   | { kind: 'product' }
@@ -26,7 +30,7 @@ type Step =
   | { kind: 'shooting' }
   | { kind: 'review' }
   | { kind: 'saving' }
-  | { kind: 'done'; shortCode: string; previewUrl: string; printing: boolean }
+  | { kind: 'done'; shortCode: string; previewUrl: string; printing: boolean; delivery: KioskDelivery | null }
   | { kind: 'problem'; title: string; body: string };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -257,9 +261,11 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
       const full = new Map<number, Drawable>();
       for (const [i, c] of photos) full.set(i, applyFilter(c, custom.filter));
       const canvas = renderToCanvas(session.template.layout, { scale: 1, includeBleed: true, images, photos: full, values });
-      const r = await api('kiosk:completeSession', { sessionId: session.sessionId, customization: custom, finalPng: await canvasToPngBase64(canvas) });
+      // A smaller JPEG copy for QR download; the full PNG stays on the booth for printing.
+      const shareJpeg = previewCopy(canvas, SHARE_MAX_SIDE).toDataURL('image/jpeg', 0.85).split(',')[1] ?? null;
+      const r = await api('kiosk:completeSession', { sessionId: session.sessionId, customization: custom, finalPng: await canvasToPngBase64(canvas), shareJpeg });
       live.current.done = true;
-      setStep({ kind: 'done', printing: r.printing, shortCode: r.shortCode, previewUrl: previewCopy(canvas, 1400).toDataURL('image/jpeg', 0.9) });
+      setStep({ kind: 'done', printing: r.printing, delivery: r.delivery, shortCode: r.shortCode, previewUrl: previewCopy(canvas, 1400).toDataURL('image/jpeg', 0.9) });
     } catch (e) {
       problem('Your print could not be saved', e instanceof ApiError ? e.message : 'Please ask our staff for help.');
     }
@@ -444,9 +450,20 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
                 ? 'Your print is on its way. Please wait by the printer, and see our staff if it does not come out.'
                 : 'Your photos are saved on this booth. Please see our staff for your printed copy.'}
             </p>
-            <div className="done__code">
-              <span>Your session code</span>
-              <strong>{step.shortCode}</strong>
+            <div className="done__row">
+              {step.delivery && (
+                <div className="done__qr">
+                  <QrCode value={step.delivery.url} size="22vh" label="QR code to download your photo" />
+                  <div>
+                    <strong>Scan to download</strong>
+                    <span>Works until {formatCalendarDate(manilaDate(step.delivery.expiresAt))}</span>
+                  </div>
+                </div>
+              )}
+              <div className="done__code">
+                <span>Your session code</span>
+                <strong>{step.shortCode}</strong>
+              </div>
             </div>
             <button type="button" className="kbtn kbtn--primary" onClick={onExit}>
               <Icon name="check" size={30} /> Finish

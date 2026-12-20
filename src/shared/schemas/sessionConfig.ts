@@ -38,8 +38,8 @@ export type QrDeliveryConfig = z.infer<typeof qrDeliverySchema>;
 
 export const DEFAULT_QR_DELIVERY: QrDeliveryConfig = {
   enabled: true,
-  linkExpiryDays: 30,
-  includeOriginals: true,
+  linkExpiryDays: 7,
+  includeOriginals: false,
   includeFinalArtwork: true
 };
 
@@ -51,4 +51,4 @@ export const retentionSchema = z.object({
 });
 export type RetentionConfig = z.infer<typeof retentionSchema>;
 
-export const DEFAULT_RETENTION: RetentionConfig = { localRetentionDays: 90, cloudRetentionDays: 30 };
+export const DEFAULT_RETENTION: RetentionConfig = { localRetentionDays: 90, cloudRetentionDays: 7 };

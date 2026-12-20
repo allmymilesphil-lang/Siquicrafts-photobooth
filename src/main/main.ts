@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, screen, session, shell, systemPreferences, type WebContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, safeStorage, screen, session, shell, systemPreferences, type WebContents } from 'electron';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -121,6 +121,22 @@ function cameraAccess(): DevicesInfo['cameraAccess'] {
   return s === 'granted' || s === 'denied' || s === 'restricted' || s === 'not-determined' ? s : 'not-determined';
 }
 
+/* ---------- Booth key storage ---------- */
+/** The cloud booth key is encrypted with the macOS Keychain through Electron safeStorage. */
+function secretBox() {
+  const fail = (m: string): never => {
+    throw new Error(m);
+  };
+  // Automated tests on Linux have no keychain; they use a clearly marked test-only encoding.
+  const testOnly = !!e2eDialogDir && process.env.SQC_E2E_CLOUD === '1' && !safeStorage.isEncryptionAvailable();
+  return {
+    available: () => testOnly || safeStorage.isEncryptionAvailable(),
+    encrypt: (plain: string) => (testOnly ? `e2e:${Buffer.from(plain).toString('base64')}` : safeStorage.encryptString(plain).toString('base64')),
+    decrypt: (cipher: string) =>
+      cipher.startsWith('e2e:') ? (testOnly ? Buffer.from(cipher.slice(4), 'base64').toString() : fail('test-only key')) : safeStorage.decryptString(Buffer.from(cipher, 'base64'))
+  };
+}
+
 /* ---------- Printing through the operating system ---------- */
 async function listSystemPrinters(): Promise<SystemPrinter[]> {
   if (e2eDialogDir && process.env.SQC_E2E_PRINT_LOG) {
@@ -231,7 +247,9 @@ app.whenReady().then(async () => {
     databaseFile: join(dataDir, 'siquicrafts-booth.sqlite'),
     dataDir,
     isKioskOpen: () => !!kioskWindow,
-    connectivity: () => ({ ...connectivity })
+    connectivity: () => ({ ...connectivity }),
+    secretBox: secretBox(),
+    fetch: (url, init) => net.fetch(url, init)
   });
 
   // Camera only, and only for our own windows. Microphone, location, notifications etc. are always refused.
@@ -253,6 +271,13 @@ app.whenReady().then(async () => {
   purge();
   setInterval(purge, 6 * 3_600_000).unref();
   container.printing.attach(printBackend, () => notifyStateChanged());
+
+  // QR delivery: upload waiting photos every minute (they wait safely while offline); check cloud storage use hourly.
+  container.delivery.attach(() => notifyStateChanged());
+  void container.delivery.kick();
+  setInterval(() => void container.delivery.kick(), 60_000).unref();
+  void container.delivery.refreshUsage();
+  setInterval(() => void container.delivery.refreshUsage(), 3_600_000).unref();
 
   protocol.handle(ASSET_PROTOCOL, async (req) => {
     const url = new URL(req.url);

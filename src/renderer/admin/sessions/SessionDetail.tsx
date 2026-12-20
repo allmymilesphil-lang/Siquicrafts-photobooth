@@ -6,6 +6,7 @@ import { Badge, Button, Modal, Spinner, useToast, type Tone } from '../../design
 import { api, ApiError, useApi } from '../../lib/api';
 import { useCan } from '../auth';
 import { JobsTable } from '../production/PrintManagerPage';
+import { DELIVERY_STATUS, QrModal } from '../production/DeliveryPage';
 import { formatPeso } from '@shared/util/money';
 
 export const STATUS_LABEL: Record<SessionStatus, { text: string; tone: Tone }> = {
@@ -151,6 +152,7 @@ export function SessionDetailModal({ id, onClose }: { id: string; onClose: () =>
               )}
             </dl>
             {s.status === 'completed' && s.finalUrl && <SessionPrinting sessionId={s.id} />}
+            {s.status === 'completed' && <SessionDelivery sessionId={s.id} />}
             {s.originals.length > 0 && (
               <>
                 <h3 className="side-title">Original photos</h3>
@@ -210,6 +212,30 @@ function SessionPrinting({ sessionId }: { sessionId: string }) {
         </div>
       )}
       {jobs.data && jobs.data.length === 0 ? <p className="field__hint">Not printed yet.</p> : <JobsTable jobs={jobs.data} onChange={() => void jobs.reload()} />}
+    </>
+  );
+}
+
+/** The session's QR download link, if one was given out. */
+function SessionDelivery({ sessionId }: { sessionId: string }) {
+  const d = useApi('delivery:session', { id: sessionId });
+  const [show, setShow] = useState(false);
+  if (!d.data) return null;
+  const info = d.data;
+  return (
+    <>
+      <h3 className="side-title">QR download</h3>
+      <div className="row">
+        <Badge tone={DELIVERY_STATUS[info.status].tone}>{DELIVERY_STATUS[info.status].text}</Badge>
+        <span className="field__hint">until {formatManilaDateTime(info.expiresAt)}</span>
+        {(info.status === 'uploaded' || info.status === 'waiting' || info.status === 'failed') && (
+          <Button size="sm" variant="ghost" icon="qr" onClick={() => setShow(true)}>
+            Show QR
+          </Button>
+        )}
+      </div>
+      {info.lastError && info.status !== 'uploaded' && <p className="field__hint">{info.lastError}</p>}
+      {show && <QrModal d={info} onClose={() => setShow(false)} />}
     </>
   );
 }

@@ -5,7 +5,9 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
+import { startFakeCloud } from './fakeCloud.mjs';
 
+const cloud = await startFakeCloud();
 const shots = join(process.cwd(), 'tests/e2e/screenshots');
 mkdirSync(shots, { recursive: true });
 const userData = mkdtempSync(join(tmpdir(), 'sqc-e2e-tpl-'));
@@ -20,7 +22,9 @@ const env = {
   // Chromium's built-in fake webcam (moving test pattern). Test-only; never used by the real booth.
   SQC_E2E_FAKE_CAMERA: '1',
   // A stand-in printer whose jobs are written to dialogDir as JSON. Test-only.
-  SQC_E2E_PRINT_LOG: '1'
+  SQC_E2E_PRINT_LOG: '1',
+  // Lets the booth key be stored without a keychain (Linux test machines only). The cloud is a local fake.
+  SQC_E2E_CLOUD: '1'
 };
 delete env.NODE_OPTIONS;
 delete env.SQC_DEV;
@@ -315,6 +319,25 @@ try {
   await shot('41-print-manager');
   step('printer added with suggested L8050 paper setups, test print, confirmed, Tourist route');
 
+  // QR delivery: point the booth at the fake cloud, connect with an owner sign-in
+  await navTo('QR and Photo Delivery');
+  await page.getByText('QR codes appear on the thank-you screen once the booth is connected').waitFor();
+  await page.getByLabel('Download page address').fill('https://siquicraft.example/photos.html');
+  await page.locator('summary', { hasText: 'Cloud project (advanced)' }).click();
+  await page.getByLabel('Project address').fill(cloud.url);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await toast('Download page saved');
+  await page.getByLabel('Owner email').fill(cloud.owner.email);
+  await page.getByLabel('Owner password').fill('wrong-password');
+  await page.getByRole('button', { name: 'Connect booth' }).click();
+  await toast('Email or password is not correct');
+  await page.getByLabel('Owner password').fill(cloud.owner.password);
+  await page.getByRole('button', { name: 'Connect booth' }).click();
+  await toast('Booth connected');
+  await page.getByText('QR codes are on. Guests see one after each session.').waitFor();
+  assert.equal(cloud.state.booths.length, 1);
+  step('QR delivery: download page set, booth connected (wrong password refused)');
+
   await navTo('Launch Photo Booth');
   const kp2 = app.waitForEvent('window');
   await page.getByRole('button', { name: 'Launch Photo Booth' }).click();
@@ -329,6 +352,10 @@ try {
   await kiosk2.getByRole('button', { name: 'Finish' }).click();
   await kiosk2.getByRole('heading', { name: 'All done!' }).waitFor({ timeout: 60_000 });
   const code2 = (await kiosk2.locator('.done__code strong').textContent()).trim();
+  await kiosk2.getByRole('img', { name: 'QR code to download your photo' }).waitFor();
+  await kiosk2.getByText('Scan to download').waitFor();
+  await kiosk2.waitForTimeout(400);
+  await kiosk2.screenshot({ path: join(shots, '44-kiosk-qr.png') });
   await kiosk2.getByRole('button', { name: 'Finish' }).click();
   await kiosk2.getByRole('button', { name: /Start photo session/i }).waitFor();
   for (let i = 0; i < 5; i++) await kiosk2.getByRole('button', { name: 'Staff' }).dispatchEvent('pointerdown');
@@ -356,7 +383,35 @@ try {
   await page.getByText(/found by macOS/).first().waitFor();
   step('session printed from admin, reprint offered, overview printer status');
 
+  // The photo reached the (fake) cloud with only a token hash; the delivery page lists it
+  for (let i = 0; i < 50 && cloud.state.deliveries.size === 0; i++) await page.waitForTimeout(200);
+  assert.equal(cloud.state.deliveries.size, 1);
+  const up = [...cloud.state.deliveries.values()][0];
+  assert.equal(up.shortCode, code2);
+  assert.match(up.tokenHash, /^[0-9a-f]{64}$/);
+  await navTo('QR and Photo Delivery');
+  await page.locator('tr', { hasText: code2 }).getByText('Ready to download').waitFor();
+  await page.getByRole('button', { name: `Show QR for ${code2}` }).click();
+  await page.getByRole('img', { name: `QR code for session ${code2}` }).waitFor();
+  await page.waitForTimeout(300);
+  await shot('45-delivery');
+  await page.getByRole('button', { name: 'Done' }).click();
+  // Deleting the photos on the booth removes the online copy too
+  await navTo('Sessions');
+  await page.getByRole('button', { name: code2 }).click();
+  const dlg3 = page.getByRole('dialog', { name: `Session ${code2}` });
+  await dlg3.getByText('Ready to download').waitFor();
+  await dlg3.getByRole('button', { name: 'Delete photos' }).click();
+  await dlg3.getByRole('button', { name: 'Delete photos' }).click();
+  await toast('Photos deleted from this booth');
+  for (let i = 0; i < 50 && !up.deletedAt; i++) await page.waitForTimeout(200);
+  assert.ok(up.deletedAt, 'online copy removed');
+  assert.equal(cloud.state.objects.size, 0);
+  await dlg3.getByRole('button', { name: 'Close' }).click();
+  step('QR delivery: uploaded with token hash only, QR in admin, online copy removed with the photos');
+
   await app.close();
+  await cloud.close();
   console.log('E2E templates test passed.');
 } catch (e) {
   console.error('E2E FAILED:', e);
@@ -364,5 +419,6 @@ try {
     for (const w of app.windows()) await w.screenshot({ path: join(shots, `failure-tpl-${Date.now()}.png`) });
   } catch {}
   await app.close().catch(() => {});
+  await cloud.close().catch(() => {});
   process.exit(1);
 }

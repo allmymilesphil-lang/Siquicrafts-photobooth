@@ -16,10 +16,16 @@ import { DeviceService } from './deviceService';
 import { ProductService } from './productService';
 import { PrintService } from './printService';
 import { randomUUID } from 'node:crypto';
+import { DeliveryService, type SecretBox } from './deliveryService';
+import type { FetchFn } from '../cloud/cloudClient';
 
 export interface ContainerOptions {
   databaseFile: string;
   dataDir: string;
+  /** Operating-system encryption for the cloud booth key. */
+  secretBox?: SecretBox;
+  /** HTTP for cloud calls; defaults to the global fetch. */
+  fetch?: FetchFn;
   isKioskOpen: () => boolean;
   connectivity: () => ConnectivityStatus;
 }
@@ -43,6 +49,14 @@ export function createContainer(opts: ContainerOptions) {
   const products = new ProductService(repos);
   const sessions = new SessionService(repos, settings, templates, kiosk, products, boothId, join(opts.dataDir, 'sessions'));
   const printing = new PrintService(repos, sessions);
+  const delivery = new DeliveryService(
+    repos,
+    settings,
+    join(opts.dataDir, 'sessions'),
+    opts.secretBox ?? { available: () => false, encrypt: () => '', decrypt: () => '' },
+    opts.fetch ?? ((url, init) => fetch(url, init))
+  );
+  sessions.onPhotosDeleted((id) => delivery.photosDeleted(id));
   return {
     db,
     boothId,
@@ -52,12 +66,13 @@ export function createContainer(opts: ContainerOptions) {
     mode,
     auth: new AuthService(repos, settings),
     events: new EventService(repos, settings),
-    overview: new OverviewService(repos, mode, { isKioskOpen: opts.isKioskOpen, connectivity: opts.connectivity, devices, printing }),
+    overview: new OverviewService(repos, mode, { isKioskOpen: opts.isKioskOpen, connectivity: opts.connectivity, devices, printing, delivery }),
     kiosk,
     devices,
     sessions,
     products,
     printing,
+    delivery,
     assets,
     templates
   };

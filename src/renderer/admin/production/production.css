@@ -13,3 +13,11 @@
 .table--compact .field__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .job-error { color: var(--color-danger); max-width: 320px; }
 .print-box { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-3); }
+
+/* QR delivery */
+.usage { display: flex; flex-direction: column; gap: 6px; }
+.usage__bar { height: 10px; border-radius: 999px; background: var(--color-surface-sunken, #EEF2F5); overflow: hidden; }
+.usage__bar span { display: block; height: 100%; background: var(--sqc-teal, #03AE9E); border-radius: inherit; }
+.usage__bar span.is-high { background: var(--sqc-sunset, #F7931E); }
+.qr-modal { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.qr-modal img { border-radius: 8px; box-shadow: var(--shadow-sm); }

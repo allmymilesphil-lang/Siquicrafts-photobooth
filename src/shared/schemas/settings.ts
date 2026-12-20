@@ -1,3 +1,4 @@
+import { cloudSettingsSchema } from './delivery';
 import { z } from 'zod';
 import { hexColorSchema, optionalText, trimmed } from './common';
 import {
@@ -91,7 +92,8 @@ export const SETTINGS_SCHEMAS = {
   delivery: deliverySettingsSchema,
   retention: retentionSettingsSchema,
   locale: localeSettingsSchema,
-  sync: syncSettingsSchema
+  sync: syncSettingsSchema,
+  cloud: cloudSettingsSchema
 } as const;
 
 export type SettingsSection = keyof typeof SETTINGS_SCHEMAS;
@@ -126,5 +128,11 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   delivery: DEFAULT_QR_DELIVERY,
   retention: DEFAULT_RETENTION,
   locale: { language: 'en', timeZone: 'Asia/Manila', currency: 'PHP' },
-  sync: { cloudEnabled: false, backendUrl: '' }
+  sync: { cloudEnabled: false, backendUrl: '' },
+  // Public values of the SiquiCrafts Supabase project (the website uses the same ones).
+  cloud: {
+    projectUrl: 'https://qsckwnufvqfpiflvflzx.supabase.co',
+    publishableKey: 'sb_publishable_oq7LbGoKpuGFCKrH46P2CQ_W6woUJVl',
+    downloadPageUrl: ''
+  }
 };
