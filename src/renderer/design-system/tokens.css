@@ -1,0 +1,153 @@
+/*
+ * SiquiCrafts design tokens.
+ * Colors are sampled from the official SiquiCrafts logo. "-ink" variants are darker shades
+ * that pass WCAG AA contrast for text and button labels on light backgrounds.
+ */
+:root {
+  /* Brand palette */
+  --sqc-teal: #03ae9e;
+  --sqc-teal-ink: #00756a;
+  --sqc-teal-soft: #e3f6f3;
+  --sqc-ocean: #027ea7;
+  --sqc-ocean-ink: #015f7f;
+  --sqc-ocean-soft: #e2f2f8;
+  --sqc-wave: #02c7d2;
+  --sqc-sunset: #f7931e;
+  --sqc-sunset-ink: #b45f00;
+  --sqc-sunset-soft: #fff0dc;
+  --sqc-gold: #fec104;
+  --sqc-gold-soft: #fff6d6;
+  --sqc-coral: #ec3f7c;
+  --sqc-coral-ink: #b8235a;
+  --sqc-coral-soft: #fde7ef;
+  --sqc-palm: #76b802;
+  --sqc-palm-ink: #3f7a00;
+  --sqc-palm-soft: #edf6dc;
+  --sqc-navy: #00265c;
+  --sqc-navy-2: #1d3a6b;
+  --sqc-cream: #fff9f0;
+  --sqc-sand: #f3e6cf;
+  --sqc-sand-2: #faf2e4;
+  --sqc-white: #ffffff;
+
+  /* Semantic */
+  --color-bg: var(--sqc-cream);
+  --color-surface: var(--sqc-white);
+  --color-surface-muted: var(--sqc-sand-2);
+  --color-border: #eadfcb;
+  --color-border-strong: #d9c9ab;
+  --color-text: var(--sqc-navy);
+  --color-text-muted: #51607a;
+  --color-text-subtle: #7a869b;
+  --color-primary: var(--sqc-teal-ink);
+  --color-primary-hover: #00655b;
+  --color-focus: var(--sqc-ocean);
+  --color-success: var(--sqc-palm-ink);
+  --color-warning: var(--sqc-sunset-ink);
+  --color-danger: #c2264b;
+  --color-danger-soft: #fde8ec;
+
+  /* Typography */
+  --font-sans: 'Plus Jakarta Sans Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Fraunces Variable', Georgia, serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.25rem;
+  --text-4xl: 3rem;
+  --text-5xl: 4rem;
+
+  /* Space, radius, elevation */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 28px;
+  --radius-pill: 999px;
+  --shadow-sm: 0 1px 2px rgba(0, 38, 92, 0.06);
+  --shadow-md: 0 4px 16px rgba(0, 38, 92, 0.07), 0 1px 3px rgba(0, 38, 92, 0.05);
+  --shadow-lg: 0 18px 48px rgba(0, 38, 92, 0.14);
+  --ring: 0 0 0 3px rgba(2, 126, 167, 0.35);
+
+  /* Touch: minimum target sizes */
+  --touch-min: 44px;
+  --touch-kiosk: 88px;
+
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: 1.5;
+  color: var(--color-text);
+  background: var(--color-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  line-height: 1.2;
+  font-weight: 700;
+}
+
+p {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

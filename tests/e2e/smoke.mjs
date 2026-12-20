@@ -1,0 +1,173 @@
+// End-to-end smoke test: drives the real Electron app through the Phase 1 flows and saves screenshots.
+// Run with `npm run test:e2e` (on Linux CI wrap in xvfb-run). Uses a throwaway data folder.
+import { _electron as electron } from 'playwright-core';
+import { mkdtempSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+
+const shots = join(process.cwd(), 'tests/e2e/screenshots');
+mkdirSync(shots, { recursive: true });
+const userData = mkdtempSync(join(tmpdir(), 'sqc-e2e-'));
+const env = { ...process.env, SQC_USER_DATA: userData };
+delete env.NODE_OPTIONS;
+delete env.SQC_DEV;
+
+const app = await electron.launch({ args: ['--no-sandbox', '.'], env });
+const step = (s) => console.log(`✓ ${s}`);
+try {
+  const admin = await app.firstWindow();
+  await admin.setViewportSize({ width: 1440, height: 900 });
+  const shot = (page, name) => page.screenshot({ path: join(shots, `${name}.png`) });
+
+  // First-run setup
+  await admin.getByRole('heading', { name: 'Welcome to SiquiCrafts Photo Booth' }).waitFor();
+  await shot(admin, '01-setup');
+  await admin.getByLabel('Your name').fill('Rica (demo)');
+  await admin.getByLabel('Username').fill('owner');
+  await admin.getByLabel('Password', { exact: true }).fill('demo-password-123');
+  await admin.getByLabel('Confirm password').fill('demo-password-123');
+  await admin.getByLabel('Booth name').fill('Paliton Beach Booth (demo)');
+  await admin.getByLabel('Kiosk exit PIN').fill('2468');
+  await admin.getByRole('button', { name: 'Create owner account' }).click();
+  await admin.getByRole('heading', { name: 'Overview' }).waitFor();
+  await admin.waitForTimeout(400);
+  await shot(admin, '02-overview');
+  step('setup and overview');
+
+  // Planned section is honest
+  await admin.getByRole('navigation').getByRole('link', { name: /Template Library/ }).click();
+  await admin.getByText('Planned for Phase 2').waitFor();
+  await shot(admin, '03-planned-template-library');
+  step('planned sections');
+
+  // Create an event
+  await admin.getByRole('navigation').getByRole('link', { name: 'Events', exact: true }).click();
+  await admin.getByText('No events yet').waitFor();
+  await admin.getByRole('button', { name: 'New event' }).click();
+  await admin.getByLabel('Event name').fill('DEMO Santos–Reyes Wedding');
+  await admin.getByLabel('Event date').fill('2027-02-14');
+  await admin.getByLabel('Location').fill('Coco Grove Resort, San Juan');
+  await admin.getByLabel('Organizer or client').fill('Demo client');
+  await admin.getByLabel('Welcome title').fill('Maria & Jose · 14 February 2027');
+  await admin.getByLabel('Welcome message').fill('Thank you for celebrating with us. Strike a pose!');
+  await admin.locator('input.input[maxlength="7"]').first().fill('#EC3F7C');
+  await shot(admin, '04-event-editor');
+  await admin.getByRole('button', { name: 'Create event' }).click();
+  await admin.getByText('Event created as a draft').waitFor();
+  step('event created');
+
+  // Validation: clear name and try save
+  await admin.getByLabel('Event name').fill('');
+  await admin.getByRole('button', { name: 'Save changes' }).click();
+  await admin.getByText('Event name must be at least 2 characters').waitFor();
+  await admin.getByLabel('Event name').fill('DEMO Santos–Reyes Wedding');
+  await admin.getByRole('button', { name: 'Save changes' }).click();
+  await admin.getByText('Event saved').waitFor();
+  step('validation');
+
+  // Activate + use on booth
+  await admin.getByRole('button', { name: 'Activate' }).click();
+  await admin.getByText('Event activated').waitFor();
+  await admin.getByRole('button', { name: 'Use on booth' }).click();
+  await admin.getByText('This event is now live on the booth').waitFor();
+  await admin.getByText(/Event Mode · DEMO Santos/).waitFor();
+  step('event activated and live');
+
+  // Duplicate from list
+  await admin.getByRole('navigation').getByRole('link', { name: 'Events', exact: true }).click();
+  await admin.getByRole('button', { name: /Duplicate DEMO/ }).click();
+  await admin.getByText('Event duplicated as a draft').waitFor();
+  await admin.getByRole('heading', { name: 'DEMO Santos–Reyes Wedding (copy)' }).waitFor();
+  await admin.getByRole('navigation').getByRole('link', { name: 'Events', exact: true }).click();
+  await admin.getByRole('link', { name: 'DEMO Santos–Reyes Wedding (copy)' }).waitFor();
+  await shot(admin, '05-events-list');
+  step('duplicate');
+
+  // Settings tabs
+  await admin.getByRole('navigation').getByRole('link', { name: 'Settings', exact: true }).click();
+  await admin.getByRole('tab', { name: 'Tourist Mode' }).click();
+  await admin.getByLabel('Welcome title').fill('Your Siquijor memories, ready to keep');
+  await admin.getByRole('button', { name: 'Save changes' }).click();
+  await admin.getByText('Settings saved').waitFor();
+  await shot(admin, '06-settings-tourist');
+  await admin.getByRole('tab', { name: 'Administrator access' }).click();
+  await admin.getByLabel('Name', { exact: true }).fill('Demo Manager');
+  await admin.getByLabel('Username').fill('manager');
+  await admin.getByLabel('Temporary password').fill('manager-pass-123');
+  await admin.getByRole('button', { name: 'Add account' }).click();
+  await admin.getByText('Account created').waitFor();
+  await shot(admin, '07-settings-access');
+  step('settings and users');
+
+  // Launch page and kiosk
+  await admin.getByRole('navigation').getByRole('link', { name: 'Launch Photo Booth', exact: true }).click();
+  await admin.getByRole('heading', { name: 'Launch Photo Booth' }).waitFor();
+  await shot(admin, '08-launch');
+  const kioskPromise = app.waitForEvent('window');
+  await admin.getByRole('button', { name: 'Launch Photo Booth' }).click();
+  const kiosk = await kioskPromise;
+  await kiosk.getByText('Maria & Jose · 14 February 2027').waitFor();
+  await kiosk.waitForTimeout(500);
+  await shot(kiosk, '09-kiosk-event-welcome');
+
+  // Mode change propagates live to the kiosk: back to Tourist Mode via event deactivate is admin-side; here we just verify flows.
+  await kiosk.getByRole('button', { name: /Start photo session/i }).click();
+  await kiosk.getByText('Photo sessions are coming soon').waitFor();
+  await shot(kiosk, '10-kiosk-start-preview');
+  await kiosk.getByRole('button', { name: /Back to start/i }).click();
+  step('kiosk welcome and navigation');
+
+  // Staff exit: 5 taps + wrong PIN + right PIN
+  for (let i = 0; i < 5; i++) await kiosk.getByRole('button', { name: 'Staff' }).dispatchEvent('pointerdown');
+  await kiosk.getByRole('dialog', { name: 'Staff exit' }).waitFor();
+  for (const d of '1111') await kiosk.getByRole('button', { name: d, exact: true }).click();
+  await kiosk.getByRole('button', { name: 'Exit to admin' }).click();
+  await kiosk.getByText('Incorrect PIN').waitFor();
+  await shot(kiosk, '11-kiosk-pinpad');
+  const closed = kiosk.waitForEvent('close');
+  for (const d of '2468') await kiosk.getByRole('button', { name: d, exact: true }).click();
+  await kiosk.getByRole('button', { name: 'Exit to admin' }).click();
+  await closed;
+  step('kiosk PIN exit');
+
+  // Back in admin: switch to Tourist Mode and relaunch to confirm tourist branding
+  await admin.getByRole('button', { name: 'Tourist Mode' }).click();
+  await admin.getByRole('button', { name: 'Switch to Tourist Mode' }).click();
+  await admin.getByText('Switched to Tourist Mode').waitFor();
+  const k2p = app.waitForEvent('window');
+  await admin.getByRole('button', { name: 'Launch Photo Booth' }).click();
+  const k2 = await k2p;
+  await k2.getByText('Your Siquijor memories, ready to keep').waitFor();
+  await k2.waitForTimeout(500);
+  await shot(k2, '12-kiosk-tourist-welcome');
+  step('tourist mode kiosk');
+
+  // Persistence across restart: close and relaunch, sign in.
+  await app.close();
+  const app2 = await electron.launch({ args: ['--no-sandbox', '.'], env });
+  const a2 = await app2.firstWindow();
+  await a2.getByRole('heading', { name: 'Admin sign in' }).waitFor();
+  await a2.setViewportSize({ width: 1440, height: 900 });
+  await shot(a2, '13-login');
+  await a2.getByLabel('Username').fill('owner');
+  await a2.getByLabel('Password').fill('wrong-password');
+  await a2.getByRole('button', { name: 'Sign in' }).click();
+  await a2.getByText('Username or password is incorrect').waitFor();
+  await a2.getByLabel('Password').fill('demo-password-123');
+  await a2.getByRole('button', { name: 'Sign in' }).click();
+  await a2.getByRole('heading', { name: 'Overview' }).waitFor();
+  await a2.getByText('Upcoming events').first().waitFor();
+  assert.ok(await a2.getByText('DEMO Santos–Reyes Wedding').first().isVisible());
+  await shot(a2, '14-overview-after-restart');
+  step('data persists after restart; sign-in works');
+  await app2.close();
+  console.log('E2E smoke test passed. Screenshots in tests/e2e/screenshots/');
+} catch (e) {
+  console.error('E2E FAILED:', e);
+  try {
+    for (const w of app.windows()) await w.screenshot({ path: join(shots, `failure-${Date.now()}.png`) });
+  } catch {}
+  await app.close().catch(() => {});
+  process.exit(1);
+}

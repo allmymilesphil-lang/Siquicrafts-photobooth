@@ -1,0 +1,40 @@
+# Database
+
+Local SQLite file: `<app-data>/siquicrafts-booth.sqlite` (WAL mode, foreign keys on).
+Migrations live in `src/main/db/migrations` and run automatically at start-up, each inside a transaction.
+
+## Conventions (shared with the future cloud database)
+
+- Primary keys are UUID v4 text, generated where the row is created, so booth and cloud rows never collide.
+- Timestamps are UTC ISO-8601 text.
+- JSON columns store zod-validated documents (e.g. `branding_json`), validated again on every write.
+- `sync_state` (`pending` / `synced`) plus the `sync_outbox` table drive cloud synchronization.
+- Personal data is kept to a minimum. Customer identity will live in the cloud; the booth stores only an opaque customer id.
+
+## Current tables (migration 001)
+
+| Table | Purpose |
+|---|---|
+| `booth_identity` | One row: this booth's permanent UUID (used as `booth_id` on sessions) |
+| `app_settings` | One row per settings section (`business`, `booth`, `touristMode`, `kiosk`, `delivery`, `retention`, `locale`, `sync`) |
+| `admin_users` | Local staff accounts: scrypt password hash, role, lockout counters |
+| `secrets` | Hashed secrets such as the kiosk exit PIN |
+| `assets` | Imported images: kind, original name, MIME (sniffed), size, dimensions, SHA-256, storage path |
+| `events` | Event details, status (`draft`/`active`/`archived`), branding, session rules, QR delivery, retention, schedule |
+| `operating_state` | One row: current mode and live event. A CHECK constraint forbids Event Mode without an event |
+| `sessions` | Photo sessions (filled from Phase 3). Has booth, mode, event, status, config snapshot, print/upload status, `is_demo` |
+| `print_jobs` | Print queue (filled from Phase 4) |
+| `sync_outbox` | Persistent upload/sync queue. A partial unique index allows only one open item per entity and operation |
+| `audit_log` | Who did what and when (sign-ins, mode changes, event changes, kiosk exits) |
+
+## Planned tables
+
+| Phase | Tables |
+|---|---|
+| 2 Templates | `template_collections`, `templates`, `template_versions` (immutable, holds the layout JSON), `template_assets`, `event_templates`, `print_formats` (admin-approved sizes) |
+| 3 Capture | `session_photos` (originals), `session_outputs` (print, share, thumbnail renders), `session_customizations` |
+| 4 Production | `products`, `packages`, `event_packages`, `printers`, `print_profiles`, `delivery_tokens` (hashed QR tokens with expiry and redemption counts) |
+| 5 Customer app | `session_passes` (validated pass snapshots), `customer_links` (session ↔ cloud customer id) |
+
+Sessions will always record the **template version id**, not just the template id, so reprints and customer
+galleries show exactly what was produced even after a template is edited.

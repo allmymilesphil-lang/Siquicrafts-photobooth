@@ -1,0 +1,82 @@
+# Architecture
+
+## Stack decision
+
+| Need | Choice | Why |
+|---|---|---|
+| Desktop app that runs offline, fullscreen, with camera and printer access | **Electron 45** | Chromium gives reliable webcam access (getUserMedia), full kiosk mode, and native access for printers and camera SDKs. One codebase for Windows and macOS. |
+| UI | **React 19 + TypeScript + Vite** | Large ecosystem, typed components, fast builds. The same React skills carry over to the future customer app (React Native or web). |
+| Local database | **SQLite via Node's built-in `node:sqlite`** | Zero native compilation on booth computers (a common failure point with `better-sqlite3`), transactional, single file, easy backup. Wrapped in a tiny `Db` class so it can be swapped if needed. |
+| Validation | **zod** | One schema validates data in the UI, at the IPC boundary and in services. The same schemas can be shared with the cloud API. |
+| Cloud backend (Phase 4) | **Recommended: Supabase (Postgres + Storage + Auth)** | SiquiCrafts already uses Supabase for the badge-board website, so customers can have one account across products. Not connected yet; any costs will be discussed first. |
+
+Alternatives considered: **Tauri** (smaller, but webcam/kiosk support depends on each OS webview and camera SDKs
+are harder to bind), **a web app in a browser kiosk** (no reliable printer control or offline data), **better-sqlite3**
+(fast, but needs native rebuilds per Electron version).
+
+## Process model
+
+```
+┌──────────────────────── Electron main process (Node) ────────────────────────┐
+│  services/   Auth · Events · Modes · Settings · Overview · Kiosk · Assets     │
+│  db/         SQLite · migrations · repositories · sync outbox                 │
+│  ipc/        router (validates channel, window, sign-in, role, input)        │
+│  (later)     camera drivers · print drivers · sync worker · QR tokens         │
+└───────────────▲───────────────────────────────────────▲──────────────────────┘
+                │ contextBridge: invoke(channel, input)  │
+     ┌──────────┴──────────┐                  ┌──────────┴──────────┐
+     │ Admin window        │                  │ Kiosk window        │
+     │ #/  dashboard       │                  │ #/kiosk  customers  │
+     └─────────────────────┘                  └─────────────────────┘
+```
+
+- Both windows load the same renderer bundle but different routes.
+- Windows have no Node access (`contextIsolation`, `sandbox`, no `nodeIntegration`, strict CSP, navigation and pop-ups blocked).
+- Every call goes through one IPC channel and `src/main/ipc/router.ts`, which checks, in order:
+  the channel exists, the calling window is allowed (`admin`, `kiosk`, `public`), an admin is signed in with the right
+  permission, and the input matches its zod schema. The kiosk window can only read display config and submit the exit PIN.
+- The signed-in admin lives only in main-process memory. The renderer never holds a token.
+- Imported images are copied into the app-data folder, identified by file signature (not extension), deduplicated by
+  SHA-256, and served to windows through a private `sqc-asset://` protocol by id. File paths never reach the renderer.
+
+## Folder structure
+
+```
+src/
+  shared/            Used by main, renderer and (later) the cloud API
+    schemas/         zod schemas + types: events, settings, auth, booth, assets
+    ipc/contract.ts  Every IPC channel: input schema, output type, audience, permission
+    util/            Manila time, PHP money, error types
+  main/              Electron main process
+    db/              sqlite wrapper, migrations/, repositories/
+    services/        Business rules, one service per area; container.ts wires them
+    auth/            Password/PIN hashing (scrypt)
+    ipc/             router.ts (security checks) and handlers.ts (channel → service)
+    main.ts          Windows, protocol, connectivity check
+  preload/           The only bridge exposed to web content
+  renderer/
+    design-system/   Tokens, components, icons, logo
+    admin/           Dashboard shell, auth screens, pages
+    kiosk/           Customer screens
+    lib/api.ts       Typed client for the IPC contract
+tests/
+  unit/              Vitest: database, auth, events, modes, settings, IPC security, artwork import
+  e2e/               Playwright drives the real Electron app
+docs/
+assets/brand/
+```
+
+## Adding a feature (pattern)
+
+1. Add or extend a zod schema in `src/shared/schemas`.
+2. Add a migration in `src/main/db/migrations` (never edit a released one).
+3. Add a repository for SQL and a service for rules.
+4. Register the channel in `src/shared/ipc/contract.ts` with its audience and permission, and its handler in `handlers.ts`.
+5. Build UI with design-system components and call it through `api()`.
+6. Add unit tests for the service and extend the e2e smoke test.
+
+## Time, money and language
+
+- Timestamps are stored in UTC. Displayed times use **Asia/Manila** (`src/shared/util/time.ts`).
+- Money will be stored as integer **centavos** and shown in **PHP** (`src/shared/util/money.ts`).
+- UI text is English. Strings are kept in components for now; an i18n layer is planned before a second language.

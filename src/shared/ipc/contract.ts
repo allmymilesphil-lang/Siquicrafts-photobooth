@@ -66,7 +66,8 @@ export const IPC = {
   'events:get': ch<BoothEvent>()(byId, 'admin', 'booth.view'),
   'events:defaults': ch<BoothEvent>()(none, 'admin', 'events.manage'),
   'events:create': ch<BoothEvent>()(eventInputSchema, 'admin', 'events.manage'),
-  'events:update': ch<BoothEvent>()(z.object({ id: idSchema, input: eventInputSchema }), 'admin', 'events.manage'),
+  // The event body is validated by EventService so field errors keep their plain names (e.g. 'name').
+  'events:update': ch<BoothEvent>()(z.object({ id: idSchema, input: eventInputSchema.or(z.record(z.string(), z.unknown())) }), 'admin', 'events.manage'),
   'events:duplicate': ch<BoothEvent>()(byId, 'admin', 'events.manage'),
   'events:setStatus': ch<BoothEvent>()(z.object({ id: idSchema, status: z.enum(EVENT_STATUSES) }), 'admin', 'events.manage'),
 

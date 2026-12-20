@@ -1,0 +1,70 @@
+/* ---------- Customer kiosk ---------- */
+.kiosk { position: fixed; inset: 0; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: manipulation; background: var(--sqc-cream); }
+
+.welcome {
+  --k-primary: var(--sqc-teal);
+  --k-accent: var(--sqc-sunset);
+  position: relative; width: 100%; height: 100%; overflow: hidden; display: grid; place-items: center;
+  background:
+    radial-gradient(ellipse 60% 50% at 50% 0%, color-mix(in srgb, var(--k-accent) 16%, transparent), transparent 70%),
+    radial-gradient(ellipse 70% 45% at 50% 105%, color-mix(in srgb, var(--k-primary) 18%, transparent), transparent 70%),
+    var(--sqc-cream);
+  container-type: size;
+}
+.welcome__art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.welcome--art::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255, 249, 240, 0.15), rgba(255, 249, 240, 0.75) 70%); z-index: 1; }
+.welcome__sun { position: absolute; top: -18cqh; left: 50%; width: 60cqh; height: 60cqh; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--sqc-gold) 35%, transparent), transparent 65%); pointer-events: none; }
+.welcome__inner { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2.2cqh; padding: 4cqh 6cqw; max-width: 92cqw; }
+.welcome__logos { display: flex; align-items: center; gap: 3cqw; }
+.welcome__logo { width: 24cqh; height: 24cqh; filter: drop-shadow(0 10px 24px rgba(0, 38, 92, 0.12)); }
+.welcome__event-logo { max-height: 16cqh; max-width: 22cqw; object-fit: contain; }
+.welcome__event { font-weight: 800; font-size: 2.3cqh; letter-spacing: 0.18em; text-transform: uppercase; color: var(--k-primary); }
+.welcome__title { font-family: var(--font-display); font-weight: 600; font-size: 7.4cqh; line-height: 1.05; letter-spacing: -0.02em; color: var(--sqc-navy); max-width: 70cqw; text-wrap: balance; }
+.welcome__message { font-size: 2.8cqh; color: var(--color-text-muted); max-width: 56cqw; text-wrap: balance; }
+.welcome__actions { display: flex; gap: 2.5cqw; margin-top: 3cqh; }
+.welcome__wave { position: absolute; left: 0; right: 0; bottom: 6cqh; width: 100%; height: 5cqh; opacity: 0.55; z-index: 1; }
+.welcome__consent { position: absolute; z-index: 2; bottom: 1.6cqh; left: 50%; transform: translateX(-50%); width: min(70cqw, 900px); text-align: center; font-size: 1.6cqh; color: var(--color-text-muted); }
+
+.kbtn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 1.4cqh;
+  min-height: max(var(--touch-kiosk), 11cqh); padding: 0 4.5cqh; border-radius: var(--radius-pill);
+  font-family: var(--font-sans); font-weight: 800; font-size: max(20px, 3cqh); letter-spacing: 0.04em; text-transform: uppercase;
+  border: 0; cursor: pointer; transition: transform 0.12s var(--ease), box-shadow 0.2s;
+}
+.kbtn:active:not(:disabled) { transform: scale(0.97); }
+.kbtn:disabled { opacity: 0.45; }
+.kbtn--primary { background: var(--k-primary, var(--sqc-teal)); color: #fff; box-shadow: 0 12px 30px color-mix(in srgb, var(--k-primary, var(--sqc-teal)) 40%, transparent); text-shadow: 0 1px 2px rgba(0, 38, 92, 0.25); }
+.kbtn--secondary { background: #fff; color: var(--sqc-navy); border: 3px solid var(--k-accent, var(--sqc-sunset)); box-shadow: 0 10px 26px rgba(0, 38, 92, 0.1); }
+
+/* Admin preview (scaled) */
+.welcome-preview { aspect-ratio: 16 / 10; width: 100%; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--color-border); box-shadow: var(--shadow-md); }
+.welcome--preview .kbtn { min-height: 11cqh; font-size: 2.6cqh; padding: 0 3cqh; pointer-events: none; }
+
+/* Secondary kiosk screens */
+.kscreen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.5vh; text-align: center; padding: 6vh 8vw; background: var(--sqc-cream); container-type: size; }
+.kscreen__icon { width: 18vh; height: 18vh; border-radius: 6vh; display: grid; place-items: center; background: color-mix(in srgb, var(--k-primary) 14%, white); color: var(--k-primary); }
+.kscreen__icon svg { width: 9vh; height: 9vh; }
+.kscreen__tag { font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; font-size: 1.8vh; color: var(--sqc-sunset-ink); background: var(--sqc-sunset-soft); padding: 0.8vh 2vh; border-radius: var(--radius-pill); }
+.kscreen__title { font-family: var(--font-display); font-weight: 600; font-size: 6vh; max-width: 70vw; line-height: 1.1; }
+.kscreen__body { font-size: 2.6vh; color: var(--color-text-muted); max-width: 52vw; margin-bottom: 2vh; }
+
+.kiosk-message { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; background: var(--sqc-cream); }
+.kiosk-message h1 { font-family: var(--font-display); font-weight: 600; font-size: 40px; }
+
+/* Hidden staff corner: 5 quick taps opens the PIN pad */
+.kiosk-secret { position: absolute; top: 0; left: 0; width: 90px; height: 90px; background: transparent; border: 0; z-index: 20; cursor: default; }
+.kiosk-secret:focus-visible { box-shadow: none; }
+
+.pinpad-backdrop { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(0, 38, 92, 0.5); backdrop-filter: blur(6px); animation: fade-in 0.15s; }
+.pinpad { width: min(420px, 92vw); background: #fff; border-radius: 32px; padding: 28px; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; gap: 14px; }
+.pinpad__head { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20px; }
+.pinpad__close { margin-left: auto; width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--sqc-sand-2); display: grid; place-items: center; cursor: pointer; }
+.pinpad__dots { display: flex; justify-content: center; gap: 14px; padding: 8px 0; }
+.pinpad__dots span { width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid var(--color-border-strong); }
+.pinpad__dots span.on { background: var(--sqc-navy); border-color: var(--sqc-navy); }
+.pinpad__msg { text-align: center; color: var(--color-danger); font-weight: 700; min-height: 22px; }
+.pinpad__grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.pinkey { height: 72px; border-radius: 20px; border: 1.5px solid var(--color-border); background: var(--sqc-sand-2); font-size: 28px; font-weight: 700; cursor: pointer; display: grid; place-items: center; }
+.pinkey:active { background: var(--sqc-teal-soft); }
+.pinkey--fn { font-size: 16px; color: var(--color-text-muted); }
+.pinpad__go { min-height: 72px; font-size: 18px; --k-primary: var(--sqc-teal-ink); }
