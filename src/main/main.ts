@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell, type WebContents } from 'electron';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { ConnectivityStatus } from '@shared/schemas/booth';
@@ -9,6 +9,11 @@ import { createHandlers } from './ipc/handlers';
 import { dispatch, type WindowRole } from './ipc/router';
 
 const isDev = process.env.SQC_DEV === '1';
+/**
+ * Automated end-to-end tests cannot click native file dialogs. When SQC_E2E_DIALOG_DIR is set, file pickers
+ * return the path in SQC_E2E_PICK_FILE and save dialogs write into that folder instead of opening.
+ */
+const e2eDialogDir = process.env.SQC_E2E_DIALOG_DIR;
 const rendererUrl = process.env.SQC_RENDERER_URL;
 
 // Allow a custom data folder (used by automated tests); defaults to the OS app-data folder.
@@ -148,6 +153,7 @@ app.whenReady().then(async () => {
     notifyStateChanged,
     openPath: (p) => void shell.openPath(p),
     pickImageFile: async () => {
+      if (e2eDialogDir) return process.env.SQC_E2E_PICK_FILE ?? null;
       const opts = {
         title: 'Import artwork',
         properties: ['openFile' as const],
@@ -155,6 +161,23 @@ app.whenReady().then(async () => {
       };
       const r = adminWindow ? await dialog.showOpenDialog(adminWindow, opts) : await dialog.showOpenDialog(opts);
       return r.canceled ? null : (r.filePaths[0] ?? null);
+    },
+    pickTemplateFile: async () => {
+      if (e2eDialogDir) return process.env.SQC_E2E_PICK_TEMPLATE ?? null;
+      const opts = { title: 'Import template', properties: ['openFile' as const], filters: [{ name: 'SiquiCrafts template', extensions: ['json'] }] };
+      const r = adminWindow ? await dialog.showOpenDialog(adminWindow, opts) : await dialog.showOpenDialog(opts);
+      return r.canceled ? null : (r.filePaths[0] ?? null);
+    },
+    saveFile: async (defaultName, filters, data) => {
+      if (e2eDialogDir) {
+        writeFileSync(join(e2eDialogDir, defaultName), data);
+        return true;
+      }
+      const opts = { title: 'Save', defaultPath: join(app.getPath('documents'), defaultName), filters };
+      const r = adminWindow ? await dialog.showSaveDialog(adminWindow, opts) : await dialog.showSaveDialog(opts);
+      if (r.canceled || !r.filePath) return false;
+      writeFileSync(r.filePath, data);
+      return true;
     },
     appInfo: () => ({
       appVersion: app.getVersion(),

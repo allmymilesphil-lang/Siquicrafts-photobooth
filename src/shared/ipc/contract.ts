@@ -8,6 +8,14 @@ import type { BoothEvent, EventListItem } from '../schemas/event';
 import { EVENT_STATUSES, eventInputSchema, eventListFilterSchema } from '../schemas/event';
 import { SETTINGS_SECTIONS, type SettingsMap, type SettingsSection } from '../schemas/settings';
 import { ASSET_KINDS, type StoredAsset } from '../schemas/assets';
+import type { PrintFormat } from '../schemas/printFormat';
+import {
+  TEMPLATE_STATUSES,
+  templateListFilterSchema,
+  type TemplateCollection,
+  type TemplateDetail,
+  type TemplateSummary
+} from '../schemas/template';
 
 /**
  * Single source of truth for every call between the user interface and the Electron main process.
@@ -71,12 +79,32 @@ export const IPC = {
   'events:duplicate': ch<BoothEvent>()(byId, 'admin', 'events.manage'),
   'events:setStatus': ch<BoothEvent>()(z.object({ id: idSchema, status: z.enum(EVENT_STATUSES) }), 'admin', 'events.manage'),
 
+  // Print sizes, collections and templates. Bodies are validated in TemplateService (field errors keep plain names).
+  'formats:list': ch<PrintFormat[]>()(none, 'admin', 'booth.view'),
+  'formats:save': ch<PrintFormat>()(z.object({ id: idSchema.nullable(), input: z.record(z.string(), z.unknown()) }), 'admin', 'settings.manage'),
+  'formats:setEnabled': ch<PrintFormat>()(z.object({ id: idSchema, enabled: z.boolean() }), 'admin', 'settings.manage'),
+  'collections:list': ch<TemplateCollection[]>()(z.object({ includeArchived: z.boolean() }), 'admin', 'booth.view'),
+  'collections:save': ch<TemplateCollection>()(z.object({ id: idSchema.nullable(), input: z.record(z.string(), z.unknown()) }), 'admin', 'templates.manage'),
+  'collections:setStatus': ch<TemplateCollection>()(z.object({ id: idSchema, status: z.enum(['active', 'archived']) }), 'admin', 'templates.manage'),
+  'templates:list': ch<TemplateSummary[]>()(templateListFilterSchema, 'admin', 'booth.view'),
+  'templates:get': ch<TemplateDetail>()(z.object({ id: idSchema, versionId: idSchema.optional() }), 'admin', 'booth.view'),
+  'templates:save': ch<TemplateDetail>()(z.object({ id: idSchema.nullable(), input: z.record(z.string(), z.unknown()) }), 'admin', 'templates.manage'),
+  'templates:duplicate': ch<TemplateDetail>()(byId, 'admin', 'templates.manage'),
+  'templates:restoreVersion': ch<TemplateDetail>()(z.object({ id: idSchema, versionId: idSchema }), 'admin', 'templates.manage'),
+  'templates:setStatus': ch<TemplateSummary>()(z.object({ id: idSchema, status: z.enum(TEMPLATE_STATUSES) }), 'admin', 'templates.manage'),
+  'templates:available': ch<TemplateSummary[]>()(none, 'admin', 'booth.view'),
+  'templates:exportFile': ch<{ saved: boolean }>()(byId, 'admin', 'templates.manage'),
+  'templates:importFile': ch<{ template: TemplateDetail; createdFormat: boolean } | null>()(none, 'admin', 'templates.manage'),
+  'templates:exportPng': ch<{ saved: boolean }>()(z.object({ name: z.string().max(80), dataUrl: z.string().max(60_000_000) }), 'admin', 'templates.manage'),
+  'events:getTemplates': ch<string[]>()(byId, 'admin', 'booth.view'),
+  'events:setTemplates': ch<string[]>()(z.object({ id: idSchema, templateIds: z.array(idSchema).max(100) }), 'admin', 'events.manage'),
+
   // Settings
   'settings:getAll': ch<SettingsMap>()(none, 'admin', 'booth.view'),
   'settings:update': ch<SettingsMap>()(settingsUpdateSchema, 'admin', 'settings.manage'),
 
   // Assets: import goes through a native file dialog in main; the renderer never sends file paths.
-  'assets:importImage': ch<StoredAsset | null>()(z.object({ kind: z.enum(ASSET_KINDS) }), 'admin', 'events.manage'),
+  'assets:importImage': ch<StoredAsset | null>()(z.object({ kind: z.enum(ASSET_KINDS) }), 'admin', 'templates.manage'),
   'assets:get': ch<StoredAsset>()(byId, 'admin', 'booth.view'),
 
   // Booth window and system

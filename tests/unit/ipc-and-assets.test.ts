@@ -14,10 +14,16 @@ function harness() {
   const c = testContainer();
   let kioskClosed = false;
   let picked: string | null = null;
+  const saved: Array<{ name: string; data: Buffer | string }> = [];
   const handlers = createHandlers(c, {
     launchKiosk: () => true,
     closeKiosk: () => (kioskClosed = true),
     pickImageFile: async () => picked,
+    pickTemplateFile: async () => picked,
+    saveFile: async (name, _f, data) => {
+      saved.push({ name, data });
+      return true;
+    },
     openPath: () => {},
     notifyStateChanged: () => {},
     appInfo: () => ({ appVersion: 'test', dataDirectory: '/tmp', platform: 'test', electron: 'test' })
@@ -26,7 +32,8 @@ function harness() {
     c,
     call: (ch: string, input: unknown, role: 'admin' | 'kiosk' | 'unknown' = 'admin') => dispatch(ch, input, role, c.auth, handlers),
     kioskClosed: () => kioskClosed,
-    pick: (p: string | null) => (picked = p)
+    pick: (p: string | null) => (picked = p),
+    saved
   };
 }
 

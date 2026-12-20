@@ -12,6 +12,7 @@ export const PERMISSIONS = {
   'booth.view': ['owner', 'manager', 'operator'],
   'mode.change': ['owner', 'manager'],
   'events.manage': ['owner', 'manager'],
+  'templates.manage': ['owner', 'manager'],
   'settings.manage': ['owner'],
   'users.manage': ['owner']
 } as const satisfies Record<string, readonly AdminRole[]>;

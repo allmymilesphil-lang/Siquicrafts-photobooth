@@ -1,5 +1,6 @@
 import type { Db } from '../sqlite';
 import { m001_foundation } from './001_foundation';
+import { m002_templates } from './002_templates';
 
 export interface Migration {
   version: number;
@@ -8,7 +9,7 @@ export interface Migration {
 }
 
 /** Ordered list. Never edit a released migration; add a new one instead. */
-export const MIGRATIONS: Migration[] = [m001_foundation];
+export const MIGRATIONS: Migration[] = [m001_foundation, m002_templates];
 
 export function runMigrations(db: Db): { applied: number[]; current: number } {
   db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (

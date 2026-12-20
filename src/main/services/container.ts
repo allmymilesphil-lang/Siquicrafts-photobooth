@@ -10,6 +10,7 @@ import { KioskService } from './kioskService';
 import { ModeService } from './modeService';
 import { OverviewService } from './overviewService';
 import { SettingsService } from './settingsService';
+import { TemplateService } from './templateService';
 import { randomUUID } from 'node:crypto';
 
 export interface ContainerOptions {
@@ -30,6 +31,9 @@ export function createContainer(opts: ContainerOptions) {
   const boothId = db.get<{ id: string }>('SELECT id FROM booth_identity')!.id;
   const settings = new SettingsService(repos);
   const mode = new ModeService(repos);
+  const assets = new AssetService(repos, join(opts.dataDir, 'assets'));
+  const templates = new TemplateService(repos, assets);
+  templates.seed();
   return {
     db,
     boothId,
@@ -41,7 +45,8 @@ export function createContainer(opts: ContainerOptions) {
     events: new EventService(repos, settings),
     overview: new OverviewService(repos, mode, { isKioskOpen: opts.isKioskOpen, connectivity: opts.connectivity }),
     kiosk: new KioskService(repos, settings),
-    assets: new AssetService(repos, join(opts.dataDir, 'assets'))
+    assets,
+    templates
   };
 }
 export type Container = ReturnType<typeof createContainer>;

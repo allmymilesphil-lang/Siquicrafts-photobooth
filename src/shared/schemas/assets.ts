@@ -1,4 +1,13 @@
-export const ASSET_KINDS = ['event_welcome_artwork', 'event_logo', 'brand_logo'] as const;
+export const ASSET_KINDS = [
+  'event_welcome_artwork',
+  'event_logo',
+  'brand_logo',
+  'template_background',
+  'template_overlay',
+  'template_logo',
+  'template_decoration',
+  'template_preview'
+] as const;
 export type AssetKind = (typeof ASSET_KINDS)[number];
 
 /** Image types accepted for import in Phase 1. SVG is deferred until it can be sanitized safely. */

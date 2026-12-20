@@ -1,10 +1,13 @@
 import type { Handlers } from './router';
 import type { Container } from '../services/container';
+import { AppError } from '@shared/util/result';
 
 export interface ShellDeps {
   launchKiosk: () => boolean;
   closeKiosk: () => void;
   pickImageFile: () => Promise<string | null>;
+  pickTemplateFile: () => Promise<string | null>;
+  saveFile: (defaultName: string, filters: Array<{ name: string; extensions: string[] }>, data: Buffer | string) => Promise<boolean>;
   openPath: (p: string) => void;
   notifyStateChanged: () => void;
   appInfo: () => { appVersion: string; dataDirectory: string; platform: string; electron: string };
@@ -41,6 +44,42 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
     'events:update': (i: In<'events:update'>) => changed(c.events.update(i.id, i.input, actor())),
     'events:duplicate': (i: In<'events:duplicate'>) => changed(c.events.duplicate(i.id, actor())),
     'events:setStatus': (i: In<'events:setStatus'>) => changed(c.events.setStatus(i.id, i.status, actor())),
+
+    'formats:list': () => c.templates.listFormats(),
+    'formats:save': (i: In<'formats:save'>) => changed(c.templates.saveFormat(i.id, i.input, actor())),
+    'formats:setEnabled': (i: In<'formats:setEnabled'>) => changed(c.templates.setFormatEnabled(i.id, i.enabled, actor())),
+    'collections:list': (i: In<'collections:list'>) => c.templates.listCollections(i.includeArchived),
+    'collections:save': (i: In<'collections:save'>) => changed(c.templates.saveCollection(i.id, i.input, actor())),
+    'collections:setStatus': (i: In<'collections:setStatus'>) => changed(c.templates.setCollectionStatus(i.id, i.status, actor())),
+    'templates:list': (i: In<'templates:list'>) => c.templates.list(i),
+    'templates:get': (i: In<'templates:get'>) => c.templates.get(i.id, i.versionId),
+    'templates:save': (i: In<'templates:save'>) => changed(c.templates.save(i.id, i.input, actor())),
+    'templates:duplicate': (i: In<'templates:duplicate'>) => changed(c.templates.duplicate(i.id, actor())),
+    'templates:restoreVersion': (i: In<'templates:restoreVersion'>) => changed(c.templates.restoreVersion(i.id, i.versionId, actor())),
+    'templates:setStatus': (i: In<'templates:setStatus'>) => changed(c.templates.setStatus(i.id, i.status, actor())),
+    'templates:available': () => {
+      const m = c.mode.get();
+      return c.templates.available({ mode: m.mode, eventId: m.activeEventId });
+    },
+    'templates:exportFile': async (i: In<'templates:exportFile'>) => {
+      const f = c.templates.exportFile(i.id);
+      return { saved: await shell.saveFile(f.fileName, [{ name: 'SiquiCrafts template', extensions: ['json'] }], f.json) };
+    },
+    'templates:importFile': async () => {
+      const path = await shell.pickTemplateFile();
+      if (!path) return null;
+      const { readFileSync, statSync } = await import('node:fs');
+      if (statSync(path).size > 60 * 1024 * 1024) throw new AppError('VALIDATION', 'Template file is too large');
+      return changed(c.templates.importFile(readFileSync(path, 'utf8'), actor()));
+    },
+    'templates:exportPng': async (i: In<'templates:exportPng'>) => {
+      const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(i.dataUrl);
+      if (!m) throw new AppError('VALIDATION', 'Rendered image is not a PNG');
+      const safe = i.name.replace(/[^\p{L}\p{N} _-]/gu, '').trim().replace(/\s+/g, '-') || 'template';
+      return { saved: await shell.saveFile(`${safe}-print.png`, [{ name: 'PNG image', extensions: ['png'] }], Buffer.from(m[1]!, 'base64')) };
+    },
+    'events:getTemplates': (i: In<'events:getTemplates'>) => c.templates.eventTemplateIds(i.id),
+    'events:setTemplates': (i: In<'events:setTemplates'>) => changed(c.templates.setEventTemplates(i.id, i.templateIds, actor())),
 
     'settings:getAll': () => c.settings.getAll(),
     'settings:update': (i: In<'settings:update'>) => {

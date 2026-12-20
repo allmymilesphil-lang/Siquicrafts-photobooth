@@ -43,7 +43,12 @@ export class AssetService {
   importFile(filePath: string, kind: AssetKind, actor: Actor): StoredAsset {
     const size = statSync(filePath).size;
     if (size > MAX_IMPORT_BYTES) throw new AppError('VALIDATION', 'Image is larger than 25 MB');
-    const buf = readFileSync(filePath);
+    return this.importBuffer(readFileSync(filePath), basename(filePath), kind, actor);
+  }
+
+  /** Stores image bytes (from a file, a template package, or a rendered preview). */
+  importBuffer(buf: Buffer, originalName: string, kind: AssetKind, actor: Actor): StoredAsset {
+    if (buf.length > MAX_IMPORT_BYTES) throw new AppError('VALIDATION', 'Image is larger than 25 MB');
     const info = sniffImage(buf);
     if (!info) throw new AppError('VALIDATION', 'Only PNG and JPEG images can be imported');
     if (info.width > 12000 || info.height > 12000) throw new AppError('VALIDATION', 'Image dimensions are too large');
@@ -56,12 +61,13 @@ export class AssetService {
     const rel = `${sha.slice(0, 2)}/${sha}${ext}`;
     mkdirSync(join(this.assetsDir, sha.slice(0, 2)), { recursive: true });
     writeFileSync(join(this.assetsDir, rel), buf);
+    const cleanExt = extname(originalName).toLowerCase();
     const row: AssetRow = {
       id,
       kind,
-      original_name: basename(filePath, extname(filePath)).slice(0, 120) + extname(filePath).toLowerCase(),
+      original_name: basename(originalName, extname(originalName)).replace(/[^\p{L}\p{N} ._()-]/gu, '').slice(0, 120) + cleanExt,
       mime_type: info.mime,
-      bytes: size,
+      bytes: buf.length,
       width: info.width || null,
       height: info.height || null,
       sha256: sha,
@@ -70,8 +76,21 @@ export class AssetService {
     };
     this.repos.assets.insert(row);
     this.repos.outbox.enqueue('asset', id, 'upload');
-    this.repos.audit.record({ actorUserId: actor.userId, action: 'assets.import', entityType: 'asset', entityId: id });
+    if (kind !== 'template_preview') {
+      this.repos.audit.record({ actorUserId: actor.userId, action: 'assets.import', entityType: 'asset', entityId: id });
+    }
     return this.toStored(row);
+  }
+
+  /** Raw bytes of a stored asset (used when exporting template files). */
+  readBytes(id: string): Buffer {
+    const found = this.resolvePath(id);
+    if (!found) throw new AppError('NOT_FOUND', 'Image not found');
+    return readFileSync(found.path);
+  }
+
+  exists(id: string): boolean {
+    return !!this.repos.assets.get(id);
   }
 
   get(id: string): StoredAsset {

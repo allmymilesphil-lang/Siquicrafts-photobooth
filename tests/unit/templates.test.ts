@@ -1,0 +1,213 @@
+import { describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { formatPixels, mmToPx } from '../../src/shared/schemas/printFormat';
+import { DEFAULT_PERMISSIONS, photoSlotCount, type TemplateLayout, type TemplateSave } from '../../src/shared/schemas/template';
+import { eventInput, testContainer } from './helpers';
+
+const actor = { userId: null };
+const PNG_1x1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+function stripLayout(c: ReturnType<typeof testContainer>) {
+  const f = c.templates.listFormats().find((x) => x.kind === 'strip')!;
+  const layout: TemplateLayout = {
+    schema: 'sqc-template@1',
+    orientation: 'portrait',
+    widthPx: f.widthPx,
+    heightPx: f.heightPx,
+    dpi: f.dpi,
+    bleedPx: f.bleedPx,
+    safePx: f.safePx,
+    background: '#FFF9F0',
+    layers: [1, 2, 3].map((n) => ({
+      id: `p${n}`,
+      name: `Photo ${n}`,
+      type: 'photo' as const,
+      x: 40,
+      y: 40 + (n - 1) * 460,
+      w: 520,
+      h: 420,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      captureIndex: n,
+      mask: 'rect' as const,
+      cornerRadius: 0,
+      fit: 'cover' as const,
+      placeholderColor: '#E3F6F3'
+    }))
+  };
+  return { f, layout };
+}
+
+function saveInput(c: ReturnType<typeof testContainer>, overrides: Partial<TemplateSave> = {}): TemplateSave {
+  const { f, layout } = stripLayout(c);
+  return {
+    meta: { name: 'DEMO Sunset Strip', description: '', collectionId: c.templates.listCollections()[0]!.id, visibility: 'public' },
+    formatId: f.id,
+    layout,
+    permissions: DEFAULT_PERMISSIONS,
+    note: '',
+    previewPng: `data:image/png;base64,${PNG_1x1}`,
+    ...overrides
+  };
+}
+
+describe('print formats', () => {
+  it('seeds only the confirmed sizes, enabled, at 300 dpi', () => {
+    const c = testContainer();
+    const fs = c.templates.listFormats();
+    expect(fs.map((f) => f.kind).sort()).toEqual(['photo', 'strip']);
+    expect(fs.every((f) => f.enabled)).toBe(true);
+    const strip = fs.find((f) => f.kind === 'strip')!;
+    expect([strip.widthPx, strip.heightPx]).toEqual([600, 1800]);
+    const r4 = fs.find((f) => f.kind === 'photo')!;
+    expect([r4.widthPx, r4.heightPx]).toEqual([1200, 1800]);
+    expect(mmToPx(3, 300)).toBe(35);
+    expect(formatPixels({ widthMm: 50.8, heightMm: 152.4, dpi: 300, bleedMm: 0, safeMm: 3 }).safePx).toBe(35);
+  });
+
+  it('creates new sizes disabled until approved, and protects sizes in use', () => {
+    const c = testContainer();
+    const sq = c.templates.saveFormat(null, { name: 'Square 4×4', kind: 'square', widthMm: 101.6, heightMm: 101.6, dpi: 300, bleedMm: 0, safeMm: 3, notes: '' }, actor);
+    expect(sq.enabled).toBe(false);
+    expect(c.templates.setFormatEnabled(sq.id, true, actor).enabled).toBe(true);
+    const t = c.templates.save(null, saveInput(c), actor);
+    const strip = c.templates.listFormats().find((f) => f.id === t.formatId)!;
+    expect(() => c.templates.saveFormat(strip.id, { ...strip, widthMm: 60 }, actor)).toThrow(/Templates use this print size/);
+    expect(() => c.templates.saveFormat(null, { name: 'x', kind: 'custom', widthMm: 5, heightMm: 5, dpi: 300, bleedMm: 0, safeMm: 0 }, actor)).toThrow();
+  });
+});
+
+describe('collections', () => {
+  it('seeds the four Siquijor collections once and allows unlimited new ones', () => {
+    const c = testContainer();
+    expect(c.templates.listCollections().map((x) => x.name)).toEqual(['Paliton Beach', 'Salagdoong Beach', 'Cambugahay Falls', 'Mystic Siquijor']);
+    c.templates.seed();
+    expect(c.templates.listCollections()).toHaveLength(4);
+    const n = c.templates.saveCollection(null, { name: 'Lazi Church', description: '', accentColor: '#00265C', sortOrder: 50 }, actor);
+    expect(() => c.templates.saveCollection(null, { name: 'lazi church', description: '', accentColor: '#00265C', sortOrder: 1 }, actor)).toThrow(/already/);
+    c.templates.setCollectionStatus(n.id, 'archived', actor);
+    expect(c.templates.listCollections()).toHaveLength(4);
+    expect(c.templates.listCollections(true)).toHaveLength(5);
+  });
+});
+
+describe('templates', () => {
+  it('creates version 1 with a preview, then saves immutable new versions', () => {
+    const c = testContainer();
+    const t = c.templates.save(null, saveInput(c), actor);
+    expect(t).toMatchObject({ status: 'draft', currentVersion: 1, photoSlots: 3, collectionName: 'Paliton Beach' });
+    expect(t.previewUrl).toMatch(/^sqc-asset:\/\//);
+    const v1 = t.versionId;
+    const edited = saveInput(c);
+    edited.layout.background = '#00265C';
+    const t2 = c.templates.save(t.id, edited, actor);
+    expect(t2.currentVersion).toBe(2);
+    expect(c.templates.get(t.id, v1).layout.background).toBe('#FFF9F0');
+    const restored = c.templates.restoreVersion(t.id, v1, actor);
+    expect(restored.currentVersion).toBe(3);
+    expect(restored.layout.background).toBe('#FFF9F0');
+    expect(restored.versions.map((v) => v.version)).toEqual([3, 2, 1]);
+  });
+
+  it('rejects a canvas that does not match its print size and missing images', () => {
+    const c = testContainer();
+    const bad = saveInput(c);
+    bad.layout.widthPx = 999;
+    expect(() => c.templates.save(null, bad, actor)).toThrow(/does not match/);
+    const missing = saveInput(c);
+    missing.layout.layers.push({
+      id: 'img',
+      name: 'Frame',
+      type: 'image',
+      role: 'overlay',
+      assetId: randomUUID(),
+      fit: 'stretch',
+      x: 0,
+      y: 0,
+      w: 600,
+      h: 1800,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false
+    });
+    expect(() => c.templates.save(null, missing, actor)).toThrow(/missing/);
+  });
+
+  it('guards enabling and controls customer availability', () => {
+    const c = testContainer();
+    const t = c.templates.save(null, saveInput(c), actor);
+    const priv = c.templates.save(null, saveInput(c, { meta: { ...saveInput(c).meta, name: 'DEMO Private', visibility: 'private' } }), actor);
+    expect(c.templates.available({ mode: 'tourist', eventId: null })).toHaveLength(0);
+    c.templates.setStatus(t.id, 'enabled', actor);
+    c.templates.setStatus(priv.id, 'enabled', actor);
+    expect(c.templates.available({ mode: 'tourist', eventId: null }).map((x) => x.id)).toEqual([t.id]);
+
+    const ev = c.events.create(eventInput(c), actor);
+    c.templates.setEventTemplates(ev.id, [priv.id], actor);
+    expect(c.templates.available({ mode: 'event', eventId: ev.id }).map((x) => x.id)).toEqual([priv.id]);
+
+    // Disabling the print size hides every template that uses it.
+    c.templates.setFormatEnabled(t.formatId, false, actor);
+    expect(c.templates.available({ mode: 'tourist', eventId: null })).toHaveLength(0);
+    c.templates.setStatus(t.id, 'disabled', actor);
+    expect(() => c.templates.setStatus(t.id, 'enabled', actor)).toThrow(/Approve the print size/);
+
+    const empty = saveInput(c, { meta: { ...saveInput(c).meta, name: 'DEMO Empty' } });
+    empty.layout.layers = [];
+    c.templates.setFormatEnabled(t.formatId, true, actor);
+    const e = c.templates.save(null, empty, actor);
+    expect(() => c.templates.setStatus(e.id, 'enabled', actor)).toThrow(/photo placeholder/);
+  });
+
+  it('duplicates as a draft and blocks archived templates from events', () => {
+    const c = testContainer();
+    const t = c.templates.save(null, saveInput(c), actor);
+    const d = c.templates.duplicate(t.id, actor);
+    expect(d).toMatchObject({ name: 'DEMO Sunset Strip (copy)', status: 'draft', currentVersion: 1 });
+    c.templates.setStatus(d.id, 'archived', actor);
+    const ev = c.events.create(eventInput(c), actor);
+    expect(() => c.templates.setEventTemplates(ev.id, [d.id], actor)).toThrow(/archived/);
+    expect(() => c.templates.save(d.id, saveInput(c), actor)).toThrow(/Restore/);
+  });
+
+  it('exports and re-imports a template file with its images', () => {
+    const c = testContainer();
+    const img = c.assets.importBuffer(Buffer.from(PNG_1x1, 'base64'), 'frame.png', 'template_overlay', actor);
+    const input = saveInput(c);
+    input.layout.layers.push({ id: 'frame', name: 'Frame', type: 'image', role: 'overlay', assetId: img.id, fit: 'stretch', x: 0, y: 0, w: 600, h: 1800, rotation: 0, opacity: 1, visible: true, locked: true });
+    const t = c.templates.save(null, input, actor);
+    const file = c.templates.exportFile(t.id);
+    expect(file.fileName).toBe('DEMO-Sunset-Strip.sqctemplate.json');
+
+    const other = testContainer();
+    const imported = other.templates.importFile(file.json, actor);
+    expect(imported.createdFormat).toBe(false);
+    expect(imported.template).toMatchObject({ name: 'DEMO Sunset Strip', status: 'draft', collectionName: 'Paliton Beach', photoSlots: 3 });
+    const frame = imported.template.layout.layers.find((l) => l.type === 'image');
+    expect(frame && frame.type === 'image' && other.assets.exists(frame.assetId)).toBe(true);
+
+    expect(() => other.templates.importFile('{"hello":1}', actor)).toThrow(/damaged/);
+    const tampered = JSON.parse(file.json);
+    tampered.assets[img.id].data = Buffer.from('<svg onload=alert(1)>').toString('base64');
+    expect(() => testContainer().templates.importFile(JSON.stringify(tampered), actor)).toThrow(/PNG and JPEG/);
+  });
+
+  it('creates an unknown imported print size as disabled', () => {
+    const c = testContainer();
+    const t = c.templates.save(null, saveInput(c), actor);
+    const file = JSON.parse(c.templates.exportFile(t.id).json);
+    file.template.format = { name: 'Odd size', widthMm: 60, heightMm: 152.4, dpi: 300 };
+    file.template.layout.widthPx = 709;
+    const other = testContainer();
+    const r = other.templates.importFile(JSON.stringify(file), actor);
+    expect(r.createdFormat).toBe(true);
+    expect(other.templates.listFormats().find((f) => f.id === r.template.formatId)?.enabled).toBe(false);
+  });
+
+  it('counts photo slots by distinct capture', () => {
+    expect(photoSlotCount({ layers: [] })).toBe(0);
+  });
+});
