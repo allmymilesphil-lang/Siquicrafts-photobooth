@@ -3,7 +3,8 @@ import QRCode from 'qrcode';
 import type { AppCatalog, CatalogTemplate, PassDesign } from '@shared/schemas/customerApp';
 import type { PlacedSticker } from '@shared/schemas/session';
 import { MAX_STICKERS, STAMP_ID, STICKERS, stickerDataUrl } from '@shared/stickers';
-import { TEMPLATE_FONTS, type TemplateLayout } from '@shared/schemas/template';
+import { TEMPLATE_FONTS } from '@shared/schemas/templateConstants';
+import type { TemplateLayout } from '@shared/schemas/template';
 import {
   MAX_OWN_TEXT_LENGTH,
   MAX_OWN_TEXTS,
@@ -15,7 +16,7 @@ import {
   OWN_PHOTO_SHAPES,
   type OwnDesign,
   type OwnText
-} from '@shared/schemas/ownDesign';
+} from '@shared/schemas/ownDesignOptions';
 import { applyOwnDesign, defaultOwnDesign, fitOwnText, newOwnText } from '@shared/render/ownDesign';
 import { canvasSize, drawLayout, ensureFonts, loadLayoutImages, type Drawable, type RenderValues } from '../../renderer/rendering/renderTemplate';
 import { defaultStamp, drawStickers, fitSticker, loadStickerImages, type StampInfo, type StickerImages } from '../../renderer/rendering/stickers';

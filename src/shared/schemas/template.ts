@@ -1,5 +1,8 @@
 import { z } from 'zod';
 import { hexColorSchema, idSchema, trimmed } from './common';
+import { BACKGROUND_PATTERNS, TEMPLATE_FONTS } from './templateConstants';
+
+export { BACKGROUND_PATTERNS, TEMPLATE_FONTS, type BackgroundPattern, type TemplateFont } from './templateConstants';
 
 /**
  * Template layout format "sqc-template@1".
@@ -51,8 +54,6 @@ export const imageLayerSchema = z.object({
 
 export const TEXT_BINDINGS = ['static', 'customerName', 'personalMessage', 'date', 'eventName'] as const;
 export type TextBinding = (typeof TEXT_BINDINGS)[number];
-export const TEMPLATE_FONTS = ['Plus Jakarta Sans Variable', 'Fraunces Variable', 'Dancing Script Variable', 'Bebas Neue'] as const;
-export type TemplateFont = (typeof TEMPLATE_FONTS)[number];
 
 export const textLayerSchema = z.object({
   ...geometry,
@@ -86,10 +87,6 @@ export type PhotoLayer = z.infer<typeof photoLayerSchema>;
 export type ImageLayer = z.infer<typeof imageLayerSchema>;
 export type TextLayer = z.infer<typeof textLayerSchema>;
 export type ShapeLayer = z.infer<typeof shapeLayerSchema>;
-
-/** Built-in background patterns (drawn by the renderer, no image files). Used by guests' own designs. */
-export const BACKGROUND_PATTERNS = ['fade', 'dots', 'stripes', 'checks', 'waves'] as const;
-export type BackgroundPattern = (typeof BACKGROUND_PATTERNS)[number];
 
 export const layoutSchema = z.object({
   schema: z.literal(LAYOUT_SCHEMA_ID),

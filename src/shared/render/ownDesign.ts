@@ -1,5 +1,5 @@
 import type { Layer, PhotoLayer, TemplateLayout, TextLayer } from '../schemas/template';
-import { MAX_OWN_TEXTS, type OwnDesign, type OwnText } from '../schemas/ownDesign';
+import { MAX_OWN_TEXTS, type OwnDesign, type OwnText } from '../schemas/ownDesignOptions';
 
 /**
  * Turns a published design into a guest's own design: the photo slots stay where they are (so the booth takes the
