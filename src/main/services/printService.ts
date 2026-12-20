@@ -142,7 +142,7 @@ export class PrintService {
     if (p.fit === 'exact' && (itemW > p.paperWidthMm + 0.2 || f.heightMm > p.paperHeightMm + 0.2)) {
       throw new AppError('VALIDATION', 'The print does not fit on this paper at full size. Choose "Scale to fit" or "Crop to fill".', { fit: 'Does not fit at exact size' });
     }
-    this.repos.printing.upsertProfile({ id: randomUUID(), printerId: p.printerId, formatId: p.formatId, w: p.paperWidthMm, h: p.paperHeightMm, perSheet: p.perSheet, fit: p.fit, borderless: p.borderless, at: new Date().toISOString() });
+    this.repos.printing.upsertProfile({ id: randomUUID(), printerId: p.printerId, formatId: p.formatId, w: p.paperWidthMm, h: p.paperHeightMm, perSheet: p.perSheet, fit: p.fit, borderless: p.borderless, dx: p.offsetXMm, dy: p.offsetYMm, scale: p.scalePct, at: new Date().toISOString() });
     this.repos.audit.record({ actorUserId: actor.userId, action: 'printers.save_profile', entityType: 'printer', entityId: p.printerId });
     return this.listPrinters();
   }
@@ -318,7 +318,10 @@ export class PrintService {
       fit: profile.fit as SheetSpec['fit'],
       itemWidthMm: f.widthMm + 2 * f.bleedMm,
       itemHeightMm: f.heightMm + 2 * f.bleedMm,
-      copies: Number(j.sheets)
+      copies: Number(j.sheets),
+      offsetXMm: Number(profile.offset_x_mm ?? 0),
+      offsetYMm: Number(profile.offset_y_mm ?? 0),
+      scalePct: Number(profile.scale_pct ?? 100)
     };
     if (j.reason === 'test') return { ...base, imagePath: '', test: true };
     return { ...base, imagePath: this.sessions.finalFile(j.session_id!).path };
@@ -336,6 +339,9 @@ function toProfile(r: ProfileRow): PrintProfile {
     perSheet: Number(r.per_sheet) as 1 | 2,
     fit: r.fit as PrintProfile['fit'],
     borderless: !!Number(r.borderless),
+    offsetXMm: Number(r.offset_x_mm ?? 0),
+    offsetYMm: Number(r.offset_y_mm ?? 0),
+    scalePct: Number(r.scale_pct ?? 100),
     confirmedAt: r.confirmed_at
   };
 }

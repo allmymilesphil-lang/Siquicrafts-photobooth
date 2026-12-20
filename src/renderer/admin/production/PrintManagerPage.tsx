@@ -173,7 +173,14 @@ function PrinterCard({ p, canEdit, onChange }: { p: Printer; canEdit: boolean; o
                 {pr.paperWidthMm}×{pr.paperHeightMm} mm{pr.borderless ? ' · borderless' : ''}
               </td>
               <td>{pr.perSheet === 2 ? '2 (cut in half)' : '1'}</td>
-              <td>{FIT_LABEL[pr.fit]}</td>
+              <td>
+                {FIT_LABEL[pr.fit]}
+                {(pr.offsetXMm || pr.offsetYMm || pr.scalePct !== 100) && (
+                  <div className="field__hint">
+                    Fine-tuned: {pr.offsetXMm} mm right, {pr.offsetYMm} mm down, {pr.scalePct}%
+                  </div>
+                )}
+              </td>
               <td>{pr.confirmedAt ? <Badge tone="palm">Confirmed {formatManilaDateTime(pr.confirmedAt)}</Badge> : <Badge tone="sunset">Not confirmed</Badge>}</td>
               <td>
                 {canEdit && (
@@ -240,7 +247,10 @@ function ProfileModal({
     h: String(profile?.paperHeightMm ?? 152.4),
     perSheet: (profile?.perSheet ?? 1) as 1 | 2,
     fit: profile?.fit ?? ('exact' as ProfileFit),
-    borderless: profile?.borderless ?? true
+    borderless: profile?.borderless ?? true,
+    dx: String(profile?.offsetXMm ?? 0),
+    dy: String(profile?.offsetYMm ?? 0),
+    scale: String(profile?.scalePct ?? 100)
   });
   const save = async () => {
     try {
@@ -251,7 +261,10 @@ function ProfileModal({
         paperHeightMm: Number(f.h),
         perSheet: f.perSheet,
         fit: f.fit,
-        borderless: f.borderless
+        borderless: f.borderless,
+        offsetXMm: Number(f.dx) || 0,
+        offsetYMm: Number(f.dy) || 0,
+        scalePct: Number(f.scale) || 100
       });
       toast(profile ? 'Paper setup saved. Confirm it again with a test print.' : 'Paper setup added');
       onSaved(r);
@@ -287,6 +300,13 @@ function ProfileModal({
         <TextField label="Paper height (mm)" inputMode="decimal" value={f.h} onChange={(e) => setF({ ...f, h: e.target.value })} hint="4R = 152.4, SELPHY postcard = 148" />
         <SelectField label="Fit" value={f.fit} onChange={(e) => setF({ ...f, fit: e.target.value as ProfileFit })} options={(Object.keys(FIT_LABEL) as ProfileFit[]).map((k) => ({ value: k, label: FIT_LABEL[k] }))} />
         <Toggle label="Borderless" checked={f.borderless} onChange={(v) => setF({ ...f, borderless: v })} description="Choose the borderless paper in the printer's macOS settings too" />
+      </div>
+      <h3 className="modal__subhead">Fine-tune position</h3>
+      <p className="field__hint">Use this after a test print. If there is a white gap on the right, move left (a negative number). A small enlarge (101 to 103%) hides thin gaps on every edge.</p>
+      <div className="form-grid form-grid--3">
+        <TextField label="Move right (mm)" inputMode="decimal" value={f.dx} onChange={(e) => setF({ ...f, dx: e.target.value })} hint="Negative moves left" />
+        <TextField label="Move down (mm)" inputMode="decimal" value={f.dy} onChange={(e) => setF({ ...f, dy: e.target.value })} hint="Negative moves up" />
+        <TextField label="Enlarge (%)" inputMode="decimal" value={f.scale} onChange={(e) => setF({ ...f, scale: e.target.value })} hint="100 = no change, 90 to 110" />
       </div>
     </Modal>
   );

@@ -21,3 +21,5 @@
 .usage__bar span.is-high { background: var(--sqc-sunset, #F7931E); }
 .qr-modal { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
 .qr-modal img { border-radius: 8px; box-shadow: var(--shadow-sm); }
+
+.modal__subhead { margin: 20px 0 4px; font-size: 15px; font-weight: 800; }

@@ -224,3 +224,13 @@ describe('print sheet', () => {
     expect(t).not.toContain('<img');
   });
 });
+
+describe('print fine-tuning', () => {
+  it('shifts and enlarges the printed page only when set', async () => {
+    const { sheetHtml } = await import('../../src/main/printing/sheet');
+    const base = { printerSystemName: 'p', paperWidthMm: 100, paperHeightMm: 148, perSheet: 2 as const, fit: 'scale' as const, itemWidthMm: 50.8, itemHeightMm: 152.4, copies: 1, imagePath: '', test: true };
+    expect(sheetHtml(base, null)).not.toContain('transform:');
+    const html = sheetHtml({ ...base, offsetXMm: -1.5, offsetYMm: 0, scalePct: 102 }, null);
+    expect(html).toContain('translate(-1.5mm, 0mm) scale(1.02)');
+  });
+});

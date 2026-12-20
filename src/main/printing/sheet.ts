@@ -10,6 +10,10 @@ export function sheetHtml(spec: SheetSpec, imageDataUrl: string | null): string 
   const W = spec.paperWidthMm;
   const H = spec.paperHeightMm;
   const slotW = W / spec.perSheet;
+  const dx = spec.offsetXMm ?? 0;
+  const dy = spec.offsetYMm ?? 0;
+  const k = (spec.scalePct ?? 100) / 100;
+  const adjust = dx || dy || k !== 1 ? `transform: translate(${dx}mm, ${dy}mm) scale(${k}); transform-origin: center;` : '';
   const imgStyle =
     spec.fit === 'exact'
       ? `width:${spec.itemWidthMm}mm;height:${spec.itemHeightMm}mm;`
@@ -31,7 +35,7 @@ export function sheetHtml(spec: SheetSpec, imageDataUrl: string | null): string 
 <style>
 @page { size: ${W}mm ${H}mm; margin: 0; }
 html, body { margin: 0; padding: 0; width: ${W}mm; height: ${H}mm; overflow: hidden; background: #fff; }
-.sheet { display: flex; width: ${W}mm; height: ${H}mm; }
+.sheet { display: flex; width: ${W}mm; height: ${H}mm; ${adjust} }
 .slot { width: ${slotW}mm; height: ${H}mm; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 img { display: block; }
 .test { position: relative; box-sizing: border-box; border: 0.3mm dashed #00265C; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5mm; font: 2.6mm sans-serif; color: #00265C; text-align: center; }

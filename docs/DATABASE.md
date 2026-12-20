@@ -78,3 +78,7 @@ The cloud side has its own schema, documented in `cloud/README.md`.
 
 Sessions will always record the **template version id**, not just the template id, so reprints and customer
 galleries show exactly what was produced even after a template is edited.
+
+## Print fine-tuning (migration 006)
+
+`print_profiles` gains `offset_x_mm`, `offset_y_mm` (move the printed page right/down, −10 to 10 mm) and `scale_pct` (90 to 110 %, default 100). Borderless printers place the page slightly differently; staff set these after a test print. Changing them clears the profile's confirmed test print.

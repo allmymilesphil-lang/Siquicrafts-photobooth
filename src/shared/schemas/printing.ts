@@ -29,7 +29,11 @@ export const profileInputSchema = z.object({
   paperHeightMm: z.number().min(20).max(500),
   perSheet: z.union([z.literal(1), z.literal(2)]),
   fit: z.enum(PROFILE_FITS),
-  borderless: z.boolean()
+  borderless: z.boolean(),
+  /** Fine-tuning after a test print: move the page right/down (mm, negative = left/up) and enlarge it (%). */
+  offsetXMm: z.number().min(-10).max(10).default(0),
+  offsetYMm: z.number().min(-10).max(10).default(0),
+  scalePct: z.number().min(90).max(110).default(100)
 });
 export type ProfileInput = z.infer<typeof profileInputSchema>;
 
@@ -94,4 +98,8 @@ export interface SheetSpec {
   imagePath: string;
   /** Test sheets draw an outline of the print area instead of a photo. */
   test?: boolean;
+  /** Fine-tuning from the paper setup (defaults 0, 0, 100). */
+  offsetXMm?: number;
+  offsetYMm?: number;
+  scalePct?: number;
 }
