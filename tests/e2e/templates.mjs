@@ -218,6 +218,10 @@ try {
   await kiosk.getByRole('heading', { name: 'Make it yours' }).waitFor({ timeout: 90_000 });
   step('kiosk: 3 photos taken with countdown');
 
+  // All booth filters are offered for every design (Settings → Kiosk → Photo filters).
+  for (const f of ['Original', 'Black and white', 'Warm vintage', 'Tropical warm', 'Soft film']) await kiosk.getByRole('group', { name: 'Look' }).getByRole('button', { name: f }).waitFor();
+  await kiosk.getByRole('button', { name: 'Tropical warm' }).click();
+  await kshot('30b-kiosk-filters');
   await kiosk.getByRole('button', { name: 'Black and white' }).click();
   await kiosk.getByRole('button', { name: /^Message/ }).click();
   for (const k of ['S', 'A', 'L', 'A', 'M', 'A', 'T']) await kiosk.locator('.osk__key', { hasText: new RegExp(`^${k}$`, 'i') }).first().dispatchEvent('pointerdown');

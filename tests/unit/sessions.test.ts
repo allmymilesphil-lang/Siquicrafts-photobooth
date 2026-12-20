@@ -133,6 +133,9 @@ describe('photo sessions', () => {
     expect(() => c.sessions.complete(s.sessionId, { ...custom, customerName: 'Ana' }, png(600, 1800))).toThrow(/does not take a name/);
     expect(() => c.sessions.complete(s.sessionId, { ...custom, personalMessage: 'way too long message' }, png(600, 1800))).toThrow(/too long/);
     expect(() => c.sessions.complete(s.sessionId, { ...custom, color: '#000000' }, png(600, 1800))).toThrow(/color/);
+    // Filters are booth-wide (Settings → Kiosk), not per template.
+    expect(s.template.permissions.filters).toEqual(['original', 'bw', 'warm-vintage', 'tropical-warm', 'soft-film']);
+    c.settings.update('kiosk', { ...c.settings.get('kiosk'), photoFilters: ['original', 'bw'], defaultPhotoFilter: 'bw' }, { userId: null });
     expect(() => c.sessions.complete(s.sessionId, { ...custom, filter: 'soft-film' }, png(600, 1800))).toThrow(/filter/);
     c.sessions.complete(s.sessionId, { ...custom, personalMessage: ' Hi\n there ', color: '#03ae9e', filter: 'bw' }, png(600, 1800));
     expect(c.sessions.get(s.sessionId).customization).toMatchObject({ personalMessage: 'Hi there', color: '#03ae9e', filter: 'bw', showDate: true });

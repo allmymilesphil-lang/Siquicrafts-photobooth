@@ -44,6 +44,13 @@ export class SessionService {
   ) {
     mkdirSync(sessionsDir, { recursive: true });
   }
+  /** Filters are a booth-wide choice (Settings → Kiosk), so every design offers the same looks. */
+  private boothPermissions<P extends { filters: string[]; defaultFilter: string }>(p: P): P {
+    const k = this.settings.get('kiosk');
+    const filters = k.photoFilters;
+    return { ...p, filters, defaultFilter: filters.includes(k.defaultPhotoFilter) ? k.defaultPhotoFilter : filters[0]! };
+  }
+
 
   /* ---------------- Kiosk ---------------- */
 
@@ -93,7 +100,7 @@ export class SessionService {
         versionId: t.versionId,
         name: t.name,
         layout: t.layout,
-        permissions: t.permissions,
+        permissions: this.boothPermissions(t.permissions),
         assetUrls: t.assetUrls,
         captureOrder
       },
@@ -135,7 +142,7 @@ export class SessionService {
     if (!order.every((i) => have.has(i))) throw new AppError('VALIDATION', 'Some photos are missing');
 
     const t = this.templates.get(s.template_id!, s.template_version_id!);
-    const customization = checkCustomization(customizationSchema.parse(rawCustomization), t.permissions);
+    const customization = checkCustomization(customizationSchema.parse(rawCustomization), this.boothPermissions(t.permissions));
     const buf = decode(finalPng);
     const info = sniffImage(buf);
     if (!info || info.mime !== 'image/png') throw new AppError('VALIDATION', 'The final print must be a PNG image');

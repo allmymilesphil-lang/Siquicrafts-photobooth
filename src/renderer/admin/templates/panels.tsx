@@ -3,8 +3,6 @@ import { pxToMm } from '@shared/schemas/printFormat';
 import {
   FITS,
   IMAGE_ROLES,
-  PHOTO_FILTER_LABEL,
-  PHOTO_FILTERS,
   PHOTO_MASKS,
   TEMPLATE_FONTS,
   TEXT_BINDINGS,
@@ -286,26 +284,9 @@ export function PermissionsPanel({
           </div>
         )}
         <div className="field">
-          <span className="field__label">Photo filters customers may choose</span>
-          <div className="checks">
-            {PHOTO_FILTERS.map((f) => (
-              <label key={f} className="check">
-                <input
-                  type="checkbox"
-                  checked={value.filters.includes(f)}
-                  onChange={(e) => {
-                    const filters = e.target.checked ? [...value.filters, f] : value.filters.filter((x) => x !== f);
-                    if (filters.length === 0) return;
-                    set({ filters, defaultFilter: filters.includes(value.defaultFilter) ? value.defaultFilter : filters[0]! });
-                  }}
-                />
-                {PHOTO_FILTER_LABEL[f]}
-              </label>
-            ))}
-          </div>
-          <span className="field__hint">Customers pick a look after taking their photos. Original photos are never changed.</span>
+          <span className="field__label">Photo filters</span>
+          <span className="field__hint">Filters are built into the booth and offered for every design. Choose which ones in Settings → Kiosk → Photo filters.</span>
         </div>
-        <SelectField label="Default filter" value={value.defaultFilter} onChange={(e) => set({ defaultFilter: e.target.value as 'original' })} options={value.filters.map((f) => ({ value: f, label: PHOTO_FILTER_LABEL[f] }))} />
       </div>
     </div>
   );

@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import type { SettingsMap, SettingsSection } from '@shared/schemas/settings';
 import { ADMIN_ROLES, type AdminRole } from '@shared/schemas/auth';
+import { PHOTO_FILTERS, PHOTO_FILTER_LABEL, type PhotoFilter } from '@shared/schemas/template';
 import { formatManilaDateTime } from '@shared/util/time';
 import {
   Alert,
@@ -190,6 +191,27 @@ function KioskTab({ all }: { all: SettingsMap }) {
             <Toggle label="Show privacy notice on the welcome screen" checked={k.showConsentNotice} onChange={(v) => set({ showConsentNotice: v })} />
           </div>
           <TextAreaField label="Privacy notice" value={k.consentNotice} onChange={(e) => set({ consentNotice: e.target.value })} error={s.errors.consentNotice} disabled={!k.showConsentNotice} hint="Keep it short and plain. Shown in small print on the welcome screen." />
+        </div>
+      </Card>
+      <Card title="Photo filters" subtitle="Looks guests can choose after taking their photos. Offered for every design. Original photos are never changed.">
+        <div className="stack">
+          <div className="checks">
+            {PHOTO_FILTERS.map((f) => (
+              <label key={f} className="check">
+                <input
+                  type="checkbox"
+                  checked={k.photoFilters.includes(f)}
+                  onChange={(e) => {
+                    const next = e.target.checked ? PHOTO_FILTERS.filter((x) => x === f || k.photoFilters.includes(x)) : k.photoFilters.filter((x) => x !== f);
+                    if (next.length === 0) return;
+                    set({ photoFilters: next, defaultPhotoFilter: next.includes(k.defaultPhotoFilter) ? k.defaultPhotoFilter : next[0]! });
+                  }}
+                />
+                {PHOTO_FILTER_LABEL[f]}
+              </label>
+            ))}
+          </div>
+          <SelectField label="Starts with" value={k.defaultPhotoFilter} onChange={(e) => set({ defaultPhotoFilter: e.target.value as PhotoFilter })} options={k.photoFilters.map((f) => ({ value: f, label: PHOTO_FILTER_LABEL[f] }))} />
         </div>
       </Card>
       <SaveRow s={s} />
