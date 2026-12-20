@@ -7,7 +7,7 @@
 | Booth computer | M1 MacBook Air (macOS, Apple Silicon) |
 | Customer screen | Touchscreen monitor as a second screen (bought, not yet tested; model unknown) |
 | Camera | Not chosen. The booth uses a **webcam** for now (the MacBook's built-in camera or a USB webcam) |
-| Printer | Not chosen (Phase 4) |
+| Printers | Epson EcoTank L8050 (A4 inkjet, borderless 4R) and Canon SELPHY CP1500 (dye-sub, 300 dpi, postcard 100×148 mm). The 2×6 strip printer is chosen per event and for Tourist Mode |
 
 Still useful to know later: the touchscreen's make and model, internet at the booth (Wi-Fi, mobile data, none),
 and whether QR codes will be scanned with the booth camera or a USB scanner.
@@ -36,8 +36,22 @@ and whether QR codes will be scanned with the booth camera or a USB scanner.
   the booth has its own.
 - "Hide the mouse pointer" is available for touch use.
 
-## Printer (Phase 4)
+## Printers (Phase 4a)
 
-- `PrinterDriver`: list printers, supported media, print a file with copies, job status.
-  Only paper sizes the printer reports and you approve are offered to customers.
-- Until then: Sessions → open a session → **Save print file** (PNG at 300 dpi) and print it from the Mac.
+Printing uses the Mac's own printer drivers through Electron (`webContents.print`, silent, no dialog). Install each
+printer in System Settings → Printers & Scanners first, then add it in **Print Manager**.
+
+Suggested paper setups when a printer is added (all start **not confirmed**):
+
+| Printer | Print size | Paper | Per sheet | Fit |
+|---|---|---|---|---|
+| Epson L8050 | 2×6 strip | 4R 101.6×152.4 mm, borderless | 2 (cut in half) | Exact |
+| Epson L8050 | 4R | 4R 101.6×152.4 mm, borderless | 1 | Exact |
+| Canon SELPHY CP1500 | 2×6 strip | Postcard 100×148 mm | 2 (cut in half) | Scale (about 3% smaller) |
+| Canon SELPHY CP1500 | 4R | Postcard 100×148 mm | 1 | Crop (edges trimmed slightly) |
+
+- Every setup needs a **Test print** on the real printer, then **It printed right**. Changing a setup clears the confirmation.
+- Borderless output may also need the borderless paper type chosen in the printer's macOS settings.
+- "Sent to printer" means macOS accepted the job. The app cannot see paper jams or empty ink; check the printer.
+- Untested with the real L8050 and SELPHY so far; the sizes above come from the makers' specifications.
+- Automated tests use a stand-in printer (`SQC_E2E_PRINT_LOG`) that writes JSON instead of printing. It never appears in normal use.

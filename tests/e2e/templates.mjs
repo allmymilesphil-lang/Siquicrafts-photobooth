@@ -1,7 +1,7 @@
 // End-to-end test for Phase 2: template library, editor, rendering, versions, import/export, event assignment.
 // Native file dialogs are replaced by SQC_E2E_* environment variables (see src/main/main.ts).
 import { _electron as electron } from 'playwright-core';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -18,7 +18,9 @@ const env = {
   SQC_E2E_PICK_FILE: join(process.cwd(), 'tests/e2e/fixtures/demo-frame.png'),
   SQC_E2E_PICK_TEMPLATE: exportedTemplate,
   // Chromium's built-in fake webcam (moving test pattern). Test-only; never used by the real booth.
-  SQC_E2E_FAKE_CAMERA: '1'
+  SQC_E2E_FAKE_CAMERA: '1',
+  // A stand-in printer whose jobs are written to dialogDir as JSON. Test-only.
+  SQC_E2E_PRINT_LOG: '1'
 };
 delete env.NODE_OPTIONS;
 delete env.SQC_DEV;
@@ -271,6 +273,88 @@ try {
   await toast('Photos deleted from this booth');
   await dlg.getByText(/Photos deleted/).waitFor();
   step('delete photos');
+  await dlg.getByRole('button', { name: 'Close' }).click();
+
+  // Phase 4a: products (DEMO prices for the test only), printer setup, product choice in the kiosk, printing a session
+  const printLogs = () => readdirSync(dialogDir).filter((f) => f.startsWith('print-')).map((f) => JSON.parse(readFileSync(join(dialogDir, f), 'utf8')));
+  await navTo('Products and Packages');
+  await page.getByText('No products yet').waitFor();
+  for (const [name, size, price] of [
+    ['DEMO 2×6 strip', '2×6 in photo strip', '200'],
+    ['DEMO 4R photo', '4R photo (4×6 in)', '250']
+  ]) {
+    await page.getByRole('button', { name: 'Add product' }).first().click();
+    await page.getByLabel('Product name').fill(name);
+    await page.getByLabel('Print size').selectOption({ label: size });
+    await page.getByLabel('Price (₱)').fill(price);
+    await page.getByRole('dialog').getByRole('button', { name: /^(Add|Save) product$/ }).click();
+    await toast('Product added (off sale until you put it on sale)');
+    await page.getByRole('button', { name: `Put ${name} on sale` }).click();
+    await toast('Product is on sale');
+  }
+  await page.locator('td', { hasText: '₱200.00' }).waitFor();
+  await page.waitForTimeout(300);
+  await shot('40-products');
+  step('products added and put on sale');
+
+  await navTo('Print Manager');
+  await page.getByRole('button', { name: 'Add Test printer (automated tests)' }).click();
+  await toast('Printer added');
+  await page.locator('.printer td strong', { hasText: '2×6 in photo strip' }).waitFor();
+  await page.locator('.printer td strong', { hasText: '4R photo (4×6 in)' }).waitFor();
+  const stripRow = page.locator('.printer tr', { hasText: '2×6 in photo strip' });
+  await stripRow.getByRole('button', { name: 'Test print' }).click();
+  await toast('Test print sent');
+  await page.locator('td', { hasText: 'Sent to printer' }).first().waitFor({ timeout: 20_000 });
+  assert.ok(printLogs().some((j) => j.test), 'test print recorded');
+  await stripRow.getByRole('button', { name: 'It printed right' }).click();
+  await toast('Test print confirmed');
+  await page.getByLabel('Printer for 2×6 in photo strip').selectOption({ index: 1 });
+  await toast('Printer choice saved');
+  await page.waitForTimeout(300);
+  await shot('41-print-manager');
+  step('printer added with suggested L8050 paper setups, test print, confirmed, Tourist route');
+
+  await navTo('Launch Photo Booth');
+  const kp2 = app.waitForEvent('window');
+  await page.getByRole('button', { name: 'Launch Photo Booth' }).click();
+  const kiosk2 = await kp2;
+  await kiosk2.getByRole('button', { name: /Start photo session/i }).click();
+  await kiosk2.getByRole('heading', { name: 'What would you like?' }).waitFor();
+  await kiosk2.getByText('₱250.00').waitFor();
+  await kiosk2.screenshot({ path: join(shots, '42-kiosk-products.png') });
+  await kiosk2.getByRole('button', { name: /DEMO 2×6 strip/ }).click();
+  await kiosk2.getByRole('button', { name: 'Start', exact: true }).click();
+  await kiosk2.getByRole('heading', { name: 'Make it yours' }).waitFor({ timeout: 90_000 });
+  await kiosk2.getByRole('button', { name: 'Finish' }).click();
+  await kiosk2.getByRole('heading', { name: 'All done!' }).waitFor({ timeout: 60_000 });
+  const code2 = (await kiosk2.locator('.done__code strong').textContent()).trim();
+  await kiosk2.getByRole('button', { name: 'Finish' }).click();
+  await kiosk2.getByRole('button', { name: /Start photo session/i }).waitFor();
+  for (let i = 0; i < 5; i++) await kiosk2.getByRole('button', { name: 'Staff' }).dispatchEvent('pointerdown');
+  const kclosed2 = kiosk2.waitForEvent('close');
+  for (const d of '2468') await kiosk2.getByRole('button', { name: d, exact: true }).click();
+  await kiosk2.getByRole('button', { name: 'Exit to admin' }).click();
+  await kclosed2;
+  step(`kiosk: product choice, session ${code2}`);
+
+  await navTo('Sessions');
+  await page.getByRole('button', { name: code2 }).click();
+  const dlg2 = page.getByRole('dialog', { name: `Session ${code2}` });
+  await dlg2.getByText('DEMO 2×6 strip · ₱200.00').waitFor();
+  await dlg2.getByText('Not printed yet.').waitFor();
+  await dlg2.getByRole('button', { name: 'Print', exact: true }).click();
+  await toast('Sent to the print queue');
+  await dlg2.locator('td', { hasText: 'Sent to printer' }).waitFor({ timeout: 20_000 });
+  const sessionJob = printLogs().find((j) => !j.test && j.imagePath);
+  assert.ok(sessionJob, 'session print recorded');
+  await dlg2.getByRole('button', { name: 'Reprint' }).waitFor();
+  await page.waitForTimeout(300);
+  await shot('43-session-printed');
+  await dlg2.getByRole('button', { name: 'Close' }).click();
+  await navTo('Overview');
+  await page.getByText(/found by macOS/).first().waitFor();
+  step('session printed from admin, reprint offered, overview printer status');
 
   await app.close();
   console.log('E2E templates test passed.');

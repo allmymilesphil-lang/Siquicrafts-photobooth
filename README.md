@@ -6,7 +6,7 @@ This repository holds the booth computer's application: a private admin dashboar
 customer kiosk. It is built so a cloud backend and the future SiquiCrafts customer app can connect later
 without rebuilding it.
 
-> **Status: Phase 3 (Photo session with a webcam) complete.** Printing and QR delivery are not built yet. See [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status: Phase 4a (Printing and products) complete.** QR delivery and cloud sync are not built yet. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
 
@@ -21,6 +21,7 @@ without rebuilding it.
 - Events choose their templates; the Launch page shows which templates customers can choose
 - Photo sessions on the booth screen with a webcam: choose a design, countdown, retakes, looks, name and message on a touch keyboard, full-resolution print saved on the booth
 - Devices (camera test, booth screen choice), Sessions (details, Save print file, delete photos) and Photo Gallery
+- Products and Packages with prices in pesos, Print Manager (Epson L8050 and Canon SELPHY CP1500 paper setups, test prints, queue with retry), printer and products per event, product choice on the booth, print and reprint from Sessions
 - Every change is written to a local sync queue so it can upload once a cloud backend exists
 
 ## Requirements

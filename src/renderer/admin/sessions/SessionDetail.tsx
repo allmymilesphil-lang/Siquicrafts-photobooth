@@ -5,6 +5,8 @@ import { formatManilaDateTime } from '@shared/util/time';
 import { Badge, Button, Modal, Spinner, useToast, type Tone } from '../../design-system/components';
 import { api, ApiError, useApi } from '../../lib/api';
 import { useCan } from '../auth';
+import { JobsTable } from '../production/PrintManagerPage';
+import { formatPeso } from '@shared/util/money';
 
 export const STATUS_LABEL: Record<SessionStatus, { text: string; tone: Tone }> = {
   completed: { text: 'Completed', tone: 'palm' },
@@ -101,6 +103,8 @@ export function SessionDetailModal({ id, onClose }: { id: string; onClose: () =>
             <dl className="dkv">
               <dt>Where</dt>
               <dd>{whereLabel(s)}</dd>
+              <dt>Product</dt>
+              <dd>{s.productName ? `${s.productName}${s.priceCentavos != null ? ` · ${formatPeso(s.priceCentavos)}` : ''}` : '—'}</dd>
               <dt>Design</dt>
               <dd>{s.templateName ? `${s.templateName} · v${s.templateVersion}` : '—'}</dd>
               <dt>Started</dt>
@@ -146,6 +150,7 @@ export function SessionDetailModal({ id, onClose }: { id: string; onClose: () =>
                 </>
               )}
             </dl>
+            {s.status === 'completed' && s.finalUrl && <SessionPrinting sessionId={s.id} />}
             {s.originals.length > 0 && (
               <>
                 <h3 className="side-title">Original photos</h3>
@@ -165,5 +170,46 @@ export function SessionDetailModal({ id, onClose }: { id: string; onClose: () =>
         </div>
       )}
     </Modal>
+  );
+}
+
+/** Print or reprint a finished session, and see its print jobs. */
+function SessionPrinting({ sessionId }: { sessionId: string }) {
+  const toast = useToast();
+  const canPrint = useCan('booth.launch');
+  const jobs = useApi('print:sessionJobs', { id: sessionId });
+  const [copies, setCopies] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const printed = (jobs.data ?? []).some((j) => j.reason === 'session');
+  const send = async () => {
+    setBusy(true);
+    try {
+      await api('print:session', { sessionId, reprint: printed, copies: printed ? copies : undefined });
+      toast(printed ? 'Reprint sent to the print queue' : 'Sent to the print queue');
+      await jobs.reload();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : String(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <h3 className="side-title">Printing</h3>
+      {canPrint && (
+        <div className="row" style={{ marginBottom: 8 }}>
+          {printed && (
+            <label className="row field__hint">
+              Copies
+              <input className="input" type="number" min={1} max={10} value={copies} aria-label="Reprint copies" onChange={(e) => setCopies(Math.max(1, Math.min(10, Number(e.target.value) || 1)))} style={{ width: 64 }} />
+            </label>
+          )}
+          <Button size="sm" icon="printer" loading={busy} onClick={() => void send()}>
+            {printed ? 'Reprint' : 'Print'}
+          </Button>
+        </div>
+      )}
+      {jobs.data && jobs.data.length === 0 ? <p className="field__hint">Not printed yet.</p> : <JobsTable jobs={jobs.data} onChange={() => void jobs.reload()} />}
+    </>
   );
 }

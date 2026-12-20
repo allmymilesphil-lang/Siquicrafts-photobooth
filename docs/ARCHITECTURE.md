@@ -97,11 +97,22 @@ assets/brand/
 - Files are served to the app's windows as `sqc-asset://session/<file id>`; template artwork as `sqc-asset://asset/<id>`.
 - Electron grants camera permission only for video, only to the app's own windows. Microphone is always refused.
 
+## Printing and products
+
+- `ProductService` holds products and event products; `SessionService.start` requires a product when any is on sale,
+  and the product's print size must match the template.
+- `PrintService` owns printers, paper setups (`print_profiles`), routes (printer per size for `tourist` or an event)
+  and a single-worker queue. The OS side is an injected `PrintBackend` (list printers, print one sheet) built in
+  `main.ts`: a hidden window loads `sheetHtml()` from `src/main/printing/sheet.ts` and calls `webContents.print`
+  silently with the paper size in microns. Unit tests use a fake backend.
+- A job is marked "completed" (shown as "Sent to printer") when macOS accepts it; the app does not claim more.
+
 ## Test hooks
 
 End-to-end tests replace native dialogs with environment variables read in `main.ts`: `SQC_E2E_DIALOG_DIR`
 (save dialogs write there), `SQC_E2E_PICK_FILE` and `SQC_E2E_PICK_TEMPLATE` (open dialogs return that file).
-`SQC_E2E_FAKE_CAMERA=1` turns on Chromium's fake webcam. They have no effect when unset.
+`SQC_E2E_FAKE_CAMERA=1` turns on Chromium's fake webcam. `SQC_E2E_PRINT_LOG=1` (with the dialog dir) lists one stand-in
+printer and writes each sheet spec as `print-*.json` instead of printing. They have no effect when unset.
 
 ## Time, money and language
 

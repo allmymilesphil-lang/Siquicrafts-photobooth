@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SettingsMap } from '@shared/schemas/settings';
 import { CAPTURE_RESOLUTIONS } from '@shared/schemas/settings';
@@ -28,16 +29,15 @@ export function DevicesPage() {
   if (!info.data || !settings.data) return <Spinner />;
   return (
     <>
-      <PageHeader title="Devices" subtitle="The camera and screens this booth uses. Printers are added in Phase 4." />
+      <PageHeader title="Devices" subtitle="The camera and screens this booth uses. Printers are set up in Print Manager." />
       <div className="devices-grid">
         <CameraCard info={info.data} hw={settings.data.hardware} canEdit={canEdit} onInfo={info.setData} />
         <ScreenCard info={info.data} hw={settings.data.hardware} canEdit={canEdit} />
-        <Card title="Printer" subtitle="Planned for Phase 4">
+        <Card title="Printers" subtitle="Set up in Print Manager">
           <div className="device-empty">
             <Icon name="printer" size={28} />
             <p>
-              No printer is set up yet. Until then, staff can open a session in <strong>Sessions</strong> and use <strong>Save print file</strong> to
-              print it from the Mac.
+              Printers, their paper sizes and the print queue are in <Link to="/print">Print Manager</Link>.
             </p>
           </div>
         </Card>

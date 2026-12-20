@@ -90,3 +90,12 @@
 .osk__key--wide.is-on { background: var(--sqc-navy); color: #fff; }
 .osk__key--space { flex-basis: 52vw; font-size: 2.2vh; }
 .osk__key--done { flex-basis: 18vw; background: var(--k-primary, var(--sqc-teal)); color: #fff; font-size: 2.6vh; font-weight: 800; }
+
+/* Product choice */
+.pchoices { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; gap: 3vw; align-content: center; justify-content: center; padding: 2vh 4vw 5vh; overflow-y: auto; }
+.pchoice { flex: 0 1 26vw; min-width: 240px; max-width: 380px; min-height: 30vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.4vh; padding: 3.5vh 2.5vh; border-radius: 4vh; border: 3px solid transparent; background: #fff; box-shadow: var(--shadow-md); cursor: pointer; font-family: var(--font-sans); color: var(--sqc-navy); text-align: center; transition: transform 0.12s var(--ease); }
+.pchoice:active { transform: scale(0.97); border-color: var(--k-primary); }
+.pchoice__name { font-size: 4vh; font-weight: 800; }
+.pchoice__desc { font-size: 2.4vh; opacity: 0.75; }
+.pchoice__meta { font-size: 2.2vh; opacity: 0.7; }
+.pchoice__price { margin-top: 1vh; font-size: 5.5vh; font-weight: 800; color: var(--k-primary); }

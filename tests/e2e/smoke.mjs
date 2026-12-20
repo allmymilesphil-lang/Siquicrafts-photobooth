@@ -36,9 +36,9 @@ try {
   step('setup and overview');
 
   // Planned section is honest
-  await admin.getByRole('navigation').getByRole('link', { name: /Print Manager/ }).click();
+  await admin.getByRole('navigation').getByRole('link', { name: /QR and Photo Delivery/ }).click();
   await admin.getByText('Planned for Phase 4').waitFor();
-  await shot(admin, '03-planned-print-manager');
+  await shot(admin, '03-planned-delivery');
   step('planned sections');
 
   // Create an event
@@ -116,7 +116,7 @@ try {
   // No templates exist in this test, so the booth says so honestly.
   await kiosk.getByText('No designs are ready yet').waitFor();
   await shot(kiosk, '10-kiosk-start-preview');
-  await kiosk.getByRole('button', { name: /Back to start/i }).click();
+  await kiosk.getByRole('button', { name: 'Go back' }).click();
   step('kiosk welcome and navigation');
 
   // Staff exit: 5 taps + wrong PIN + right PIN

@@ -11,6 +11,7 @@ import './kiosk/kiosk.css';
 import './admin/templates/templates.css';
 import './admin/devices/devices.css';
 import './admin/sessions/sessions.css';
+import './admin/production/production.css';
 import './kiosk/session/session.css';
 import { App } from './App';
 

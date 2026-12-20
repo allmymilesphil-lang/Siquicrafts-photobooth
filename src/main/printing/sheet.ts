@@ -1,0 +1,45 @@
+import type { SheetSpec } from '@shared/schemas/printing';
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+/**
+ * Builds the HTML page for one printed sheet: the paper size, how many prints per sheet, and how each print
+ * is fitted (exact size, scaled to fit, or cropped to fill). Pure function so it can be unit tested.
+ */
+export function sheetHtml(spec: SheetSpec, imageDataUrl: string | null): string {
+  const W = spec.paperWidthMm;
+  const H = spec.paperHeightMm;
+  const slotW = W / spec.perSheet;
+  const imgStyle =
+    spec.fit === 'exact'
+      ? `width:${spec.itemWidthMm}mm;height:${spec.itemHeightMm}mm;`
+      : spec.fit === 'crop'
+        ? 'width:100%;height:100%;object-fit:cover;'
+        : 'width:100%;height:100%;object-fit:contain;';
+  const slot = (i: number) => {
+    if (spec.test || !imageDataUrl) {
+      const boxW = spec.fit === 'exact' ? `${spec.itemWidthMm}mm` : '100%';
+      const boxH = spec.fit === 'exact' ? `${spec.itemHeightMm}mm` : '100%';
+      return `<div class="slot"><div class="test" style="width:${boxW};height:${boxH}">
+        <b>SiquiCrafts test print</b><span>Paper ${W}×${H} mm</span><span>Print ${spec.itemWidthMm.toFixed(1)}×${spec.itemHeightMm.toFixed(1)} mm · ${esc(spec.fit)}</span><span>${i + 1} of ${spec.perSheet} on sheet</span>
+        <i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i></div></div>`;
+    }
+    return `<div class="slot"><img src="${imageDataUrl}" style="${imgStyle}" alt=""></div>`;
+  };
+  return `<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+<style>
+@page { size: ${W}mm ${H}mm; margin: 0; }
+html, body { margin: 0; padding: 0; width: ${W}mm; height: ${H}mm; overflow: hidden; background: #fff; }
+.sheet { display: flex; width: ${W}mm; height: ${H}mm; }
+.slot { width: ${slotW}mm; height: ${H}mm; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+img { display: block; }
+.test { position: relative; box-sizing: border-box; border: 0.3mm dashed #00265C; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5mm; font: 2.6mm sans-serif; color: #00265C; text-align: center; }
+.test b { font-size: 3.2mm; }
+.c { position: absolute; width: 5mm; height: 5mm; border: 0 solid #EC3F7C; }
+.tl { top: 0; left: 0; border-top-width: 0.6mm; border-left-width: 0.6mm; }
+.tr { top: 0; right: 0; border-top-width: 0.6mm; border-right-width: 0.6mm; }
+.bl { bottom: 0; left: 0; border-bottom-width: 0.6mm; border-left-width: 0.6mm; }
+.br { bottom: 0; right: 0; border-bottom-width: 0.6mm; border-right-width: 0.6mm; }
+</style></head><body><div class="sheet">${Array.from({ length: spec.perSheet }, (_, i) => slot(i)).join('')}</div></body></html>`;
+}

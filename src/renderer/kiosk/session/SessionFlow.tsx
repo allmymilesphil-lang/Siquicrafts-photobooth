@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { KioskConfig } from '@shared/schemas/booth';
-import type { Customization, KioskTemplate, StartedSession } from '@shared/schemas/session';
+import type { Customization, KioskProduct, KioskTemplate, StartedSession } from '@shared/schemas/session';
+import { formatPeso } from '@shared/util/money';
 import { PHOTO_FILTER_LABEL, type PhotoFilter } from '@shared/schemas/template';
 import { Icon } from '../../design-system/Icon';
 import { api, ApiError } from '../../lib/api';
@@ -18,13 +19,14 @@ import { canvasSize, drawLayout, ensureFonts, loadLayoutImages, renderToCanvas, 
 import { OnScreenKeyboard } from './OnScreenKeyboard';
 
 type Step =
+  | { kind: 'product' }
   | { kind: 'choose' }
   | { kind: 'loading'; text: string }
   | { kind: 'ready' }
   | { kind: 'shooting' }
   | { kind: 'review' }
   | { kind: 'saving' }
-  | { kind: 'done'; shortCode: string; previewUrl: string }
+  | { kind: 'done'; shortCode: string; previewUrl: string; printing: boolean }
   | { kind: 'problem'; title: string; body: string };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -46,6 +48,8 @@ function previewCopy(src: HTMLCanvasElement, maxSide = 900): HTMLCanvasElement {
  */
 export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig; onExit: () => void; keepAlive: () => void }) {
   const [step, setStep] = useState<Step>({ kind: 'choose' });
+  const [products, setProducts] = useState<KioskProduct[] | null>(null);
+  const [product, setProduct] = useState<KioskProduct | null>(null);
   const [templates, setTemplates] = useState<KioskTemplate[] | null>(null);
   const [session, setSession] = useState<StartedSession | null>(null);
   const [images, setImages] = useState<Map<string, Drawable>>(new Map());
@@ -65,6 +69,7 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
   const cfg = useRef(config);
   cfg.current = config;
   const autoStarted = useRef(false);
+  const productRef = useRef<KioskProduct | null>(null);
   const live = useRef<{ sessionId: string | null; done: boolean }>({ sessionId: null, done: false });
   const theme = { ['--k-primary' as string]: config.primaryColor, ['--k-accent' as string]: config.accentColor } as CSSProperties;
 
@@ -95,7 +100,7 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
       setStep({ kind: 'loading', text: 'Getting the camera ready…' });
       let started: StartedSession;
       try {
-        started = await api('kiosk:startSession', { templateId: t.id });
+        started = await api('kiosk:startSession', { templateId: t.id, productId: productRef.current?.id ?? null });
       } catch (e) {
         problem('This design is not available', e instanceof ApiError ? e.message : 'Please choose another design or ask our staff.');
         return;
@@ -132,18 +137,43 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
     [problem]
   );
 
+  /** Loads the designs for the chosen product (or all designs when the booth sells no products). */
+  const chooseProduct = useCallback(
+    (prod: KioskProduct | null, autoStart: boolean) => {
+      productRef.current = prod;
+      setProduct(prod);
+      setTemplates(null);
+      setStep({ kind: 'choose' });
+      void api('kiosk:templates', { productId: prod?.id ?? null })
+        .then((list) => {
+          if (!alive.current) return;
+          setTemplates(list);
+          if (autoStart && list.length === 1 && !autoStarted.current) {
+            autoStarted.current = true;
+            void begin(list[0]!);
+          }
+        })
+        .catch(() => problem('The booth is taking a short break', 'Please ask our staff for help.'));
+    },
+    [begin, problem]
+  );
+
   useEffect(() => {
-    void api('kiosk:templates')
+    void api('kiosk:products')
       .then((list) => {
         if (!alive.current) return;
-        setTemplates(list);
-        if (list.length === 1 && !autoStarted.current) {
-          autoStarted.current = true;
-          void begin(list[0]!);
-        }
+        setProducts(list);
+        if (list.length === 0) chooseProduct(null, true);
+        else if (list.length === 1) chooseProduct(list[0]!, true);
+        else setStep({ kind: 'product' });
       })
       .catch(() => problem('The booth is taking a short break', 'Please ask our staff for help.'));
-  }, [begin, problem]);
+  }, [chooseProduct, problem]);
+
+  const backFromDesigns = () => {
+    if ((products?.length ?? 0) > 1) setStep({ kind: 'product' });
+    else onExit();
+  };
 
   // Attach the camera to the video element whenever it is on screen.
   useLayoutEffect(() => {
@@ -229,7 +259,7 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
       const canvas = renderToCanvas(session.template.layout, { scale: 1, includeBleed: true, images, photos: full, values });
       const r = await api('kiosk:completeSession', { sessionId: session.sessionId, customization: custom, finalPng: await canvasToPngBase64(canvas) });
       live.current.done = true;
-      setStep({ kind: 'done', shortCode: r.shortCode, previewUrl: previewCopy(canvas, 1400).toDataURL('image/jpeg', 0.9) });
+      setStep({ kind: 'done', printing: r.printing, shortCode: r.shortCode, previewUrl: previewCopy(canvas, 1400).toDataURL('image/jpeg', 0.9) });
     } catch (e) {
       problem('Your print could not be saved', e instanceof ApiError ? e.message : 'Please ask our staff for help.');
     }
@@ -258,14 +288,44 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
     </div>
   );
 
-  if (step.kind === 'choose') {
+  if (step.kind === 'product') {
     return (
       <div className="ks" style={theme}>
         <header className="ks__head">
           <button type="button" className="ks__back" onClick={onExit} aria-label="Back">
             <Icon name="back" size={34} />
           </button>
+          <h1 className="ks__title">What would you like?</h1>
+        </header>
+        <div className="pchoices">
+          {(products ?? []).map((pr) => (
+            <button key={pr.id} type="button" className="pchoice" onClick={() => chooseProduct(pr, true)}>
+              <span className="pchoice__name">{pr.name}</span>
+              {pr.description && <span className="pchoice__desc">{pr.description}</span>}
+              <span className="pchoice__meta">
+                {pr.formatName} · {pr.copies} cop{pr.copies === 1 ? 'y' : 'ies'}
+              </span>
+              <span className="pchoice__price">{formatPeso(pr.priceCentavos)}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (step.kind === 'choose') {
+    return (
+      <div className="ks" style={theme}>
+        <header className="ks__head">
+          <button type="button" className="ks__back" onClick={backFromDesigns} aria-label="Back">
+            <Icon name="back" size={34} />
+          </button>
           <h1 className="ks__title">Choose your design</h1>
+          {product && (
+            <span className="pill">
+              {product.name} · {formatPeso(product.priceCentavos)}
+            </span>
+          )}
         </header>
         {templates === null ? (
           <div className="ks__center">
@@ -275,8 +335,8 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
           <div className="ks__center">
             <h2 className="ks__h2">No designs are ready yet</h2>
             <p className="ks__body">Please ask our staff for help.</p>
-            <button type="button" className="kbtn kbtn--primary" onClick={onExit}>
-              <Icon name="back" size={30} /> Back to start
+            <button type="button" className="kbtn kbtn--primary" onClick={backFromDesigns}>
+              <Icon name="back" size={30} /> Go back
             </button>
           </div>
         ) : (
@@ -369,7 +429,7 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
     stream.current = null;
     setSession(null);
     if ((templates?.length ?? 0) > 1) setStep({ kind: 'choose' });
-    else onExit();
+    else backFromDesigns();
   }
 
   if (step.kind === 'done') {
@@ -379,7 +439,11 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
           <img className="done__img" src={step.previewUrl} alt="Your print" />
           <div className="done__text">
             <h1 className="ks__title">All done!</h1>
-            <p className="ks__body">Your photos are saved on this booth. Please see our staff for your printed copy.</p>
+            <p className="ks__body">
+              {step.printing
+                ? 'Your print is on its way. Please wait by the printer, and see our staff if it does not come out.'
+                : 'Your photos are saved on this booth. Please see our staff for your printed copy.'}
+            </p>
             <div className="done__code">
               <span>Your session code</span>
               <strong>{step.shortCode}</strong>

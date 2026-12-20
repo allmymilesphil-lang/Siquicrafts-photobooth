@@ -1,0 +1,15 @@
+.stack-lg { display: flex; flex-direction: column; gap: var(--space-6); }
+.printer { border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); background: #fff; }
+.printer__head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.printer__head .field { margin: 0; }
+.printer__model { min-width: 200px; }
+.printer__model .field__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.printer__head .toggle { gap: var(--space-2); }
+.sys-printers { display: flex; flex-direction: column; gap: var(--space-2); }
+.sys-printer { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px dashed var(--color-border-strong); border-radius: var(--radius-md); }
+.sys-printer > span { flex: 1; display: flex; flex-direction: column; }
+.table--compact td, .table--compact th { padding: var(--space-2) var(--space-3); }
+.table--compact .field { margin: 0; }
+.table--compact .field__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.job-error { color: var(--color-danger); max-width: 320px; }
+.print-box { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-3); }

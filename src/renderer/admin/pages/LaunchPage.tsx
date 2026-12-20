@@ -145,7 +145,7 @@ export function LaunchPage() {
             </Button>
             {dirty && <span className="field__hint">Apply the mode change first.</span>}
             <Alert tone="info">
-              Customers can take photos with the webcam and their print is saved on this booth. Printing from the booth arrives in Phase 4; until then use Save print file in Sessions.
+              Customers choose a product, take photos with the webcam, and their print is saved on this booth. With Print automatically on and a printer set up in Print Manager, it prints by itself; otherwise staff print it from Sessions.
             </Alert>
           </div>
         </Card>

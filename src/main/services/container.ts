@@ -13,6 +13,8 @@ import { SettingsService } from './settingsService';
 import { TemplateService } from './templateService';
 import { SessionService } from './sessionService';
 import { DeviceService } from './deviceService';
+import { ProductService } from './productService';
+import { PrintService } from './printService';
 import { randomUUID } from 'node:crypto';
 
 export interface ContainerOptions {
@@ -38,7 +40,9 @@ export function createContainer(opts: ContainerOptions) {
   templates.seed();
   const kiosk = new KioskService(repos, settings);
   const devices = new DeviceService(settings);
-  const sessions = new SessionService(repos, settings, templates, kiosk, boothId, join(opts.dataDir, 'sessions'));
+  const products = new ProductService(repos);
+  const sessions = new SessionService(repos, settings, templates, kiosk, products, boothId, join(opts.dataDir, 'sessions'));
+  const printing = new PrintService(repos, sessions);
   return {
     db,
     boothId,
@@ -48,10 +52,12 @@ export function createContainer(opts: ContainerOptions) {
     mode,
     auth: new AuthService(repos, settings),
     events: new EventService(repos, settings),
-    overview: new OverviewService(repos, mode, { isKioskOpen: opts.isKioskOpen, connectivity: opts.connectivity, devices }),
+    overview: new OverviewService(repos, mode, { isKioskOpen: opts.isKioskOpen, connectivity: opts.connectivity, devices, printing }),
     kiosk,
     devices,
     sessions,
+    products,
+    printing,
     assets,
     templates
   };

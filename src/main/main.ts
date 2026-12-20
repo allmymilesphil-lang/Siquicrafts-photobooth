@@ -9,6 +9,10 @@ import { createHandlers } from './ipc/handlers';
 import { dispatch, type WindowRole } from './ipc/router';
 import type { DevicesInfo, DisplayInfo } from '@shared/schemas/session';
 import { chooseKioskDisplay } from './services/deviceService';
+import type { PrintBackend } from './services/printService';
+import type { SheetSpec, SystemPrinter } from '@shared/schemas/printing';
+import { sheetHtml } from './printing/sheet';
+import { readFileSync as readFile } from 'node:fs';
 
 const isDev = process.env.SQC_DEV === '1';
 /**
@@ -117,6 +121,63 @@ function cameraAccess(): DevicesInfo['cameraAccess'] {
   return s === 'granted' || s === 'denied' || s === 'restricted' || s === 'not-determined' ? s : 'not-determined';
 }
 
+/* ---------- Printing through the operating system ---------- */
+async function listSystemPrinters(): Promise<SystemPrinter[]> {
+  if (e2eDialogDir && process.env.SQC_E2E_PRINT_LOG) {
+    // Tests only: one stand-in printer whose "prints" are written to the test folder as JSON.
+    return [{ name: 'E2E_TEST_PRINTER', displayName: 'Test printer (automated tests)', description: 'EPSON L8050 Series', isDefault: true, status: '' }];
+  }
+  const wc = adminWindow?.webContents ?? kioskWindow?.webContents;
+  if (!wc) return [];
+  const list = await wc.getPrintersAsync();
+  return list.map((p) => {
+    const x = p as typeof p & { isDefault?: boolean; options?: Record<string, string> };
+    return {
+      name: p.name,
+      displayName: p.displayName || p.name,
+      description: p.description || x.options?.['printer-make-and-model'] || '',
+      isDefault: !!x.isDefault,
+      status: x.options?.['printer-state-reasons'] ?? ''
+    };
+  });
+}
+
+/** Renders one sheet offscreen and sends it to the printer without a dialog. */
+function printSheet(spec: SheetSpec): Promise<void> {
+  if (e2eDialogDir && process.env.SQC_E2E_PRINT_LOG) {
+    // Tests only: record what would be printed instead of using a real printer.
+    writeFileSync(join(e2eDialogDir, `print-${Date.now()}.json`), JSON.stringify(spec));
+    return Promise.resolve();
+  }
+  const data = spec.test || !spec.imagePath ? null : `data:image/png;base64,${readFile(spec.imagePath).toString('base64')}`;
+  const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false, contextIsolation: true } });
+  return new Promise<void>((resolve, reject) => {
+    const done = (err?: string) => {
+      if (!win.isDestroyed()) win.destroy();
+      if (err) reject(new Error(err));
+      else resolve();
+    };
+    win.webContents.once('did-fail-load', (_e, _c, desc) => done(`Could not prepare the print: ${desc}`));
+    win.webContents.once('did-finish-load', () => {
+      win.webContents.print(
+        {
+          silent: true,
+          deviceName: spec.printerSystemName,
+          printBackground: true,
+          margins: { marginType: 'none' },
+          pageSize: { width: Math.round(spec.paperWidthMm * 1000), height: Math.round(spec.paperHeightMm * 1000) },
+          copies: spec.copies,
+          color: true
+        },
+        (ok, reason) => done(ok ? undefined : reason || 'The printer did not accept the job')
+      );
+    });
+    void win.loadURL(`data:text/html;base64,${Buffer.from(sheetHtml(spec, data)).toString('base64')}`);
+  });
+}
+
+const printBackend: PrintBackend = { list: listSystemPrinters, print: printSheet };
+
 function launchKiosk(): boolean {
   if (kioskWindow) {
     kioskWindow.focus();
@@ -191,6 +252,7 @@ app.whenReady().then(async () => {
   };
   purge();
   setInterval(purge, 6 * 3_600_000).unref();
+  container.printing.attach(printBackend, () => notifyStateChanged());
 
   protocol.handle(ASSET_PROTOCOL, async (req) => {
     const url = new URL(req.url);

@@ -49,11 +49,23 @@ Template artwork lives in `assets` (kinds `template_background`, `template_overl
 | `sessions` + `photo_count`, `customization_json`, `retakes_used`, `photos_deleted_at` | What was taken and chosen; when photos were removed (retention, abandon or staff) |
 | `session_files` | Original photos (`kind='original'`, capture index 1–8, JPEG) and the final print (`kind='final'`, index 0, PNG). Files live in `<data>/sessions/<yyyy-mm>/<session id>/` |
 
+## Production (migration 004)
+
+| Change | Purpose |
+|---|---|
+| `products` | Name, kind, print size, price in centavos (entered by staff), copies, status (new products start off sale) |
+| `event_products` | Products offered at one event (none = all active products) |
+| `printers` | Printers added from the Mac's list, with detected model and in-use flag |
+| `print_profiles` | Paper setup per printer and print size (paper mm, per sheet, fit, borderless, `confirmed_at`) |
+| `print_routes` | Which printer prints each size, for `tourist` or an event id (events fall back to Tourist Mode) |
+| `sessions` + `product_id`, `price_centavos` | What the customer chose and its price at the time |
+| `print_jobs` + `printer_id`, `profile_id`, `sheets`, `reason`, `attempts` | Queue with retries; a unique index allows one `session` print per session (reprints are separate) |
+
 ## Planned tables
 
 | Phase | Tables |
 |---|---|
-| 4 Production | `products`, `packages`, `event_packages`, `printers`, `print_profiles`, `delivery_tokens` (hashed QR tokens with expiry and redemption counts) |
+| 4b Delivery | `delivery_tokens` (hashed QR tokens with expiry and redemption counts) |
 | 5 Customer app | `session_passes` (validated pass snapshots), `customer_links` (session ↔ cloud customer id) |
 
 Sessions will always record the **template version id**, not just the template id, so reprints and customer

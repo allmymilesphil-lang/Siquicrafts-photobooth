@@ -14,6 +14,7 @@ export const PERMISSIONS = {
   'events.manage': ['owner', 'manager'],
   'templates.manage': ['owner', 'manager'],
   'sessions.delete': ['owner', 'manager'],
+  'products.manage': ['owner', 'manager'],
   'devices.manage': ['owner', 'manager'],
   'settings.manage': ['owner'],
   'users.manage': ['owner']

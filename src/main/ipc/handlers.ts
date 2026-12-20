@@ -133,10 +133,50 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
       return changed(c.sessions.get(i.id));
     },
 
+    'products:list': (i: In<'products:list'>) => c.products.list(i.includeArchived),
+    'products:save': (i: In<'products:save'>) => changed(c.products.save(i.id, i.input, actor())),
+    'products:setStatus': (i: In<'products:setStatus'>) => changed(c.products.setStatus(i.id, i.status, actor())),
+    'events:getProducts': (i: In<'events:getProducts'>) => c.products.eventProductIds(i.id),
+    'events:setProducts': (i: In<'events:setProducts'>) => changed(c.products.setEventProducts(i.id, i.productIds, actor())),
+
+    'printers:system': () => c.printing.systemPrinters(),
+    'printers:list': () => c.printing.listPrinters(),
+    'printers:add': async (i: In<'printers:add'>) => changed(await c.printing.addPrinter(i.systemName, actor())),
+    'printers:update': async (i: In<'printers:update'>) => changed(await c.printing.updatePrinter(i.id, i, actor())),
+    'printers:remove': async (i: In<'printers:remove'>) => changed(await c.printing.removePrinter(i.id, actor())),
+    'printers:saveProfile': async (i: In<'printers:saveProfile'>) => changed(await c.printing.saveProfile(i, actor())),
+    'printers:deleteProfile': async (i: In<'printers:deleteProfile'>) => changed(await c.printing.deleteProfile(i.id, actor())),
+    'printers:confirmProfile': async (i: In<'printers:confirmProfile'>) => changed(await c.printing.confirmProfile(i.id, i.confirmed, actor())),
+    'printers:testPrint': (i: In<'printers:testPrint'>) => changed(c.printing.printTest(i.id, actor())),
+    'printers:routes': (i: In<'printers:routes'>) => c.printing.routes(i.scope),
+    'printers:setRoutes': (i: In<'printers:setRoutes'>) => changed(c.printing.setRoutes(i.scope, i.routes, actor())),
+    'print:jobs': () => c.printing.jobs(),
+    'print:session': (i: In<'print:session'>) => changed(c.printing.printSession(i.sessionId, i.reprint ? 'reprint' : 'session', actor(), i.copies)),
+    'print:retry': (i: In<'print:retry'>) => changed(c.printing.retry(i.id, actor())),
+    'print:cancel': (i: In<'print:cancel'>) => changed(c.printing.cancel(i.id, actor())),
+    'print:sessionJobs': (i: In<'print:sessionJobs'>) => c.printing.jobsForSession(i.id),
+
     'kiosk:config': () => c.kiosk.config(),
-    'kiosk:templates': () => {
+    'kiosk:products': () => {
       const k = c.kiosk.config();
-      return c.templates.available({ mode: k.mode, eventId: k.eventId }).map((t) => ({
+      return c.products.available({ mode: k.mode, eventId: k.eventId }).map((p) => ({
+        id: p.id,
+        name: p.name,
+        description: p.description,
+        kind: p.kind,
+        priceCentavos: p.priceCentavos,
+        copies: p.copies,
+        formatName: p.formatName
+      }));
+    },
+    'kiosk:templates': (i: In<'kiosk:templates'>) => {
+      const k = c.kiosk.config();
+      const product = i.productId ? c.products.available({ mode: k.mode, eventId: k.eventId }).find((p) => p.id === i.productId) : undefined;
+      if (i.productId && !product) throw new AppError('VALIDATION', 'This product is not available right now');
+      return c.templates
+        .available({ mode: k.mode, eventId: k.eventId })
+        .filter((t) => !product || t.formatId === product.formatId)
+        .map((t) => ({
         id: t.id,
         name: t.name,
         formatName: t.formatName,
@@ -144,9 +184,21 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
         photoSlots: t.photoSlots
       }));
     },
-    'kiosk:startSession': (i: In<'kiosk:startSession'>) => changed(c.sessions.start(i.templateId)),
+    'kiosk:startSession': (i: In<'kiosk:startSession'>) => changed(c.sessions.start(i.templateId, i.productId)),
     'kiosk:savePhoto': (i: In<'kiosk:savePhoto'>) => c.sessions.savePhoto(i.sessionId, i.captureIndex, i.data),
-    'kiosk:completeSession': (i: In<'kiosk:completeSession'>) => changed(c.sessions.complete(i.sessionId, i.customization, i.finalPng)),
+    'kiosk:completeSession': (i: In<'kiosk:completeSession'>) => {
+      const r = c.sessions.complete(i.sessionId, i.customization, i.finalPng);
+      let printing = false;
+      if (c.sessions.get(i.sessionId).config.autoPrint) {
+        try {
+          c.printing.printSession(i.sessionId, 'session', { userId: null });
+          printing = true;
+        } catch {
+          // No printer chosen or file missing: staff will see the session in Sessions and can print it there.
+        }
+      }
+      return changed({ ...r, printing });
+    },
     'kiosk:abandonSession': (i: In<'kiosk:abandonSession'>) => (c.sessions.abandon(i.sessionId), changed({ ok: true as const })),
     'kiosk:reportCamera': (i: In<'kiosk:reportCamera'>) => (c.devices.reportCamera(i, 'kiosk'), { ok: true as const }),
     'kiosk:exit': (i: In<'kiosk:exit'>) => {

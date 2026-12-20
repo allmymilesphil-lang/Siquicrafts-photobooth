@@ -12,7 +12,8 @@ const base64 = z
   .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'Image data is not valid');
 
 /* ---------- Kiosk → main ---------- */
-export const startSessionSchema = z.object({ templateId: idSchema });
+export const startSessionSchema = z.object({ templateId: idSchema, productId: idSchema.nullable().default(null) });
+export const kioskTemplatesSchema = z.object({ productId: idSchema.nullable().default(null) });
 
 export const savePhotoSchema = z.object({
   sessionId: idSchema,
@@ -71,6 +72,20 @@ export interface StartedSession {
     captureOrder: number[];
   };
   eventName: string | null;
+  product: { id: string; name: string; priceCentavos: number; copies: number } | null;
+  /** Whether the print will be sent to a printer automatically when the session finishes. */
+  autoPrint: boolean;
+}
+
+/** A product as the kiosk shows it. */
+export interface KioskProduct {
+  id: string;
+  name: string;
+  description: string;
+  kind: string;
+  priceCentavos: number;
+  copies: number;
+  formatName: string;
 }
 
 /* ---------- Admin ---------- */
@@ -103,6 +118,9 @@ export interface SessionSummary {
   finalUrl: string | null;
   photosDeletedAt: string | null;
   isDemo: boolean;
+  productName: string | null;
+  priceCentavos: number | null;
+  printStatus: string;
 }
 
 export interface SessionDetail extends SessionSummary {

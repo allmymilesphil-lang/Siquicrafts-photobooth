@@ -37,7 +37,7 @@ export function SessionConfigEditor({
       <div className="toggle-list">
         <Toggle label="Allow retakes" description="Customers can redo a photo before the final artwork is made" checked={value.retakesAllowed} onChange={(v) => onChange({ ...value, retakesAllowed: v, maxRetakes: v ? Math.max(1, value.maxRetakes) : 0 })} />
         <Toggle label="Mirror the live preview" description="Feels natural, like a mirror. Saved photos are never mirrored." checked={value.mirrorPreview} onChange={(v) => set('mirrorPreview', v)} />
-        <Toggle label="Print automatically" description="Send to the printer as soon as the artwork is ready (needs a printer, Phase 4)" checked={value.autoPrint} onChange={(v) => set('autoPrint', v)} />
+        <Toggle label="Print automatically" description="Send to the printer as soon as the artwork is ready (needs a printer set up in Print Manager)" checked={value.autoPrint} onChange={(v) => set('autoPrint', v)} />
       </div>
     </div>
   );

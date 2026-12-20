@@ -19,11 +19,14 @@ export interface SessionRow {
   customization_json: string | null;
   retakes_used: number;
   photos_deleted_at: string | null;
+  product_id: string | null;
+  price_centavos: number | null;
   /** Joined columns */
   event_name?: string | null;
   template_name?: string | null;
   template_version?: number | null;
   final_file_id?: string | null;
+  product_name?: string | null;
 }
 
 export interface SessionFileRow {
@@ -41,8 +44,10 @@ export interface SessionFileRow {
 }
 
 const SELECT = `SELECT s.*, e.name AS event_name, t.name AS template_name, v.version AS template_version,
-  (SELECT f.id FROM session_files f WHERE f.session_id = s.id AND f.kind = 'final') AS final_file_id
+  (SELECT f.id FROM session_files f WHERE f.session_id = s.id AND f.kind = 'final') AS final_file_id,
+  p.name AS product_name
   FROM sessions s
+  LEFT JOIN products p ON p.id = s.product_id
   LEFT JOIN events e ON e.id = s.event_id
   LEFT JOIN templates t ON t.id = s.template_id
   LEFT JOIN template_versions v ON v.id = s.template_version_id`;
@@ -61,13 +66,15 @@ export class SessionsRepo {
     templateId: string;
     templateVersionId: string;
     photoCount: number;
+    productId: string | null;
+    priceCentavos: number | null;
     at: string;
   }): void {
     this.db.run(
       `INSERT INTO sessions (id, short_code, booth_id, mode, event_id, location_name, status, session_config_json, started_at,
-         template_id, template_version_id, photo_count)
-       VALUES (?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?, ?, ?)`,
-      [r.id, r.shortCode, r.boothId, r.mode, r.eventId, r.locationName, r.configJson, r.at, r.templateId, r.templateVersionId, r.photoCount]
+         template_id, template_version_id, photo_count, product_id, price_centavos)
+       VALUES (?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?, ?, ?, ?, ?)`,
+      [r.id, r.shortCode, r.boothId, r.mode, r.eventId, r.locationName, r.configJson, r.at, r.templateId, r.templateVersionId, r.photoCount, r.productId, r.priceCentavos]
     );
   }
 

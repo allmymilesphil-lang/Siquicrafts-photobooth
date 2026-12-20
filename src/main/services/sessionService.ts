@@ -17,6 +17,7 @@ import type { SessionFileRow, SessionRow } from '../db/repositories/sessionsRepo
 import { ASSET_PROTOCOL, sniffImage } from './assetService';
 import type { Actor, Repos } from './context';
 import type { KioskService } from './kioskService';
+import type { ProductService } from './productService';
 import type { SettingsService } from './settingsService';
 import type { TemplateService } from './templateService';
 
@@ -37,6 +38,7 @@ export class SessionService {
     private settings: SettingsService,
     private templates: TemplateService,
     private kiosk: KioskService,
+    private products: ProductService,
     private boothId: string,
     private sessionsDir: string
   ) {
@@ -45,11 +47,16 @@ export class SessionService {
 
   /* ---------------- Kiosk ---------------- */
 
-  start(templateId: string): StartedSession {
+  start(templateId: string, productId: string | null = null): StartedSession {
     const cfg = this.kiosk.config();
     const allowed = this.templates.available({ mode: cfg.mode, eventId: cfg.eventId });
     if (!allowed.some((t) => t.id === templateId)) throw new AppError('VALIDATION', 'This design is not available right now');
     const t = this.templates.get(templateId);
+    const products = this.products.available({ mode: cfg.mode, eventId: cfg.eventId });
+    const product = productId ? products.find((p) => p.id === productId) : undefined;
+    if (productId && !product) throw new AppError('VALIDATION', 'This product is not available right now');
+    if (!productId && products.length > 0) throw new AppError('VALIDATION', 'Choose a product first');
+    if (product && product.formatId !== t.formatId) throw new AppError('VALIDATION', 'This design does not fit the chosen product');
     const captureOrder = [...new Set(t.layout.layers.filter((l): l is PhotoLayer => l.type === 'photo').map((l) => l.captureIndex))].sort((a, b) => a - b);
     if (captureOrder.length === 0) throw new AppError('VALIDATION', 'This design has no photo slots');
 
@@ -71,6 +78,8 @@ export class SessionService {
         templateId: t.id,
         templateVersionId: t.versionId,
         photoCount: captureOrder.length,
+        productId: product?.id ?? null,
+        priceCentavos: product?.priceCentavos ?? null,
         at
       });
       this.repos.audit.record({ actorUserId: null, action: 'sessions.start', entityType: 'session', entityId: id, details: { template: t.id } });
@@ -88,7 +97,9 @@ export class SessionService {
         assetUrls: t.assetUrls,
         captureOrder
       },
-      eventName: cfg.eventName
+      eventName: cfg.eventName,
+      product: product ? { id: product.id, name: product.name, priceCentavos: product.priceCentavos, copies: product.copies } : null,
+      autoPrint: config.autoPrint
     };
   }
 
@@ -295,7 +306,10 @@ export class SessionService {
       completedAt: r.completed_at,
       finalUrl: r.final_file_id && !r.photos_deleted_at ? sessionFileUrl(r.final_file_id) : null,
       photosDeletedAt: r.photos_deleted_at,
-      isDemo: !!Number(r.is_demo)
+      isDemo: !!Number(r.is_demo),
+      productName: r.product_name ?? null,
+      priceCentavos: r.price_centavos === null || r.price_centavos === undefined ? null : Number(r.price_centavos),
+      printStatus: (r as SessionRow & { print_status?: string }).print_status ?? 'none'
     };
   }
 }

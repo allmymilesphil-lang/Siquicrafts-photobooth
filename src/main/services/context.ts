@@ -8,6 +8,8 @@ import { SettingsRepo } from '../db/repositories/settingsRepo';
 import { StatsRepo } from '../db/repositories/statsRepo';
 import { TemplatesRepo } from '../db/repositories/templatesRepo';
 import { SessionsRepo } from '../db/repositories/sessionsRepo';
+import { ProductsRepo } from '../db/repositories/productsRepo';
+import { PrintingRepo } from '../db/repositories/printingRepo';
 import { SecretsRepo, UsersRepo } from '../db/repositories/usersRepo';
 
 /** Repositories bundled for services. Created once per database connection. */
@@ -24,7 +26,9 @@ export function createRepos(db: Db) {
     secrets: new SecretsRepo(db),
     assets: new AssetsRepo(db),
     templates: new TemplatesRepo(db),
-    sessions: new SessionsRepo(db)
+    sessions: new SessionsRepo(db),
+    products: new ProductsRepo(db),
+    printing: new PrintingRepo(db)
   };
 }
 export type Repos = ReturnType<typeof createRepos>;

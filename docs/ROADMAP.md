@@ -16,7 +16,7 @@
 
 - Start photo session and Scan Session Pass show "coming soon" screens.
 - Internet status uses a quick check against Google's connectivity endpoint; behind a captive portal it may read online.
-- Packages cannot be assigned to events until Phase 4 (templates can, since Phase 2).
+- (Fixed in Phase 4a) Products can be assigned to events.
 - QR delivery and retention settings are stored but have no effect until delivery exists.
 - There is no installer yet (packaging with electron-builder comes once the target OS is known).
 - Kiosk lock (`kiosk: true`) is applied in production builds only, so development stays escapable.
@@ -63,12 +63,33 @@
 ### Known limitations
 
 - Tested with Chromium's fake camera only. It still needs a real test on the MacBook's camera and the touchscreen.
-- No printing from the booth yet (Phase 4). The thank-you screen tells customers to see staff, and staff use Save print file.
+- (Fixed in Phase 4a) Printing from the booth.
 - Session file URLs are unguessable ids, but any window of the app could load one; fine for a single-booth app,
   revisit when a customer-facing web gallery exists (Phase 4).
-- "Prints per session" and "Auto print" are saved but do nothing until Phase 4.
+- (Fixed in Phase 4a) "Auto print" now prints; copies come from the product, or "Prints per session" without products.
 
-## Phases 4–6
+## Phase 4a: Printing and products — done
 
-See the project brief: print manager, products, QR delivery and sync (4); Session Pass and customer app APIs (5);
-future expansion (6).
+- Products and Packages: name, kind, print size, price in pesos (stored in centavos), copies; new products start off
+  sale; badges and magnets cannot go on sale until a confirmed paper setup exists for their size. Nothing is seeded.
+- Events choose their products (none = all active products) and their own printer per print size.
+- Print Manager: printers from macOS, model detection (Epson L8050, Canon SELPHY CP1500), suggested paper setups,
+  test print and "It printed right" confirmation, Tourist Mode printer per size, print queue with retry/cancel,
+  duplicate protection, jobs left mid-print by a crash marked failed (never silently reprinted).
+- Booth: customers pick a product (skipped when there is one or none), then a design on that product's size.
+  With Auto print on, the print is sent when they finish; otherwise staff print from Sessions.
+- Sessions: product and price, Print / Reprint with copies, the session's print jobs.
+- Overview printer status from printers added here and the last list macOS gave.
+- Tests: 56 unit tests; end-to-end adds products, a stand-in printer, test print, product choice and printing a session.
+
+### Known limitations
+
+- Not yet tested with the real L8050 or SELPHY. Each paper setup needs a real test print before customers use it.
+- Real prices per product still to be entered by SiquiCrafts (the tests use DEMO prices).
+- SELPHY postcard paper is 100×148 mm, slightly smaller than 4×6 in: strips are scaled about 3%, 4R is cropped.
+- No payment handling: the booth shows prices; staff collect payment.
+
+## Phases 4b–6
+
+4b: QR photo delivery and cloud sync (needs an online service; costs and hosting to be agreed first).
+5: Session Pass and customer app APIs. 6: future expansion.

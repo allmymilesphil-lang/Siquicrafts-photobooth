@@ -23,6 +23,8 @@ import { StatusBadge } from './EventsPage';
 import { EVENT_TYPE_LABEL } from './eventLabels';
 import { DeliveryEditor, RetentionEditor, SessionConfigEditor } from './SessionConfigEditor';
 import { WelcomePreview } from '../../kiosk/WelcomeScreen';
+import { RoutesEditor } from '../production/PrintManagerPage';
+import { formatPeso } from '@shared/util/money';
 
 function toInput(e: BoothEvent): EventInput {
   const { id: _i, status: _s, createdAt: _c, updatedAt: _u, archivedAt: _a, ...input } = e;
@@ -299,7 +301,14 @@ export function EventEditorPage() {
 
         <Card title="Templates for this event" subtitle="Guests choose from these. With none selected, the booth offers your public templates.">
           {isNew ? <p className="page-sub">Create the event first, then choose its templates.</p> : <EventTemplatePicker eventId={id!} readOnly={readOnly} />}
-          <p className="field__hint" style={{ marginTop: 12 }}>Packages and pricing arrive with Products in Phase 4.</p>
+        </Card>
+
+        <Card title="Products for this event" subtitle="What guests can buy. With none selected, the booth offers all active products.">
+          {isNew ? <p className="page-sub">Create the event first, then choose its products.</p> : <EventProductPicker eventId={id!} readOnly={readOnly} />}
+        </Card>
+
+        <Card title="Printing for this event" subtitle="Which printer prints each size during this event. Sizes left on “Same as Tourist Mode” use the Tourist Mode printer.">
+          {isNew ? <p className="page-sub">Create the event first, then choose its printers.</p> : <RoutesEditor scope={id!} />}
         </Card>
       </fieldset>
 
@@ -382,6 +391,50 @@ function EventTemplatePicker({ eventId, readOnly }: { eventId: string; readOnly:
               {t.status !== 'enabled' && <Badge tone="sunset">{t.status === 'draft' ? 'Draft' : 'Disabled'}: not shown until enabled</Badge>}
               {t.visibility === 'private' && <Badge tone="coral">Private</Badge>}
             </span>
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function EventProductPicker({ eventId, readOnly }: { eventId: string; readOnly: boolean }) {
+  const toast = useToast();
+  const all = useApi('products:list', { includeArchived: false });
+  const chosen = useApi('events:getProducts', { id: eventId });
+  if (!all.data || !chosen.data) return <Spinner />;
+  if (all.data.length === 0) {
+    return (
+      <p className="page-sub">
+        No products yet. <Link to="/products">Add your products and prices.</Link>
+      </p>
+    );
+  }
+  const selected = new Set(chosen.data);
+  const toggle = async (pid: string) => {
+    const before = chosen.data!;
+    const removing = selected.has(pid);
+    const next = removing ? before.filter((x) => x !== pid) : [...before, pid];
+    chosen.setData(next);
+    try {
+      chosen.setData(await api('events:setProducts', { id: eventId, productIds: next }));
+      toast(removing ? 'Product removed from event' : 'Product added to event');
+    } catch (e) {
+      chosen.setData(before);
+      toast(e instanceof ApiError ? e.message : String(e), 'error');
+    }
+  };
+  return (
+    <div className="pick-grid">
+      {all.data.map((p) => (
+        <label key={p.id} className={`pick${selected.has(p.id) ? ' is-on' : ''}`}>
+          <input type="checkbox" checked={selected.has(p.id)} disabled={readOnly} onChange={() => void toggle(p.id)} />
+          <span className="pick__text">
+            <strong>{p.name}</strong>
+            <span className="field__hint">
+              {formatPeso(p.priceCentavos)} · {p.formatName} · {p.copies} cop{p.copies === 1 ? 'y' : 'ies'}
+            </span>
+            {p.status !== 'active' && <Badge tone="sunset">Inactive: not shown until activated</Badge>}
           </span>
         </label>
       ))}

@@ -17,12 +17,16 @@ import {
   type TemplateSummary
 } from '../schemas/template';
 import { hardwareSettingsSchema } from '../schemas/settings';
+import { PRODUCT_STATUSES, productInputSchema, type Product } from '../schemas/product';
+import { PRINTER_MODELS, profileInputSchema, routesInputSchema, type PrintJob, type PrintRoute, type Printer, type SystemPrinter } from '../schemas/printing';
 import {
   completeSessionSchema,
   reportCameraSchema,
   savePhotoSchema,
   sessionListSchema,
   startSessionSchema,
+  kioskTemplatesSchema,
+  type KioskProduct,
   type DevicesInfo,
   type KioskTemplate,
   type SessionDetail,
@@ -141,12 +145,42 @@ export const IPC = {
   'sessions:saveFinal': ch<{ saved: boolean }>()(byId, 'admin', 'booth.view'),
   'sessions:deletePhotos': ch<SessionDetail>()(byId, 'admin', 'sessions.delete'),
 
+  // Products and prices (entered by SiquiCrafts).
+  'products:list': ch<Product[]>()(z.object({ includeArchived: z.boolean().default(false) }), 'admin', 'booth.view'),
+  'products:save': ch<Product>()(z.object({ id: idSchema.nullable(), input: productInputSchema }), 'admin', 'products.manage'),
+  'products:setStatus': ch<Product>()(z.object({ id: idSchema, status: z.enum(PRODUCT_STATUSES) }), 'admin', 'products.manage'),
+  'events:getProducts': ch<string[]>()(byId, 'admin', 'booth.view'),
+  'events:setProducts': ch<string[]>()(z.object({ id: idSchema, productIds: z.array(idSchema).max(50) }), 'admin', 'events.manage'),
+
+  // Printers and the print queue.
+  'printers:system': ch<SystemPrinter[]>()(none, 'admin', 'booth.view'),
+  'printers:list': ch<Printer[]>()(none, 'admin', 'booth.view'),
+  'printers:add': ch<Printer[]>()(z.object({ systemName: z.string().min(1).max(300) }), 'admin', 'devices.manage'),
+  'printers:update': ch<Printer[]>()(
+    z.object({ id: idSchema, displayName: z.string().trim().min(1).max(80), model: z.enum(PRINTER_MODELS), enabled: z.boolean() }),
+    'admin',
+    'devices.manage'
+  ),
+  'printers:remove': ch<Printer[]>()(byId, 'admin', 'devices.manage'),
+  'printers:saveProfile': ch<Printer[]>()(profileInputSchema, 'admin', 'devices.manage'),
+  'printers:deleteProfile': ch<Printer[]>()(byId, 'admin', 'devices.manage'),
+  'printers:confirmProfile': ch<Printer[]>()(z.object({ id: idSchema, confirmed: z.boolean() }), 'admin', 'devices.manage'),
+  'printers:testPrint': ch<PrintJob>()(byId, 'admin', 'devices.manage'),
+  'printers:routes': ch<PrintRoute[]>()(z.object({ scope: routesInputSchema.shape.scope }), 'admin', 'booth.view'),
+  'printers:setRoutes': ch<PrintRoute[]>()(routesInputSchema, 'admin', 'events.manage'),
+  'print:jobs': ch<PrintJob[]>()(none, 'admin', 'booth.view'),
+  'print:session': ch<PrintJob>()(z.object({ sessionId: idSchema, reprint: z.boolean(), copies: z.number().int().min(1).max(10).optional() }), 'admin', 'booth.launch'),
+  'print:retry': ch<PrintJob>()(byId, 'admin', 'booth.launch'),
+  'print:cancel': ch<PrintJob>()(byId, 'admin', 'booth.launch'),
+  'print:sessionJobs': ch<PrintJob[]>()(byId, 'admin', 'booth.view'),
+
   // Kiosk (customer-facing window): display config, the photo session, and the PIN-protected exit.
+  'kiosk:products': ch<KioskProduct[]>()(none, 'kiosk'),
   'kiosk:config': ch<KioskConfig>()(none, 'kiosk'),
-  'kiosk:templates': ch<KioskTemplate[]>()(none, 'kiosk'),
+  'kiosk:templates': ch<KioskTemplate[]>()(kioskTemplatesSchema.default({ productId: null }), 'kiosk'),
   'kiosk:startSession': ch<StartedSession>()(startSessionSchema, 'kiosk'),
   'kiosk:savePhoto': ch<{ retakesUsed: number }>()(savePhotoSchema, 'kiosk'),
-  'kiosk:completeSession': ch<{ shortCode: string }>()(completeSessionSchema, 'kiosk'),
+  'kiosk:completeSession': ch<{ shortCode: string; printing: boolean }>()(completeSessionSchema, 'kiosk'),
   'kiosk:abandonSession': ch<{ ok: true }>()(z.object({ sessionId: idSchema }), 'kiosk'),
   'kiosk:reportCamera': ch<{ ok: true }>()(reportCameraSchema, 'kiosk'),
   'kiosk:exit': ch<{ ok: boolean }>()(kioskExitInputSchema, 'kiosk')

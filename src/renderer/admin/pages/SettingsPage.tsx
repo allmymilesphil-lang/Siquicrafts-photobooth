@@ -246,7 +246,7 @@ function HardwareTab() {
     <Card title="Camera and printer">
       <div className="stack">
         <Alert tone="info">
-          The webcam and the booth screen are set up on the <Link to="/devices">Devices</Link> page. Printers arrive in Phase 4. Professional cameras are
+          The webcam and the booth screen are set up on the <Link to="/devices">Devices</Link> page. Printers are set up in <Link to="/print">Print Manager</Link>. Professional cameras are
           only listed as supported after testing with the real model.
         </Alert>
       </div>
