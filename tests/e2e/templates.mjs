@@ -271,6 +271,44 @@ try {
   // Uploaded pack shows as its own tab
   await kiosk.getByRole('group', { name: 'Sticker packs' }).getByRole('button', { name: 'DEMO Party' }).click();
   await kiosk.getByRole('button', { name: 'Add demo sticker sticker' }).click();
+  // Free resize: drag the corner handle, mouse wheel, and a two-finger pinch on the touchscreen
+  const canvasEl = kiosk.getByLabel('Preview of your print');
+  const selInfo = async () => JSON.parse(await canvasEl.getAttribute('data-selected-sticker'));
+  const toScreen = async (tx, ty) => {
+    const b = await canvasEl.boundingBox();
+    const s0 = await selInfo();
+    return { x: b.x + tx * s0.fit, y: b.y + ty * s0.fit };
+  };
+  let st = await selInfo();
+  const h = st.size / 2 + 6 / st.fit;
+  const hp = await toScreen(st.x + h, st.y + h);
+  await kiosk.mouse.move(hp.x, hp.y);
+  await kiosk.mouse.down();
+  await kiosk.mouse.move(hp.x + 40, hp.y + 40, { steps: 5 });
+  await kiosk.mouse.up();
+  const afterHandle = await selInfo();
+  assert.ok(afterHandle.size > st.size + 20, `handle should enlarge (${st.size} -> ${afterHandle.size})`);
+  const c = await toScreen(afterHandle.x, afterHandle.y);
+  await kiosk.mouse.move(c.x, c.y);
+  await kiosk.mouse.wheel(0, 200);
+  await kiosk.waitForTimeout(100);
+  const afterWheel = await selInfo();
+  assert.ok(afterWheel.size < afterHandle.size, 'wheel down should shrink');
+  const pv = kiosk.locator('.livepreview');
+  const touch = (type, id, x, y) => pv.dispatchEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 11, clientX: x, clientY: y, bubbles: true });
+  await touch('pointerdown', 11, c.x - 30, c.y);
+  await touch('pointerdown', 12, c.x + 30, c.y);
+  for (let k = 1; k <= 5; k++) {
+    await touch('pointermove', 11, c.x - 30 - k * 8, c.y - k * 4);
+    await touch('pointermove', 12, c.x + 30 + k * 8, c.y + k * 4);
+  }
+  await touch('pointerup', 11, c.x - 70, c.y - 20);
+  await touch('pointerup', 12, c.x + 70, c.y + 20);
+  const afterPinch = await selInfo();
+  assert.ok(afterPinch.size > afterWheel.size * 1.5, `pinch should enlarge (${afterWheel.size} -> ${afterPinch.size})`);
+  assert.ok(Math.abs(afterPinch.rotation - afterWheel.rotation) > 5, 'pinch twist should turn');
+  await kiosk.waitForTimeout(150);
+  await kshot('32c-kiosk-sticker-resize');
   await kiosk.getByRole('button', { name: 'Looks good' }).click();
   await kiosk.waitForTimeout(300);
   await kshot('32b-kiosk-stickers');

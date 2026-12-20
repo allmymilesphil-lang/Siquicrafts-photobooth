@@ -51,6 +51,28 @@ export interface StickerDrawOptions {
 }
 
 const STAMP_INK = '#1F4E79';
+/** On-screen radius of the resize/turn handle, in CSS pixels (scale converts to template px). */
+const HANDLE_PX = 16;
+
+/** True when a point (template px) is on the selected sticker's corner handle. `scale` = CSS px per template px. */
+export function hitHandle(s: PlacedSticker, x: number, y: number, scale: number): boolean {
+  const a = (s.rotation * Math.PI) / 180;
+  const h = s.size / 2 + 6 / scale;
+  const hx = s.x + h * Math.cos(a) - h * Math.sin(a);
+  const hy = s.y + h * Math.sin(a) + h * Math.cos(a);
+  // Generous touch target (about 30 px) around the 16 px dot.
+  return Math.hypot(x - hx, y - hy) <= 30 / scale;
+}
+
+/** Keeps a sticker within sensible size limits and a tidy rotation range. */
+export function fitSticker(s: PlacedSticker, layout: TemplateLayout): PlacedSticker {
+  const side = Math.min(layout.widthPx, layout.heightPx);
+  const size = Math.round(Math.max(Math.max(24, side * 0.06), Math.min(side * 1.2, s.size)));
+  let r = s.rotation % 360;
+  if (r > 180) r -= 360;
+  if (r < -180) r += 360;
+  return { ...s, x: Math.round(s.x), y: Math.round(s.y), size, rotation: Math.round(r * 10) / 10 };
+}
 
 export function stampDateText(d: Date): string {
   return new Intl.DateTimeFormat('en-PH', { timeZone: BUSINESS_TIME_ZONE, day: '2-digit', month: 'short', year: 'numeric' }).format(d).toUpperCase();
@@ -129,6 +151,28 @@ export function drawStickers(ctx: CanvasRenderingContext2D, layout: TemplateLayo
       }
     }
     if (opts.selected === i) {
+      // Resize/turn handle on the bottom-right corner.
+      const h = s.size / 2 + 6 / opts.scale;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(h, h, HANDLE_PX / opts.scale, 0, Math.PI * 2);
+      ctx.fillStyle = '#E8336D';
+      ctx.fill();
+      ctx.lineWidth = 3 / opts.scale;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+      ctx.beginPath();
+      const k = (HANDLE_PX * 0.45) / opts.scale;
+      ctx.moveTo(h - k, h - k);
+      ctx.lineTo(h + k, h + k);
+      ctx.moveTo(h + k, h + k - k * 0.9);
+      ctx.lineTo(h + k, h + k);
+      ctx.lineTo(h + k - k * 0.9, h + k);
+      ctx.moveTo(h - k, h - k + k * 0.9);
+      ctx.lineTo(h - k, h - k);
+      ctx.lineTo(h - k + k * 0.9, h - k);
+      ctx.stroke();
+      ctx.restore();
       ctx.setLineDash([12 / opts.scale, 8 / opts.scale]);
       ctx.lineWidth = 3 / opts.scale;
       ctx.strokeStyle = '#ffffff';
