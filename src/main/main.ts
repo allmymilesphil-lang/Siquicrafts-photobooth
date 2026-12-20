@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, net, protocol, safeStorage, screen, session, shell, systemPreferences, type WebContents } from 'electron';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { ConnectivityStatus } from '@shared/schemas/booth';
@@ -166,10 +167,16 @@ function printSheet(spec: SheetSpec): Promise<void> {
     return Promise.resolve();
   }
   const data = spec.test || !spec.imagePath ? null : `data:image/png;base64,${readFile(spec.imagePath).toString('base64')}`;
+  // The page goes through a temporary file: a real print embeds the whole PNG, which is too long for a data: URL
+  // (Chromium caps URLs at 2 MB and refuses them with ERR_INVALID_URL).
+  const dir = mkdtempSync(join(tmpdir(), 'sqc-print-'));
+  const page = join(dir, 'sheet.html');
+  writeFileSync(page, sheetHtml(spec, data));
   const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false, contextIsolation: true } });
   return new Promise<void>((resolve, reject) => {
     const done = (err?: string) => {
       if (!win.isDestroyed()) win.destroy();
+      rmSync(dir, { recursive: true, force: true });
       if (err) reject(new Error(err));
       else resolve();
     };
@@ -188,7 +195,7 @@ function printSheet(spec: SheetSpec): Promise<void> {
         (ok, reason) => done(ok ? undefined : reason || 'The printer did not accept the job')
       );
     });
-    void win.loadURL(`data:text/html;base64,${Buffer.from(sheetHtml(spec, data)).toString('base64')}`);
+    void win.loadFile(page);
   });
 }
 
