@@ -302,7 +302,7 @@ function ProfileModal({
         <Toggle label="Borderless" checked={f.borderless} onChange={(v) => setF({ ...f, borderless: v })} description="Choose the borderless paper in the printer's macOS settings too" />
       </div>
       <h3 className="modal__subhead">Fine-tune position</h3>
-      <p className="field__hint">Use this after a test print. If there is a white gap on the right, move left (a negative number). A small enlarge (101 to 103%) hides thin gaps on every edge.</p>
+      <p className="field__hint">Use this after a test print. If there is a white gap on the right edge, move right (a positive number); a gap on the left, move left (negative). A small enlarge (101 to 103%) hides thin gaps on every edge.</p>
       <div className="form-grid form-grid--3">
         <TextField label="Move right (mm)" inputMode="decimal" value={f.dx} onChange={(e) => setF({ ...f, dx: e.target.value })} hint="Negative moves left" />
         <TextField label="Move down (mm)" inputMode="decimal" value={f.dy} onChange={(e) => setF({ ...f, dy: e.target.value })} hint="Negative moves up" />
