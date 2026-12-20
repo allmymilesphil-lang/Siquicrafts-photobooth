@@ -3,7 +3,7 @@ import { cloudConnectSchema, type CloudStatus, type DeliveryInfo, type KioskDeli
 import type { AdminUser, AuthState, Permission } from '../schemas/auth';
 import { changeKioskPinSchema, changePasswordSchema, createUserSchema, firstRunSetupSchema, loginSchema } from '../schemas/auth';
 import type { KioskConfig, OperatingState, OverviewData } from '../schemas/booth';
-import { kioskExitInputSchema, setModeInputSchema } from '../schemas/booth';
+import { kioskExitAccountInputSchema, kioskExitInputSchema, setModeInputSchema } from '../schemas/booth';
 import { idSchema } from '../schemas/common';
 import type { BoothEvent, EventListItem } from '../schemas/event';
 import { EVENT_STATUSES, eventInputSchema, eventListFilterSchema } from '../schemas/event';
@@ -193,7 +193,9 @@ export const IPC = {
   'kiosk:completeSession': ch<{ shortCode: string; printing: boolean; delivery: KioskDelivery | null }>()(completeSessionSchema, 'kiosk'),
   'kiosk:abandonSession': ch<{ ok: true }>()(z.object({ sessionId: idSchema }), 'kiosk'),
   'kiosk:reportCamera': ch<{ ok: true }>()(reportCameraSchema, 'kiosk'),
-  'kiosk:exit': ch<{ ok: boolean }>()(kioskExitInputSchema, 'kiosk')
+  'kiosk:exit': ch<{ ok: boolean }>()(kioskExitInputSchema, 'kiosk'),
+  // Checked against an admin account with settings.manage (owners) in the main process.
+  'kiosk:exitWithAccount': ch<{ ok: true }>()(kioskExitAccountInputSchema, 'kiosk')
 } as const;
 
 export type IpcChannel = keyof typeof IPC;

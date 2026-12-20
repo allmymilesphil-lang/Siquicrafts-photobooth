@@ -15,7 +15,7 @@ without rebuilding it.
 - Tourist Mode and Event Mode, switchable from the dashboard; the booth screen updates live
 - Events: create, edit, duplicate, activate/deactivate, archive/restore, branding colors, welcome artwork and logo import (PNG/JPEG), session rules, QR delivery and retention settings, operating schedule, live welcome-screen preview
 - Settings: business and booth, Tourist Mode, kiosk behavior and exit PIN, delivery and retention defaults, storage info, language and region, administrator access
-- Customer kiosk: fullscreen welcome screen with **Start photo session** and **Scan Session Pass** (coming with the customer app), inactivity reset, privacy notice, hidden staff exit (tap the top-left corner 5 times, then enter the PIN)
+- Customer kiosk: fullscreen welcome screen with **Start photo session** and **Scan Session Pass** (coming with the customer app), inactivity reset, privacy notice, hidden staff exit (tap the top-left corner 5 times, or press Ctrl+Shift+E / Cmd+Shift+E on a Mac, then enter the PIN; "Forgot PIN?" lets the owner sign in instead). The OS-level window lock only applies in the installed app; from `npm start` the booth is fullscreen but Cmd+Tab still works
 - Template Library: collections, approved print sizes (2×6 strip and 4R), search and status filters, duplicate, archive, export/import template files
 - Visual Template Editor: photo placeholders, text and customer fields, artwork import, move/resize/rotate with snapping, layers, undo/redo, customer permissions, versions with restore, preview and full-resolution test-print PNG
 - Events choose their templates; the Launch page shows which templates customers can choose

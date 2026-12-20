@@ -68,3 +68,7 @@
 .pinkey:active { background: var(--sqc-teal-soft); }
 .pinkey--fn { font-size: 16px; color: var(--color-text-muted); }
 .pinpad__go { min-height: 72px; font-size: 18px; --k-primary: var(--sqc-teal-ink); }
+.pinpad__link { border: 0; background: none; color: var(--sqc-teal-ink); font-weight: 700; font-size: 16px; padding: 10px; cursor: pointer; text-decoration: underline; }
+.pinpad__hint { margin: 0; color: var(--color-text-muted); font-size: 15px; }
+.pinpad__field { display: flex; flex-direction: column; gap: 6px; font-weight: 700; font-size: 15px; }
+.pinpad__field input { height: 56px; border-radius: 16px; border: 1.5px solid var(--color-border-strong); padding: 0 16px; font-size: 20px; font-family: inherit; }

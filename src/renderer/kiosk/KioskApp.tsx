@@ -68,6 +68,18 @@ export function KioskApp() {
     };
   }, []);
 
+  // Staff keyboard shortcut: Ctrl+Shift+E (Cmd+Shift+E on Mac) opens the PIN pad. The PIN is still required.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'KeyE') {
+        e.preventDefault();
+        setExitOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   const secretTap = () => {
     const now = Date.now();
     taps.current = [...taps.current.filter((t) => now - t < 3000), now];

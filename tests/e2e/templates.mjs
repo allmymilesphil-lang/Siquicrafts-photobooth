@@ -359,8 +359,11 @@ try {
   await kiosk2.getByRole('button', { name: 'Finish' }).click();
   await kiosk2.getByRole('button', { name: /Start photo session/i }).waitFor();
   for (let i = 0; i < 5; i++) await kiosk2.getByRole('button', { name: 'Staff' }).dispatchEvent('pointerdown');
+  // Forgot PIN: the owner leaves with their admin account instead.
+  await kiosk2.getByRole('button', { name: /Forgot PIN/ }).click();
   const kclosed2 = kiosk2.waitForEvent('close');
-  for (const d of '2468') await kiosk2.getByRole('button', { name: d, exact: true }).click();
+  await kiosk2.getByLabel('Username').fill('owner');
+  await kiosk2.getByLabel('Password').fill('demo-password-123');
   await kiosk2.getByRole('button', { name: 'Exit to admin' }).click();
   await kclosed2;
   step(`kiosk: product choice, session ${code2}`);

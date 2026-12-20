@@ -135,7 +135,7 @@ export function LaunchPage() {
           <div className="stack">
             {overview.data.kioskOpen ? (
               <Alert tone="success">
-                The booth screen is open. To return here, tap the top-left corner of the booth screen 5 times and enter the kiosk exit PIN.
+                The booth screen is open. To return here, tap the top-left corner of the booth screen 5 times (or press Ctrl+Shift+E, Cmd+Shift+E on a Mac) and enter the kiosk exit PIN.
               </Alert>
             ) : (
               <p className="page-sub">The admin window hides while the booth is running. Staff leave the booth screen with the kiosk exit PIN.</p>

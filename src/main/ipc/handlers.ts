@@ -222,6 +222,11 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
       const ok = c.auth.verifyKioskPin(i.pin);
       if (ok) shell.closeKiosk();
       return { ok };
+    },
+    'kiosk:exitWithAccount': (i: In<'kiosk:exitWithAccount'>) => {
+      c.auth.kioskExitWithAccount(i.username, i.password);
+      shell.closeKiosk();
+      return changed({ ok: true as const });
     }
   };
   return h;

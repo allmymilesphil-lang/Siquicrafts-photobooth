@@ -186,14 +186,14 @@ function KioskTab({ all }: { all: SettingsMap }) {
             <NumberField label="Thank-you screen time" value={k.thankYouSeconds} onValue={(n) => set({ thankYouSeconds: n })} min={3} max={60} suffix="seconds" error={s.errors.thankYouSeconds} />
           </div>
           <div className="toggle-list">
-            <Toggle label="Lock the booth window" description="Full kiosk lock so customers cannot reach other apps. Applies the next time the booth opens." checked={k.lockKioskWindow} onChange={(v) => set({ lockKioskWindow: v })} />
+            <Toggle label="Lock the booth window" description="Full kiosk lock so customers cannot reach other apps. Applies the next time the booth opens, and only in the installed app. When started from Terminal the booth is fullscreen but Cmd+Tab still works." checked={k.lockKioskWindow} onChange={(v) => set({ lockKioskWindow: v })} />
             <Toggle label="Show privacy notice on the welcome screen" checked={k.showConsentNotice} onChange={(v) => set({ showConsentNotice: v })} />
           </div>
           <TextAreaField label="Privacy notice" value={k.consentNotice} onChange={(e) => set({ consentNotice: e.target.value })} error={s.errors.consentNotice} disabled={!k.showConsentNotice} hint="Keep it short and plain. Shown in small print on the welcome screen." />
         </div>
       </Card>
       <SaveRow s={s} />
-      <Card title="Kiosk exit PIN" subtitle="Staff tap the top-left corner of the booth screen 5 times, then enter this PIN">
+      <Card title="Kiosk exit PIN" subtitle="Staff tap the top-left corner of the booth screen 5 times (or press Ctrl+Shift+E, Cmd+Shift+E on a Mac), then enter this PIN">
         <form
           className="form-grid form-grid--3"
           onSubmit={async (e) => {

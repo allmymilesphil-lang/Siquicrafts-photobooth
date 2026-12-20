@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { api } from '../lib/api';
+import { useEffect, useRef, useState } from 'react';
+import { api, ApiError } from '../lib/api';
 import { Icon } from '../design-system/Icon';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back'] as const;
@@ -9,6 +9,7 @@ export function PinPad({ onClose }: { onClose: () => void }) {
   const [pin, setPin] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [forgot, setForgot] = useState(false);
 
   const press = (k: (typeof KEYS)[number]) => {
     setMsg(null);
@@ -32,6 +33,26 @@ export function PinPad({ onClose }: { onClose: () => void }) {
       setBusy(false);
     }
   };
+
+  // A keyboard also works: digits, Backspace, Enter to submit, Escape to cancel.
+  const keys = useRef({ press, submit, onClose });
+  keys.current = { press, submit, onClose };
+  useEffect(() => {
+    if (forgot) return;
+    const onKey = (e: KeyboardEvent) => {
+      const k = keys.current;
+      if (/^[0-9]$/.test(e.key)) k.press(e.key as (typeof KEYS)[number]);
+      else if (e.key === 'Backspace') k.press('back');
+      else if (e.key === 'Enter') void k.submit();
+      else if (e.key === 'Escape') k.onClose();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [forgot]);
+
+  if (forgot) return <AccountExit onClose={onClose} onBack={() => setForgot(false)} />;
 
   return (
     <div className="pinpad-backdrop" role="dialog" aria-modal="true" aria-label="Staff exit">
@@ -59,7 +80,68 @@ export function PinPad({ onClose }: { onClose: () => void }) {
         <button type="button" className="kbtn kbtn--primary pinpad__go" disabled={pin.length < 4 || busy} onClick={() => void submit()}>
           Exit to admin
         </button>
+        <button type="button" className="pinpad__link" onClick={() => setForgot(true)}>
+          Forgot PIN? Sign in with the owner account
+        </button>
       </div>
+    </div>
+  );
+}
+
+/** Forgotten PIN: an owner leaves with their admin username and password (checked in the main process). */
+function AccountExit({ onClose, onBack }: { onClose: () => void; onBack: () => void }) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await api('kiosk:exitWithAccount', { username, password });
+    } catch (e) {
+      setMsg(e instanceof ApiError ? e.message : 'Could not check the account');
+      setPassword('');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="pinpad-backdrop" role="dialog" aria-modal="true" aria-label="Staff exit">
+      <form
+        className="pinpad"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+        onKeyDown={(e) => e.key === 'Escape' && onClose()}
+      >
+        <div className="pinpad__head">
+          <Icon name="lock" size={22} />
+          <span>Forgot PIN</span>
+          <button type="button" className="pinpad__close" onClick={onClose} aria-label="Cancel">
+            <Icon name="x" size={22} />
+          </button>
+        </div>
+        <p className="pinpad__hint">Sign in with the owner account. You can set a new PIN in Settings.</p>
+        <label className="pinpad__field">
+          <span>Username</span>
+          <input autoFocus autoComplete="off" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} />
+        </label>
+        <label className="pinpad__field">
+          <span>Password</span>
+          <input type="password" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        <div className="pinpad__msg">{msg ?? '\u00a0'}</div>
+        <button type="submit" className="kbtn kbtn--primary pinpad__go" disabled={!username.trim() || !password || busy}>
+          Exit to admin
+        </button>
+        <button type="button" className="pinpad__link" onClick={onBack}>
+          Use the PIN instead
+        </button>
+      </form>
     </div>
   );
 }

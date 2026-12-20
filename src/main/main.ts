@@ -199,7 +199,9 @@ function launchKiosk(): boolean {
     kioskWindow.focus();
     return true;
   }
-  const lock = container.settings.get('kiosk').lockKioskWindow && !isDev;
+  // The OS-level kiosk lock (on macOS it blocks Cmd+Tab and Force Quit) only applies in the installed app. Running from
+  // source (`npm start`) keeps a plain fullscreen window so the developer can always switch back to Terminal.
+  const lock = container.settings.get('kiosk').lockKioskWindow && !isDev && app.isPackaged;
   const target = chooseKioskDisplay(listDisplays(), container.settings.get('hardware').kioskDisplay);
   const display = screen.getAllDisplays().find((d) => d.id === target.displayId) ?? screen.getPrimaryDisplay();
   kioskWindow = new BrowserWindow({

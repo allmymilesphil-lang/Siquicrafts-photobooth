@@ -75,4 +75,9 @@ export interface OverviewData {
 }
 
 export const kioskExitInputSchema = z.object({ pin: z.string().regex(/^\d{4,8}$/, 'PIN must be 4 to 8 digits') });
+/** "Forgot PIN?" on the booth screen: an owner signs in with their admin account instead. */
+export const kioskExitAccountInputSchema = z.object({
+  username: z.string().trim().min(1).max(64),
+  password: z.string().min(1).max(256)
+});
 export { idSchema };

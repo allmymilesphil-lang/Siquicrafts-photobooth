@@ -41,6 +41,18 @@ describe('admin authentication', () => {
     expect(c.auth.verifyKioskPin('2468')).toBe(true);
   });
 
+  it('lets only an owner leave the kiosk with their account when the PIN is forgotten', () => {
+    const c = testContainer();
+    setupOwner(c);
+    c.auth.createUser({ displayName: 'Manager', username: 'mgr', password: 'manager-pass-1', role: 'manager' });
+    c.auth.logout();
+    expect(() => c.auth.kioskExitWithAccount('owner', 'wrong')).toThrow(/incorrect/);
+    expect(() => c.auth.kioskExitWithAccount('mgr', 'manager-pass-1')).toThrow(/Only an owner/);
+    expect(c.auth.state().user).toBeNull();
+    c.auth.kioskExitWithAccount('owner', 'correct-horse-battery');
+    expect(c.auth.state().user?.role).toBe('owner');
+  });
+
   it('enforces role permissions', () => {
     expect(can('owner', 'settings.manage')).toBe(true);
     expect(can('manager', 'settings.manage')).toBe(false);

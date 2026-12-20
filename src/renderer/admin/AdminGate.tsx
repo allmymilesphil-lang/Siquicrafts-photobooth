@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AuthState } from '@shared/schemas/auth';
-import { api, ApiError } from '../lib/api';
+import { api, ApiError, onStateChanged } from '../lib/api';
 import { Spinner } from '../design-system/components';
 import { AuthContext } from './auth';
 import { AdminLayout } from './AdminLayout';
@@ -19,6 +19,20 @@ export function AdminGate() {
     }
   }, []);
   useEffect(() => void refresh(), [refresh]);
+  // The booth screen's "Forgot PIN?" signs an owner in from the kiosk window; pick that up here without re-rendering
+  // the dashboard on every unrelated change.
+  useEffect(
+    () =>
+      onStateChanged(async () => {
+        try {
+          const next = await api('auth:state');
+          setState((prev) => (prev && prev.setupComplete === next.setupComplete && prev.user?.id === next.user?.id ? prev : next));
+        } catch {
+          /* keep the current screen */
+        }
+      }),
+    []
+  );
 
   if (error) {
     return (

@@ -120,12 +120,28 @@ try {
   step('kiosk welcome and navigation');
 
   // Staff exit: 5 taps + wrong PIN + right PIN
+  // Keyboard shortcut opens the PIN pad; Escape closes it.
+  await kiosk.keyboard.press('Control+Shift+KeyE');
+  await kiosk.getByRole('dialog', { name: 'Staff exit' }).waitFor();
+  await kiosk.keyboard.press('Escape');
+  await kiosk.getByRole('dialog', { name: 'Staff exit' }).waitFor({ state: 'detached' });
   for (let i = 0; i < 5; i++) await kiosk.getByRole('button', { name: 'Staff' }).dispatchEvent('pointerdown');
   await kiosk.getByRole('dialog', { name: 'Staff exit' }).waitFor();
+  await kiosk.keyboard.type('1111');
+  await kiosk.keyboard.press('Enter');
+  await kiosk.getByText('Incorrect PIN').waitFor();
   for (const d of '1111') await kiosk.getByRole('button', { name: d, exact: true }).click();
   await kiosk.getByRole('button', { name: 'Exit to admin' }).click();
   await kiosk.getByText('Incorrect PIN').waitFor();
   await shot(kiosk, '11-kiosk-pinpad');
+  // Forgot PIN: a manager account is refused (owners only), then back to the PIN.
+  await kiosk.getByRole('button', { name: /Forgot PIN/ }).click();
+  await kiosk.getByLabel('Username').fill('manager');
+  await kiosk.getByLabel('Password').fill('wrong-password');
+  await kiosk.getByRole('button', { name: 'Exit to admin' }).click();
+  await kiosk.getByText('Username or password is incorrect').waitFor();
+  await shot(kiosk, '11b-kiosk-forgot-pin');
+  await kiosk.getByRole('button', { name: 'Use the PIN instead' }).click();
   const closed = kiosk.waitForEvent('close');
   for (const d of '2468') await kiosk.getByRole('button', { name: d, exact: true }).click();
   await kiosk.getByRole('button', { name: 'Exit to admin' }).click();

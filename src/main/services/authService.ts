@@ -116,6 +116,20 @@ export class AuthService {
     this.repos.audit.record({ actorUserId: user.id, action: 'kiosk.pin_changed' });
   }
 
+  /**
+   * "Forgot PIN?" on the booth screen. Signs in with the normal login checks (lockout, audit), and only accounts that
+   * may change settings (owner, manager) can leave the kiosk this way. They then land in the admin already signed in.
+   */
+  kioskExitWithAccount(username: string, password: string): void {
+    const previous = this.current;
+    this.login(username, password);
+    if (!this.current || !can(this.current.role, 'settings.manage')) {
+      this.current = previous;
+      throw new AppError('FORBIDDEN', 'Only an owner account can leave the booth screen this way');
+    }
+    this.repos.audit.record({ actorUserId: this.current.id, action: 'kiosk.exit_with_account' });
+  }
+
   /** Checks the kiosk exit PIN with a short lockout after repeated failures. */
   verifyKioskPin(pin: string): boolean {
     const now = Date.now();
