@@ -1,7 +1,7 @@
 # SiquiCrafts cloud (QR photo delivery)
 
 The booth works offline. Only QR photo delivery uses the cloud: the SiquiCrafts Supabase project
-(`all-my-miles`, shared with the website), in its own private schema and bucket.
+(`siquicrafts`, in the SiquiCrafts organization, shared with the website), in its own private schema and bucket.
 
 | File | What it is |
 |---|---|
@@ -31,7 +31,7 @@ The booth works offline. Only QR photo delivery uses the cloud: the SiquiCrafts 
 - Copies are deleted when the link expires (default 7 days, at most 90) and immediately when the booth deletes the
   session's photos.
 - All booth photos together are capped by `photobooth.settings.storage_cap_bytes` (300 MB), so the booth can never
-  use up the Free plan's 1 GB, which All My Miles and the website also use.
+  use up the Free plan's 1 GB, which the website (order photos) also uses.
 - Each booth signs up once with a SiquiCrafts owner account (`public.siquicraft_owners`); it then uses its own key,
   stored encrypted in the macOS Keychain. The cloud keeps only the key's hash. Revoke a booth by setting
   `photobooth.booths.revoked_at`.

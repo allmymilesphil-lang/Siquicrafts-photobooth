@@ -146,8 +146,8 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   sync: { cloudEnabled: false, backendUrl: '' },
   // Public values of the SiquiCrafts Supabase project (the website uses the same ones).
   cloud: {
-    projectUrl: 'https://qsckwnufvqfpiflvflzx.supabase.co',
-    publishableKey: 'sb_publishable_oq7LbGoKpuGFCKrH46P2CQ_W6woUJVl',
+    projectUrl: 'https://svcvqruxjujcrmehbfbh.supabase.co',
+    publishableKey: 'sb_publishable_MZ-mP95xbaCoMH2Co-Jctw_u6yJizEj',
     downloadPageUrl: '',
     appPageUrl: ''
   }
