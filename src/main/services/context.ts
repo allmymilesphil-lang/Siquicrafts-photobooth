@@ -1,0 +1,31 @@
+import type { Db } from '../db/sqlite';
+import { AssetsRepo } from '../db/repositories/assetsRepo';
+import { AuditRepo } from '../db/repositories/auditRepo';
+import { EventsRepo } from '../db/repositories/eventsRepo';
+import { OperatingStateRepo } from '../db/repositories/operatingStateRepo';
+import { OutboxRepo } from '../db/repositories/outboxRepo';
+import { SettingsRepo } from '../db/repositories/settingsRepo';
+import { StatsRepo } from '../db/repositories/statsRepo';
+import { SecretsRepo, UsersRepo } from '../db/repositories/usersRepo';
+
+/** Repositories bundled for services. Created once per database connection. */
+export function createRepos(db: Db) {
+  return {
+    db,
+    settings: new SettingsRepo(db),
+    audit: new AuditRepo(db),
+    events: new EventsRepo(db),
+    operating: new OperatingStateRepo(db),
+    outbox: new OutboxRepo(db),
+    stats: new StatsRepo(db),
+    users: new UsersRepo(db),
+    secrets: new SecretsRepo(db),
+    assets: new AssetsRepo(db)
+  };
+}
+export type Repos = ReturnType<typeof createRepos>;
+
+/** Who is performing an action; used for audit logs. */
+export interface Actor {
+  userId: string | null;
+}

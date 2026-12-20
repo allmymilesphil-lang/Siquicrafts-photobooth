@@ -1,0 +1,53 @@
+import type { KioskConfig } from '@shared/schemas/booth';
+import type { Repos } from './context';
+import type { SettingsService } from './settingsService';
+import { assetUrl } from './assetService';
+
+/** Display configuration for the customer kiosk. Deliberately excludes any admin or customer data. */
+export class KioskService {
+  constructor(private repos: Repos, private settings: SettingsService) {}
+
+  config(): KioskConfig {
+    const op = this.repos.operating.get();
+    const booth = this.settings.get('booth');
+    const business = this.settings.get('business');
+    const kiosk = this.settings.get('kiosk');
+    const ev = op.mode === 'event' && op.activeEventId ? this.repos.events.get(op.activeEventId) : undefined;
+    const base = {
+      boothName: booth.boothName,
+      businessName: business.businessName,
+      inactivityTimeoutSeconds: kiosk.inactivityTimeoutSeconds,
+      showConsentNotice: kiosk.showConsentNotice,
+      consentNotice: kiosk.consentNotice
+    };
+    if (ev && ev.status === 'active') {
+      return {
+        ...base,
+        mode: 'event',
+        eventId: ev.id,
+        eventName: ev.name,
+        welcomeTitle: ev.branding.welcomeTitle,
+        welcomeMessage: ev.branding.welcomeMessage,
+        primaryColor: ev.branding.primaryColor,
+        accentColor: ev.branding.accentColor,
+        welcomeArtworkUrl: ev.branding.welcomeArtworkAssetId ? assetUrl(ev.branding.welcomeArtworkAssetId) : null,
+        logoUrl: ev.branding.logoAssetId ? assetUrl(ev.branding.logoAssetId) : null,
+        sessionConfig: ev.sessionConfig
+      };
+    }
+    const t = this.settings.get('touristMode');
+    return {
+      ...base,
+      mode: 'tourist',
+      eventId: null,
+      eventName: null,
+      welcomeTitle: t.welcomeTitle,
+      welcomeMessage: t.welcomeMessage,
+      primaryColor: t.primaryColor,
+      accentColor: t.accentColor,
+      welcomeArtworkUrl: null,
+      logoUrl: null,
+      sessionConfig: t.sessionConfig
+    };
+  }
+}

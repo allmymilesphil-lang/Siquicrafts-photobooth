@@ -1,0 +1,35 @@
+import type { Db } from '../sqlite';
+import { m001_foundation } from './001_foundation';
+
+export interface Migration {
+  version: number;
+  name: string;
+  up: string;
+}
+
+/** Ordered list. Never edit a released migration; add a new one instead. */
+export const MIGRATIONS: Migration[] = [m001_foundation];
+
+export function runMigrations(db: Db): { applied: number[]; current: number } {
+  db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
+    version INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    applied_at TEXT NOT NULL
+  )`);
+  const done = new Set(db.all<{ version: number }>('SELECT version FROM schema_migrations').map((r) => Number(r.version)));
+  const applied: number[] = [];
+  for (const m of [...MIGRATIONS].sort((a, b) => a.version - b.version)) {
+    if (done.has(m.version)) continue;
+    db.transaction(() => {
+      db.exec(m.up);
+      db.run('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)', [
+        m.version,
+        m.name,
+        new Date().toISOString()
+      ]);
+    });
+    applied.push(m.version);
+  }
+  const current = Number(db.get<{ v: number }>('SELECT MAX(version) AS v FROM schema_migrations')?.v ?? 0);
+  return { applied, current };
+}
