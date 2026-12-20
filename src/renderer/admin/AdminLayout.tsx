@@ -11,6 +11,8 @@ import { EventsPage } from './pages/EventsPage';
 import { EventEditorPage } from './pages/EventEditorPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { PlannedPage } from './pages/PlannedPage';
+import { TemplateLibraryPage } from './templates/TemplateLibraryPage';
+import { TemplateEditorPage } from './templates/TemplateEditorPage';
 
 const ROLE_LABEL = { owner: 'Owner', manager: 'Manager', operator: 'Operator' } as const;
 
@@ -33,7 +35,7 @@ export function AdminLayout() {
             <NavLink key={item.path} to={item.path} className={({ isActive }) => `nav-item${isActive ? ' is-active' : ''}`}>
               <Icon name={item.icon} size={19} />
               <span className="nav-item__label">{item.label}</span>
-              {item.phase > 1 && <span className="nav-item__soon">P{item.phase}</span>}
+              {item.phase > 2 && <span className="nav-item__soon">P{item.phase}</span>}
             </NavLink>
           ))}
         </nav>
@@ -79,7 +81,10 @@ export function AdminLayout() {
             <Route path="/events/new" element={<EventEditorPage />} />
             <Route path="/events/:id" element={<EventEditorPage />} />
             <Route path="/settings" element={<SettingsPage />} />
-            {NAV.filter((n) => n.phase > 1).map((n) => (
+            <Route path="/templates" element={<TemplateLibraryPage />} />
+            <Route path="/template-editor" element={<TemplateEditorPage />} />
+            <Route path="/template-editor/:id" element={<TemplateEditorPage />} />
+            {NAV.filter((n) => n.phase > 2).map((n) => (
               <Route key={n.path} path={n.path} element={<PlannedPage item={n} />} />
             ))}
             <Route path="*" element={<Navigate to="/overview" replace />} />

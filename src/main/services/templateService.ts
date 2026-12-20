@@ -323,12 +323,14 @@ export class TemplateService {
 
   /**
    * Templates customers may choose right now. Only enabled templates on approved print sizes.
-   * Event Mode: the event's assigned templates (private allowed). Tourist Mode: public templates.
+   * Event Mode: the event's assigned templates (private allowed), or public ones if none are assigned. Tourist Mode: public templates.
    */
   available(context: { mode: 'tourist' | 'event'; eventId: string | null }): TemplateSummary[] {
     const all = this.repos.templates.listTemplates({ collectionId: 'all', status: 'enabled', search: '' }).filter((r) => !!r.format_enabled);
     if (context.mode === 'event' && context.eventId) {
       const assigned = this.repos.templates.eventTemplateIds(context.eventId);
+      // An event with no assigned templates falls back to the public templates.
+      if (assigned.length === 0) return all.filter((r) => r.visibility === 'public').map((r) => this.toSummary(r));
       return assigned.map((id) => all.find((r) => r.id === id)).filter((r): r is TemplateRow => !!r).map((r) => this.toSummary(r));
     }
     return all.filter((r) => r.visibility === 'public').map((r) => this.toSummary(r));
@@ -359,6 +361,8 @@ export class TemplateService {
       },
       assets
     };
+    const previewId = this.repos.templates.getVersion(t.versionId)?.preview_asset_id;
+    if (previewId && this.assets.exists(previewId)) file.preview = this.assets.readBytes(previewId).toString('base64');
     const safe = t.name.replace(/[^\p{L}\p{N} _-]/gu, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'template';
     return { fileName: `${safe}.sqctemplate.json`, json: JSON.stringify(file) };
   }
@@ -427,7 +431,7 @@ export class TemplateService {
         layout,
         permissions: t.permissions ?? DEFAULT_PERMISSIONS,
         note: 'Imported from file',
-        previewPng: null
+        previewPng: parsed.data.preview && /^[A-Za-z0-9+/=]+$/.test(parsed.data.preview) ? `data:image/png;base64,${parsed.data.preview}` : null
       },
       actor
     );

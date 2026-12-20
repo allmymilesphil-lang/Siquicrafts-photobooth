@@ -27,11 +27,24 @@ Migrations live in `src/main/db/migrations` and run automatically at start-up, e
 | `sync_outbox` | Persistent upload/sync queue. A partial unique index allows only one open item per entity and operation |
 | `audit_log` | Who did what and when (sign-ins, mode changes, event changes, kiosk exits) |
 
+## Template tables (migration 002)
+
+| Table | Purpose |
+|---|---|
+| `seed_runs` | Records which one-time seeds ran (confirmed print sizes, Siquijor collections), so deleting or renaming them is respected |
+| `print_formats` | Print sizes: kind, mm, dpi, bleed, safe margin, `enabled` (= approved for customers). Seeded: 2×6 strip and 4R |
+| `template_collections` | Collections (unique name, case-insensitive), accent color, active/archived |
+| `templates` | Template identity: name, collection, print size, visibility, status (`draft`/`enabled`/`disabled`/`archived`), current version |
+| `template_versions` | Immutable versions: layout JSON (`sqc-template@1`), permissions JSON, preview asset, note, author. UNIQUE(template, version) |
+| `event_templates` | Which templates an event offers, in order |
+
+Template artwork lives in `assets` (kinds `template_background`, `template_overlay`, `template_logo`,
+`template_decoration`, `template_preview`).
+
 ## Planned tables
 
 | Phase | Tables |
 |---|---|
-| 2 Templates | `template_collections`, `templates`, `template_versions` (immutable, holds the layout JSON), `template_assets`, `event_templates`, `print_formats` (admin-approved sizes) |
 | 3 Capture | `session_photos` (originals), `session_outputs` (print, share, thumbnail renders), `session_customizations` |
 | 4 Production | `products`, `packages`, `event_packages`, `printers`, `print_profiles`, `delivery_tokens` (hashed QR tokens with expiry and redemption counts) |
 | 5 Customer app | `session_passes` (validated pass snapshots), `customer_links` (session ↔ cloud customer id) |

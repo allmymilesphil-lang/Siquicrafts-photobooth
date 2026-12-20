@@ -36,6 +36,7 @@ export function LaunchPage() {
   const mode = useApi('mode:get');
   const settings = useApi('settings:getAll');
   const events = useApi('events:list', { status: 'active', search: '' });
+  const available = useApi('templates:available');
   const [pick, setPick] = useState<'tourist' | 'event'>('tourist');
   const [eventId, setEventId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -144,11 +145,39 @@ export function LaunchPage() {
             </Button>
             {dirty && <span className="field__hint">Apply the mode change first.</span>}
             <Alert tone="info">
-              This version shows the welcome screen only. Camera capture, templates and printing arrive in Phases 2–4.
+              This version shows the welcome screen only. Camera capture arrives in Phase 3 and printing in Phase 4.
             </Alert>
           </div>
         </Card>
       </div>
+
+      <Card
+        title="Templates customers can choose"
+        subtitle="Enabled templates on approved print sizes, for the current mode"
+        actions={
+          <Link className="btn btn--ghost btn--sm" to="/templates">
+            <Icon name="library" size={16} /> Template Library
+          </Link>
+        }
+      >
+        {!available.data ? (
+          <Spinner />
+        ) : available.data.length === 0 ? (
+          <Alert tone="warn">No templates are available yet. Enable at least one template before photo sessions start (Phase 3).</Alert>
+        ) : (
+          <div className="mini-tpls">
+            {available.data.map((t) => (
+              <div key={t.id} className="mini-tpl">
+                <span className="mini-tpl__thumb">{t.previewUrl ? <img src={t.previewUrl} alt="" /> : <Icon name="image" size={18} />}</span>
+                <span>
+                  <strong>{t.name}</strong>
+                  <span className="field__hint"> · {t.formatName}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
 
       <Card
         title="Session settings that will be used"

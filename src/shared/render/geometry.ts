@@ -1,0 +1,75 @@
+/** Pure geometry used by the template renderer. Kept free of DOM APIs so it can be unit tested. */
+
+export interface DrawRect {
+  sx: number;
+  sy: number;
+  sw: number;
+  sh: number;
+  dx: number;
+  dy: number;
+  dw: number;
+  dh: number;
+}
+
+/**
+ * Where to draw a source image inside a box.
+ * cover: fill the box, crop the overflow equally from both sides (center crop).
+ * contain: show the whole image, letterboxed and centered.
+ * stretch: ignore aspect ratio.
+ */
+export function fitRect(srcW: number, srcH: number, boxX: number, boxY: number, boxW: number, boxH: number, fit: 'cover' | 'contain' | 'stretch'): DrawRect {
+  if (fit === 'stretch' || srcW <= 0 || srcH <= 0) return { sx: 0, sy: 0, sw: srcW, sh: srcH, dx: boxX, dy: boxY, dw: boxW, dh: boxH };
+  const srcRatio = srcW / srcH;
+  const boxRatio = boxW / boxH;
+  if (fit === 'cover') {
+    if (srcRatio > boxRatio) {
+      const sw = srcH * boxRatio;
+      return { sx: (srcW - sw) / 2, sy: 0, sw, sh: srcH, dx: boxX, dy: boxY, dw: boxW, dh: boxH };
+    }
+    const sh = srcW / boxRatio;
+    return { sx: 0, sy: (srcH - sh) / 2, sw: srcW, sh, dx: boxX, dy: boxY, dw: boxW, dh: boxH };
+  }
+  if (srcRatio > boxRatio) {
+    const dh = boxW / srcRatio;
+    return { sx: 0, sy: 0, sw: srcW, sh: srcH, dx: boxX, dy: boxY + (boxH - dh) / 2, dw: boxW, dh };
+  }
+  const dw = boxH * srcRatio;
+  return { sx: 0, sy: 0, sw: srcW, sh: srcH, dx: boxX + (boxW - dw) / 2, dy: boxY, dw, dh: boxH };
+}
+
+/** Splits text into lines that fit `maxWidth`, using a measuring function. Respects explicit newlines. */
+export function wrapText(text: string, maxWidth: number, measure: (s: string) => number): string[] {
+  const out: string[] = [];
+  for (const para of text.split('\n')) {
+    const words = para.split(/\s+/).filter(Boolean);
+    if (words.length === 0) {
+      out.push('');
+      continue;
+    }
+    let line = words[0]!;
+    for (const w of words.slice(1)) {
+      const next = `${line} ${w}`;
+      if (measure(next) <= maxWidth) line = next;
+      else {
+        out.push(line);
+        line = w;
+      }
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+/** Snaps a value to the nearest guide within `threshold`, returning the snapped value and the guide used. */
+export function snap(value: number, guides: number[], threshold: number): { value: number; guide: number | null } {
+  let best: number | null = null;
+  let bestD = threshold + 1;
+  for (const g of guides) {
+    const d = Math.abs(g - value);
+    if (d <= threshold && d < bestD) {
+      best = g;
+      bestD = d;
+    }
+  }
+  return best === null ? { value, guide: null } : { value: best, guide: best };
+}

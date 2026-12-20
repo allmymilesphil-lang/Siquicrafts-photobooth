@@ -51,3 +51,17 @@ describe('overview', () => {
     expect(o.recentSessions[0]?.shortCode).toBe('TEST01');
   });
 });
+
+import { fitRect, snap, wrapText } from '../../src/shared/render/geometry';
+describe('render geometry', () => {
+  it('center-crops with cover and letterboxes with contain', () => {
+    expect(fitRect(400, 200, 0, 0, 100, 100, 'cover')).toMatchObject({ sx: 100, sy: 0, sw: 200, sh: 200, dw: 100, dh: 100 });
+    expect(fitRect(400, 200, 0, 0, 100, 100, 'contain')).toMatchObject({ dx: 0, dy: 25, dw: 100, dh: 50 });
+    expect(fitRect(10, 10, 5, 5, 20, 40, 'stretch')).toMatchObject({ dx: 5, dy: 5, dw: 20, dh: 40 });
+  });
+  it('wraps text and snaps to guides', () => {
+    expect(wrapText('island sunset memories', 13, (s) => s.length)).toEqual(['island sunset', 'memories']);
+    expect(snap(103, [0, 100, 300], 5)).toEqual({ value: 100, guide: 100 });
+    expect(snap(110, [0, 100], 5)).toEqual({ value: 110, guide: null });
+  });
+});

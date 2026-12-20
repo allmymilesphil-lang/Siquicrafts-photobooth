@@ -21,7 +21,7 @@ if (process.env.SQC_USER_DATA) app.setPath('userData', process.env.SQC_USER_DATA
 app.setName('SiquiCrafts Photo Booth');
 
 protocol.registerSchemesAsPrivileged([
-  { scheme: ASSET_PROTOCOL, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
+  { scheme: ASSET_PROTOCOL, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }
 ]);
 
 let container: Container;
@@ -144,7 +144,7 @@ app.whenReady().then(async () => {
     const found = container.assets.resolvePath(id);
     if (!found) return new Response('Not found', { status: 404 });
     const res = await net.fetch(pathToFileURL(found.path).toString());
-    return new Response(res.body, { headers: { 'content-type': found.mime, 'cache-control': 'no-store' } });
+    return new Response(res.body, { headers: { 'content-type': found.mime, 'cache-control': 'no-store', 'access-control-allow-origin': '*' } });
   });
 
   const handlers = createHandlers(container, {

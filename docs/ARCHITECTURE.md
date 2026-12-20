@@ -44,7 +44,8 @@ are harder to bind), **a web app in a browser kiosk** (no reliable printer contr
 ```
 src/
   shared/            Used by main, renderer and (later) the cloud API
-    schemas/         zod schemas + types: events, settings, auth, booth, assets
+    schemas/         zod schemas + types: events, settings, auth, booth, assets, printFormat, template
+    render/          Pure layout geometry (fit, wrap, snap) shared by renderer and tests
     ipc/contract.ts  Every IPC channel: input schema, output type, audience, permission
     util/            Manila time, PHP money, error types
   main/              Electron main process
@@ -56,7 +57,8 @@ src/
   preload/           The only bridge exposed to web content
   renderer/
     design-system/   Tokens, components, icons, logo
-    admin/           Dashboard shell, auth screens, pages
+    admin/           Dashboard shell, auth screens, pages; templates/ = library and visual editor
+    rendering/       renderTemplate.ts: the ONE canvas renderer for editor, previews and test-print export
     kiosk/           Customer screens
     lib/api.ts       Typed client for the IPC contract
 tests/
@@ -74,6 +76,23 @@ assets/brand/
 4. Register the channel in `src/shared/ipc/contract.ts` with its audience and permission, and its handler in `handlers.ts`.
 5. Build UI with design-system components and call it through `api()`.
 6. Add unit tests for the service and extend the e2e smoke test.
+
+## Templates
+
+- A template version's layout is JSON in **pixels at print resolution** (`src/shared/schemas/template.ts`).
+  Layers draw bottom to top: `photo` (filled by capture order), `image` (artwork asset), `text` (static or bound to
+  customer name, message, date, event name), `shape`.
+- Saving always creates a new immutable version. Sessions (Phase 3) will record the version id.
+- `renderTemplate.ts` draws the same layout for the editor canvas, previews and the full-resolution PNG, so what the
+  admin sees is what prints. The print pipeline in Phase 4 should reuse it rather than re-implement drawing.
+- Customers only ever see templates from `templates:available`: enabled, on an approved print size, and either
+  assigned to the live event or public (Tourist Mode, or an event with none assigned).
+
+## Test hooks
+
+End-to-end tests replace native dialogs with environment variables read in `main.ts`: `SQC_E2E_DIALOG_DIR`
+(save dialogs write there), `SQC_E2E_PICK_FILE` and `SQC_E2E_PICK_TEMPLATE` (open dialogs return that file).
+They have no effect when unset.
 
 ## Time, money and language
 

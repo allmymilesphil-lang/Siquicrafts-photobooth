@@ -6,7 +6,7 @@ This repository holds the booth computer's application: a private admin dashboar
 customer kiosk. It is built so a cloud backend and the future SiquiCrafts customer app can connect later
 without rebuilding it.
 
-> **Status: Phase 1 (Application Foundation) complete.** Camera capture, templates, printing and QR delivery
+> **Status: Phase 2 (Template management) complete.** Camera capture, printing and QR delivery
 > are not built yet. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
@@ -17,6 +17,9 @@ without rebuilding it.
 - Events: create, edit, duplicate, activate/deactivate, archive/restore, branding colors, welcome artwork and logo import (PNG/JPEG), session rules, QR delivery and retention settings, operating schedule, live welcome-screen preview
 - Settings: business and booth, Tourist Mode, kiosk behavior and exit PIN, delivery and retention defaults, storage info, language and region, administrator access
 - Customer kiosk: fullscreen welcome screen with **Start photo session** and **Scan Session Pass**, inactivity reset, privacy notice, hidden staff exit (tap the top-left corner 5 times, then enter the PIN)
+- Template Library: collections, approved print sizes (2×6 strip and 4R), search and status filters, duplicate, archive, export/import template files
+- Visual Template Editor: photo placeholders, text and customer fields, artwork import, move/resize/rotate with snapping, layers, undo/redo, customer permissions, versions with restore, preview and full-resolution test-print PNG
+- Events choose their templates; the Launch page shows which templates customers can choose
 - Every change is written to a local sync queue so it can upload once a cloud backend exists
 
 ## Requirements

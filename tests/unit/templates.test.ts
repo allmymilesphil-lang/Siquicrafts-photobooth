@@ -146,6 +146,7 @@ describe('templates', () => {
     expect(c.templates.available({ mode: 'tourist', eventId: null }).map((x) => x.id)).toEqual([t.id]);
 
     const ev = c.events.create(eventInput(c), actor);
+    expect(c.templates.available({ mode: 'event', eventId: ev.id }).map((x) => x.id)).toEqual([t.id]);
     c.templates.setEventTemplates(ev.id, [priv.id], actor);
     expect(c.templates.available({ mode: 'event', eventId: ev.id }).map((x) => x.id)).toEqual([priv.id]);
 

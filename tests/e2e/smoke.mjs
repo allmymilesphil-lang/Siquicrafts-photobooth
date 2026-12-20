@@ -36,9 +36,9 @@ try {
   step('setup and overview');
 
   // Planned section is honest
-  await admin.getByRole('navigation').getByRole('link', { name: /Template Library/ }).click();
-  await admin.getByText('Planned for Phase 2').waitFor();
-  await shot(admin, '03-planned-template-library');
+  await admin.getByRole('navigation').getByRole('link', { name: /Sessions/ }).click();
+  await admin.getByText('Planned for Phase 3').waitFor();
+  await shot(admin, '03-planned-sessions');
   step('planned sections');
 
   // Create an event

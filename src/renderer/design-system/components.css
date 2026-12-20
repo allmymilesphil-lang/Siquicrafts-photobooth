@@ -148,7 +148,7 @@
 .toast--error { background: var(--color-danger); }
 
 /* Tabs */
-.tabs { display: flex; gap: var(--space-1); border-bottom: 1px solid var(--color-border); overflow-x: auto; }
+.tabs { display: flex; gap: var(--space-1); border-bottom: 1px solid var(--color-border); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .tab { padding: var(--space-3) var(--space-4); border: 0; background: none; font-weight: 600; font-size: var(--text-sm); color: var(--color-text-muted); border-bottom: 2.5px solid transparent; margin-bottom: -1px; cursor: pointer; white-space: nowrap; min-height: var(--touch-min); }
 .tab[aria-selected='true'] { color: var(--color-text); border-bottom-color: var(--sqc-teal); }
 

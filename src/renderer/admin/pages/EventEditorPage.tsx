@@ -297,11 +297,9 @@ export function EventEditorPage() {
           )}
         </Card>
 
-        <Card title="Templates and packages">
-          <Alert tone="info">
-            Choosing templates for this event arrives with the Template Library in Phase 2, and packages with Products in Phase 4. Events are already
-            linked by id, so nothing here will need to be redone.
-          </Alert>
+        <Card title="Templates for this event" subtitle="Guests choose from these. With none selected, the booth offers your public templates.">
+          {isNew ? <p className="page-sub">Create the event first, then choose its templates.</p> : <EventTemplatePicker eventId={id!} readOnly={readOnly} />}
+          <p className="field__hint" style={{ marginTop: 12 }}>Packages and pricing arrive with Products in Phase 4.</p>
         </Card>
       </fieldset>
 
@@ -338,6 +336,55 @@ function AssetPicker({ label, hint, url, onImport, onClear, disabled }: { label:
           </Button>
         )}
       </div>
+    </div>
+  );
+}
+
+function EventTemplatePicker({ eventId, readOnly }: { eventId: string; readOnly: boolean }) {
+  const toast = useToast();
+  const all = useApi('templates:list', { collectionId: 'all', status: 'current', search: '' });
+  const chosen = useApi('events:getTemplates', { id: eventId });
+  if (!all.data || !chosen.data) return <Spinner />;
+  if (all.data.length === 0) {
+    return (
+      <p className="page-sub">
+        No templates yet. <Link to="/templates">Create one in the Template Library.</Link>
+      </p>
+    );
+  }
+  const selected = new Set(chosen.data);
+  const toggle = async (tid: string) => {
+    const before = chosen.data!;
+    const removing = selected.has(tid);
+    const next = removing ? before.filter((x) => x !== tid) : [...before, tid];
+    // Show the change at once; roll back if the save fails.
+    chosen.setData(next);
+    try {
+      chosen.setData(await api('events:setTemplates', { id: eventId, templateIds: next }));
+      toast(removing ? 'Template removed from event' : 'Template added to event');
+    } catch (e) {
+      chosen.setData(before);
+      toast(e instanceof ApiError ? e.message : String(e), 'error');
+    }
+  };
+  return (
+    <div className="pick-grid">
+      {all.data.map((t) => (
+        <label key={t.id} className={`pick${selected.has(t.id) ? ' is-on' : ''}`}>
+          <input type="checkbox" checked={selected.has(t.id)} disabled={readOnly} onChange={() => void toggle(t.id)} />
+          <span className="pick__thumb">{t.previewUrl ? <img src={t.previewUrl} alt="" /> : <Icon name="image" size={20} />}</span>
+          <span className="pick__text">
+            <strong>{t.name}</strong>
+            <span className="field__hint">
+              {t.formatName} · {t.photoSlots} photo{t.photoSlots === 1 ? '' : 's'}
+            </span>
+            <span className="row">
+              {t.status !== 'enabled' && <Badge tone="sunset">{t.status === 'draft' ? 'Draft' : 'Disabled'}: not shown until enabled</Badge>}
+              {t.visibility === 'private' && <Badge tone="coral">Private</Badge>}
+            </span>
+          </span>
+        </label>
+      ))}
     </div>
   );
 }

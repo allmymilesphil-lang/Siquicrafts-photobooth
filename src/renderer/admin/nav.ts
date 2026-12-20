@@ -14,32 +14,8 @@ export const NAV: NavItem[] = [
   { path: '/overview', label: 'Overview', icon: 'overview', phase: 1, summary: 'Live status of the booth' },
   { path: '/launch', label: 'Launch Photo Booth', icon: 'launch', phase: 1, summary: 'Open the customer screen' },
   { path: '/events', label: 'Events', icon: 'events', phase: 1, summary: 'Weddings, birthdays and private events' },
-  {
-    path: '/templates',
-    label: 'Template Library',
-    icon: 'library',
-    phase: 2,
-    summary: 'Import artwork and organize template collections.',
-    planned: [
-      'Import transparent PNG overlays, PNG/JPEG backgrounds and template configuration files',
-      'Collections: Paliton Beach, Salagdoong Beach, Cambugahay Falls, Mystic Siquijor, plus unlimited new ones',
-      'Enable, disable, archive, version and assign templates to events',
-      'Only administrator-approved print sizes are offered to customers'
-    ]
-  },
-  {
-    path: '/template-editor',
-    label: 'Template Editor',
-    icon: 'editor',
-    phase: 2,
-    summary: 'Visual editor for layouts and photo placeholders.',
-    planned: [
-      'Canvas in real print dimensions with DPI, safe area and bleed',
-      'Photo placeholders with position, size, rotation, masking, crop and capture order',
-      'Layers, text, fonts, logos, guides, zoom, undo and redo',
-      'Per-template customer permissions (locked, editable, approved presets)'
-    ]
-  },
+  { path: '/templates', label: 'Template Library', icon: 'library', phase: 2, summary: 'Templates, collections and print sizes' },
+  { path: '/template-editor', label: 'Template Editor', icon: 'editor', phase: 2, summary: 'Visual layout editor' },
   {
     path: '/sessions',
     label: 'Sessions',

@@ -243,6 +243,8 @@ export const templateFileSchema = z.object({
     permissions: permissionsSchema
   }),
   /** Images referenced by the layout, keyed by asset id, as base64 PNG/JPEG. */
-  assets: z.record(z.string(), z.object({ name: z.string().max(140), data: z.string() }))
+  assets: z.record(z.string(), z.object({ name: z.string().max(140), data: z.string() })),
+  /** Optional library thumbnail (base64 PNG). */
+  preview: z.string().optional()
 });
 export type TemplateFile = z.infer<typeof templateFileSchema>;
