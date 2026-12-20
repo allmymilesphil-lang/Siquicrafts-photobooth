@@ -1,8 +1,26 @@
 import type { AppCatalog, PassDesign } from '@shared/schemas/customerApp';
 
+interface AuthClient {
+  auth: { getSession(): Promise<{ data: { session: { access_token: string } | null } }> };
+}
 declare global {
   interface Window {
     SHOP: { supabaseUrl: string; supabaseKey: string; name?: string };
+    /** The website's own Supabase script (assets/vendor/supabase.js), used only to read the customer's sign-in. */
+    supabase?: { createClient(url: string, key: string): AuthClient };
+  }
+}
+
+let authClient: AuthClient | null | undefined;
+/** The signed-in SiquiCrafts customer's token, if any (refreshed by the Supabase script when needed). */
+export async function accessToken(): Promise<string | null> {
+  try {
+    if (authClient === undefined) authClient = window.supabase ? window.supabase.createClient(window.SHOP.supabaseUrl, window.SHOP.supabaseKey) : null;
+    if (!authClient) return null;
+    const { data } = await authClient.auth.getSession();
+    return data.session?.access_token ?? null;
+  } catch {
+    return null;
   }
 }
 
@@ -14,12 +32,17 @@ export class AppError extends Error {
   }
 }
 
-async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+async function call<T>(path: string, init: { method?: string; body?: unknown; signedIn?: boolean } = {}): Promise<T> {
   let r: Response;
+  const token = init.signedIn ? await accessToken() : null;
   try {
     r = await fetch(base() + path, {
       method: init.method ?? 'GET',
-      headers: { apikey: window.SHOP.supabaseKey, ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
+      headers: {
+        apikey: window.SHOP.supabaseKey,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(init.body ? { 'Content-Type': 'application/json' } : {})
+      },
       body: init.body ? JSON.stringify(init.body) : undefined,
       cache: 'no-store'
     });
@@ -32,7 +55,7 @@ async function call<T>(path: string, init: { method?: string; body?: unknown } =
 }
 
 export const getCatalog = () => call<{ catalog: AppCatalog | null }>('/app/catalog').then((r) => r.catalog);
-export const createPass = (design: PassDesign) => call<{ token: string; code: string; expiresAt: string }>('/pass', { method: 'POST', body: { design } });
+export const createPass = (design: PassDesign) => call<{ token: string; code: string; expiresAt: string }>('/pass', { method: 'POST', body: { design }, signedIn: true });
 export const updatePass = (token: string, design: PassDesign) => call<{ ok: true; expiresAt: string }>('/pass', { method: 'PUT', body: { token, design } });
 
 export interface PhotoInfo {

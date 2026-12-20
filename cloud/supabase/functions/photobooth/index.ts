@@ -17,6 +17,8 @@
 //   PUT  /photobooth/pass         Public. Body { token, design }. Changes the design before it is used.
 //   GET  /photobooth/pass?t=      Public. The pass's design and, after the session, its download link.
 //   POST /photobooth/pass/claim   Booth key. Body { token } or { code }. Returns the design to the booth.
+//   GET  /photobooth/me/passes    Signed-in customer (Authorization: Bearer <user JWT>). Their own passes and photos.
+//   (POST /pass with a signed-in customer's Authorization header saves the pass to their account.)
 //
 // Customer photos are private: the bucket has no public access and no storage policies; links are signed for
 // 10 minutes and only issued for an unexpired token whose hash matches.
@@ -126,6 +128,16 @@ async function register(req: Request): Promise<Response> {
   const [row] = await sql`insert into photobooth.booths (name, key_hash, created_by)
     values (${body.name}, ${body.keyHash}, ${user.id}) returning id, name`;
   return json({ boothId: row.id, name: row.name });
+}
+
+/** The signed-in SiquiCrafts customer, if the request carries a valid user token. */
+async function userFromAuth(req: Request): Promise<string | null> {
+  const auth = req.headers.get('authorization') ?? '';
+  if (!auth.startsWith('Bearer ') || auth.length > 4096) return null;
+  const u = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: PUBLISHABLE_KEY, Authorization: auth } });
+  if (!u.ok) return null;
+  const user = (await u.json().catch(() => ({}))) as { id?: string };
+  return typeof user.id === 'string' ? user.id : null;
 }
 
 async function upload(req: Request): Promise<Response> {
@@ -345,12 +357,13 @@ async function createPass(req: Request): Promise<Response> {
   const [n] = await sql`select count(*)::int as n from photobooth.passes where created_at > now() - interval '10 minutes'`;
   if (Number(n.n) >= PASS_BURST) return fail(429, 'busy', 'Many guests are designing right now. Please try again in a few minutes.');
   await purgePasses();
+  const userId = await userFromAuth(req);
   const token = randomToken();
   const expires = new Date(Date.now() + PASS_DAYS * 86400_000);
   for (let i = 0; i < 8; i++) {
     const code = randomCode();
     try {
-      await sql`insert into photobooth.passes (token_hash, code, design, expires_at) values (${await sha256Hex(token)}, ${code}, ${sql.json(b!.design as Record<string, unknown>)}, ${expires})`;
+      await sql`insert into photobooth.passes (token_hash, code, design, expires_at, user_id) values (${await sha256Hex(token)}, ${code}, ${sql.json(b!.design as Record<string, unknown>)}, ${expires}, ${userId})`;
       return json({ token, code, expiresAt: expires.toISOString() });
     } catch (e) {
       if (!String(e).includes('passes_active_code_idx')) throw e;
@@ -424,6 +437,27 @@ async function claimPass(req: Request): Promise<Response> {
   return json({ tokenHash: p.token_hash, design: p.design });
 }
 
+/** A signed-in customer's own Session Passes (newest first), with the photo link once the session is done. */
+async function myPasses(req: Request): Promise<Response> {
+  const userId = await userFromAuth(req);
+  if (!userId) return fail(401, 'sign_in_required', 'Please sign in again.');
+  const rows = await sql`select code, design->>'templateId' as template_id, created_at, expires_at, used_at, booth_id, session_id
+    from photobooth.passes where user_id = ${userId} order by created_at desc limit 30`;
+  const passes = [];
+  for (const p of rows) {
+    const expired = !p.used_at && new Date(p.expires_at as string).getTime() < Date.now();
+    passes.push({
+      code: p.code,
+      templateId: p.template_id,
+      createdAt: p.created_at,
+      expiresAt: p.expires_at,
+      status: p.used_at ? 'used' : expired ? 'expired' : 'ready',
+      photo: p.used_at ? await photoFor(p.booth_id as string | null, p.session_id as string | null) : null
+    });
+  }
+  return json({ passes });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const url = new URL(req.url);
@@ -442,6 +476,7 @@ Deno.serve(async (req) => {
     if (req.method === 'PUT' && route === '/pass') return await updatePass(req);
     if (req.method === 'GET' && route === '/pass') return await getPass(url);
     if (req.method === 'POST' && route === '/pass/claim') return await claimPass(req);
+    if (req.method === 'GET' && route === '/me/passes') return await myPasses(req);
     return fail(404, 'not_found', 'Not found');
   } catch (e) {
     console.error(e);

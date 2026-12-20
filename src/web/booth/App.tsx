@@ -6,7 +6,7 @@ import { MAX_STICKERS, STAMP_ID, STICKERS, stickerDataUrl } from '@shared/sticke
 import { canvasSize, drawLayout, ensureFonts, loadLayoutImages, type Drawable, type RenderValues } from '../../renderer/rendering/renderTemplate';
 import { defaultStamp, drawStickers, fitSticker, loadStickerImages, type StampInfo, type StickerImages } from '../../renderer/rendering/stickers';
 import { useStickerGestures } from '../../renderer/rendering/useStickerGestures';
-import { AppError, createPass, forgetPass, getCatalog, getPass, savePass, savedPasses, updatePass, type PassInfo, type SavedPass } from './api';
+import { accessToken, AppError, createPass, forgetPass, getCatalog, getPass, savePass, savedPasses, updatePass, type PassInfo, type SavedPass } from './api';
 
 type Screen =
   | { kind: 'home' }
@@ -133,6 +133,9 @@ function Shell({ children, onBack }: { children: React.ReactNode; onBack?: () =>
           <span>SiquiCrafts</span>
         </a>
         <span className="top__tag">Photo Booth</span>
+        <a className="top__acct" href="account.html">
+          Account
+        </a>
       </header>
       <main className="bmain">
         {onBack && (
@@ -190,10 +193,28 @@ function Home({ catalog, onStart, onOpen }: { catalog: AppCatalog; onStart: () =
         </section>
       )}
       <p className="muted small center">Your design is kept for 7 days. Your photos are never shown publicly.</p>
+      <SignedInNote />
       {!standalone && (
         <p className="muted small center">Tip: add this page to your Home Screen (Share or ⋮ menu, then Add to Home Screen) to open it like an app.</p>
       )}
     </Shell>
+  );
+}
+
+function SignedInNote() {
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  useEffect(() => {
+    void accessToken().then((t) => setSignedIn(!!t));
+  }, []);
+  if (signedIn === null) return null;
+  return signedIn ? (
+    <p className="muted small center">
+      You're signed in, so new passes and photos are also saved in <a href="account.html">your account</a>.
+    </p>
+  ) : (
+    <p className="muted small center">
+      <a href="account.html">Sign in or create an account</a> to keep your passes and photos in one place.
+    </p>
   );
 }
 
