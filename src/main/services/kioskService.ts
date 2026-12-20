@@ -27,6 +27,7 @@ export class KioskService {
       consentNotice: kiosk.consentNotice,
       stickersEnabled: kiosk.stickersEnabled,
       stickerPacks: kiosk.stickersEnabled ? this.stickerPacks() : [],
+      customerAppEnabled: !!this.settings.get('cloud').appPageUrl && !!this.repos.delivery.link(),
       passportStamp: kiosk.passportStamp,
       stampPlace: ev && ev.status === 'active' ? ev.name.slice(0, 40) : kiosk.stampPlace
     };

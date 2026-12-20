@@ -10,6 +10,7 @@ import { EVENT_STATUSES, eventInputSchema, eventListFilterSchema } from '../sche
 import { SETTINGS_SECTIONS, type SettingsMap, type SettingsSection } from '../schemas/settings';
 import { ASSET_KINDS, type StoredAsset } from '../schemas/assets';
 import { stickerPackInputSchema, type StickerPack } from '../schemas/stickerPacks';
+import { claimPassSchema, setInAppSchema, type CustomerAppStatus, type KioskPass } from '../schemas/customerApp';
 import type { PrintFormat } from '../schemas/printFormat';
 import {
   TEMPLATE_STATUSES,
@@ -155,6 +156,11 @@ export const IPC = {
   'stickers:deletePack': ch<{ ok: true }>()(byId, 'admin', 'templates.manage'),
   'stickers:importFiles': ch<{ pack: StickerPack; added: number; skipped: { file: string; reason: string }[] } | null>()(byId, 'admin', 'templates.manage'),
   'stickers:remove': ch<StickerPack>()(byId, 'admin', 'templates.manage'),
+  // Customer app (Phase 5): what is published to the app, and Session Passes at the booth.
+  'customerApp:status': ch<CustomerAppStatus>()(none, 'admin', 'booth.view'),
+  'customerApp:setInApp': ch<CustomerAppStatus>()(setInAppSchema, 'admin', 'templates.manage'),
+  'customerApp:publish': ch<CustomerAppStatus>()(none, 'admin', 'templates.manage'),
+  'kiosk:claimPass': ch<KioskPass>()(claimPassSchema, 'kiosk'),
   'products:list': ch<Product[]>()(z.object({ includeArchived: z.boolean().default(false) }), 'admin', 'booth.view'),
   'products:save': ch<Product>()(z.object({ id: idSchema.nullable(), input: productInputSchema }), 'admin', 'products.manage'),
   'products:setStatus': ch<Product>()(z.object({ id: idSchema, status: z.enum(PRODUCT_STATUSES) }), 'admin', 'products.manage'),

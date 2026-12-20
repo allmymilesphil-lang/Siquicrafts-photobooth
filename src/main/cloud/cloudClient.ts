@@ -76,7 +76,7 @@ export class CloudClient {
     return this.call(this.fn(t, '/register'), { method: 'POST', headers: { apikey: t.publishableKey, Authorization: `Bearer ${accessToken}` }, body: { name, keyHash } });
   }
 
-  upload(t: CloudTarget, key: string, body: { sessionId: string; shortCode: string; tokenHash: string; expiresAt: string; jpeg: string }): Promise<{ usedBytes: number; capBytes: number }> {
+  upload(t: CloudTarget, key: string, body: { sessionId: string; shortCode: string; tokenHash: string; expiresAt: string; jpeg: string; passTokenHash?: string | null }): Promise<{ usedBytes: number; capBytes: number }> {
     return this.call(this.fn(t, '/upload'), { method: 'POST', headers: { apikey: t.publishableKey, 'x-booth-key': key }, body });
   }
 
@@ -86,5 +86,27 @@ export class CloudClient {
 
   usage(t: CloudTarget, key: string): Promise<{ usedBytes: number; capBytes: number }> {
     return this.call(this.fn(t, '/usage'), { method: 'POST', headers: { apikey: t.publishableKey, 'x-booth-key': key }, body: {} });
+  }
+
+  /* ---------- Customer app (Phase 5) ---------- */
+  private booth(t: CloudTarget, key: string) {
+    return { apikey: t.publishableKey, 'x-booth-key': key };
+  }
+
+  /** Which of these image hashes the cloud does not have yet. */
+  missingAssets(t: CloudTarget, key: string, sha256: string[]): Promise<{ missing: string[]; urls: Record<string, string> }> {
+    return this.call(this.fn(t, '/app/assets'), { method: 'POST', headers: this.booth(t, key), body: { sha256 } });
+  }
+
+  uploadAsset(t: CloudTarget, key: string, body: { sha256: string; mime: 'image/png' | 'image/jpeg'; data: string }): Promise<{ url: string }> {
+    return this.call(this.fn(t, '/app/asset'), { method: 'POST', headers: this.booth(t, key), body });
+  }
+
+  publishCatalog(t: CloudTarget, key: string, catalog: unknown): Promise<{ ok: true; publishedAt: string }> {
+    return this.call(this.fn(t, '/app/catalog'), { method: 'POST', headers: this.booth(t, key), body: { catalog } });
+  }
+
+  claimPass(t: CloudTarget, key: string, body: { token: string } | { code: string }): Promise<{ tokenHash: string; design: unknown }> {
+    return this.call(this.fn(t, '/pass/claim'), { method: 'POST', headers: this.booth(t, key), body });
   }
 }

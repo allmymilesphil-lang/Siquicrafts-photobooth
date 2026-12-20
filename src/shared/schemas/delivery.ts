@@ -28,7 +28,9 @@ export const cloudSettingsSchema = z.object({
   projectUrl: z.union([z.literal(''), httpsUrl]).default(''),
   publishableKey: z.string().trim().max(200).default(''),
   /** Customer download page, e.g. https://siquicraft.com/photos.html. The QR code points here. */
-  downloadPageUrl: z.union([z.literal(''), httpsUrl]).default('')
+  downloadPageUrl: z.union([z.literal(''), httpsUrl]).default(''),
+  /** Customer app page (Session Pass designs), e.g. https://siquicraft.pages.dev/booth. Empty = not set up. */
+  appPageUrl: z.union([z.literal(''), httpsUrl]).default('')
 });
 export type CloudSettings = z.infer<typeof cloudSettingsSchema>;
 

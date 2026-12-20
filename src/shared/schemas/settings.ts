@@ -148,6 +148,7 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   cloud: {
     projectUrl: 'https://qsckwnufvqfpiflvflzx.supabase.co',
     publishableKey: 'sb_publishable_oq7LbGoKpuGFCKrH46P2CQ_W6woUJVl',
-    downloadPageUrl: ''
+    downloadPageUrl: '',
+    appPageUrl: ''
   }
 };

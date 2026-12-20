@@ -6,6 +6,8 @@ import { Logo } from '../design-system/Logo';
 import { WelcomeScreen } from './WelcomeScreen';
 import { PinPad } from './PinPad';
 import { SessionFlow } from './session/SessionFlow';
+import { PassScan } from './PassScan';
+import type { KioskPass } from '@shared/schemas/customerApp';
 
 type Screen = 'welcome' | 'start' | 'scan';
 
@@ -18,6 +20,7 @@ export function KioskApp() {
   const [error, setError] = useState<string | null>(null);
   const [screen, setScreen] = useState<Screen>('welcome');
   const [exitOpen, setExitOpen] = useState(false);
+  const [pass, setPass] = useState<KioskPass | null>(null);
   const taps = useRef<number[]>([]);
   const resetIdle = useRef<() => void>(() => {});
 
@@ -89,7 +92,10 @@ export function KioskApp() {
     }
   };
 
-  const backToWelcome = useCallback(() => setScreen('welcome'), []);
+  const backToWelcome = useCallback(() => {
+    setPass(null);
+    setScreen('welcome');
+  }, []);
 
   if (error) {
     return (
@@ -107,21 +113,39 @@ export function KioskApp() {
       {screen === 'welcome' && (
         <WelcomeScreen
           config={config}
-          onStart={() => setScreen('start')}
-          onScan={() => setScreen('scan')}
+          onStart={() => {
+            setPass(null);
+            setScreen('start');
+          }}
+          onScan={config.customerAppEnabled ? () => setScreen('scan') : undefined}
           footer={config.showConsentNotice ? <p className="welcome__consent">{config.consentNotice}</p> : null}
         />
       )}
-      {screen === 'start' && <SessionFlow config={config} onExit={backToWelcome} keepAlive={() => resetIdle.current()} />}
-      {screen === 'scan' && (
-        <NotYet
-          config={config}
-          icon="qrScan"
-          title="Session Pass scanning is coming soon"
-          body="Soon you can prepare your design in the SiquiCrafts app while you wait in line, then scan your pass here."
-          onBack={backToWelcome}
-        />
-      )}
+      {screen === 'start' && <SessionFlow config={config} onExit={backToWelcome} keepAlive={() => resetIdle.current()} pass={pass} />}
+      {screen === 'scan' &&
+        (config.customerAppEnabled ? (
+          <PassScan
+            config={config}
+            onBack={backToWelcome}
+            onDesignHere={() => {
+              setPass(null);
+              setScreen('start');
+            }}
+            onPass={(p) => {
+              setPass(p);
+              setScreen('start');
+            }}
+            keepAlive={() => resetIdle.current()}
+          />
+        ) : (
+          <NotYet
+            config={config}
+            icon="qrScan"
+            title="Session Pass scanning is not set up yet"
+            body="Please tap Start photo session to design your strip here."
+            onBack={backToWelcome}
+          />
+        ))}
 
       <button type="button" className="kiosk-secret" aria-label="Staff" onPointerDown={secretTap} />
       {exitOpen && <PinPad onClose={() => setExitOpen(false)} />}

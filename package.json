@@ -12,10 +12,11 @@
     "build": "npm run build:renderer && npm run build:main",
     "build:renderer": "vite build",
     "build:main": "node scripts/build-main.mjs",
+    "build:web": "node scripts/build-web.mjs",
     "start": "npm run build && electron .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "test:e2e": "npm run build && node tests/e2e/smoke.mjs && node tests/e2e/templates.mjs"
+    "test:e2e": "npm run build && npm run build:web && node tests/e2e/smoke.mjs && node tests/e2e/templates.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
@@ -35,6 +36,7 @@
     "@fontsource-variable/fraunces": "^5.3.2",
     "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@fontsource/bebas-neue": "^5.3.1",
+    "jsqr": "1.4.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

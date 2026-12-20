@@ -19,11 +19,13 @@ import { canvasSize, drawLayout, ensureFonts, loadLayoutImages, renderToCanvas, 
 import { OnScreenKeyboard } from './OnScreenKeyboard';
 import { QrCode } from '../../components/QrCode';
 import type { KioskDelivery } from '@shared/schemas/delivery';
+import type { KioskPass } from '@shared/schemas/customerApp';
 import { SHARE_MAX_SIDE } from '@shared/schemas/delivery';
 import { formatCalendarDate, manilaDate } from '@shared/util/time';
 import { MAX_STICKERS, STAMP_ID, STICKERS, stickerDataUrl } from '@shared/stickers';
 import type { PlacedSticker } from '@shared/schemas/session';
-import { defaultStamp, drawStickers, fitSticker, hitHandle, hitSticker, loadStickerImages, type StampInfo, type StickerImages } from '../../rendering/stickers';
+import { useStickerGestures } from '../../rendering/useStickerGestures';
+import { defaultStamp, drawStickers, fitSticker, loadStickerImages, type StampInfo, type StickerImages } from '../../rendering/stickers';
 
 type Step =
   | { kind: 'product' }
@@ -37,6 +39,31 @@ type Step =
   | { kind: 'problem'; title: string; body: string };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Applies a Session Pass design, keeping only what this design and this booth allow (the booth checks again on save). */
+function fromPass(pass: KioskPass, fresh: Customization, p: StartedSession['template']['permissions'], config: KioskConfig): Customization {
+  const d = pass.design;
+  const customKeys = new Set(config.stickerPacks.flatMap((pk) => pk.stickers.map((s) => s.key)));
+  const builtIn = new Set(STICKERS.map((s) => s.id));
+  let stamped = false;
+  const stickers = d.stickers.filter((s) => {
+    if (s.id === STAMP_ID) {
+      if (!config.passportStamp || stamped) return false;
+      return (stamped = true);
+    }
+    if (!config.stickersEnabled) return false;
+    return builtIn.has(s.id) || customKeys.has(s.id);
+  });
+  const nonStamp = stickers.filter((s) => s.id !== STAMP_ID).slice(0, MAX_STICKERS);
+  return {
+    customerName: p.customerName === 'editable' ? d.customerName.slice(0, 40) : '',
+    personalMessage: p.personalMessage === 'editable' ? d.personalMessage.slice(0, p.personalMessageMaxLength) : '',
+    showDate: p.date === 'optional' ? d.showDate : fresh.showDate,
+    color: p.colors === 'presets' && d.color && p.colorPresets.some((c) => c.toLowerCase() === d.color!.toLowerCase()) ? d.color : fresh.color,
+    filter: p.filters.includes(d.filter) ? d.filter : fresh.filter,
+    stickers: [...stickers.filter((s) => s.id === STAMP_ID), ...nonStamp]
+  };
+}
 
 /** Scales a capture down for the on-screen preview (full-size photos are used for the print). */
 function previewCopy(src: HTMLCanvasElement, maxSide = 900): HTMLCanvasElement {
@@ -53,7 +80,18 @@ function previewCopy(src: HTMLCanvasElement, maxSide = 900): HTMLCanvasElement {
  * The customer photo session: choose a design, take the photos with a countdown, review and personalize,
  * then the final print is drawn by the same renderer as the Template Editor and saved on this booth.
  */
-export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig; onExit: () => void; keepAlive: () => void }) {
+export function SessionFlow({
+  config,
+  onExit,
+  keepAlive,
+  pass = null
+}: {
+  config: KioskConfig;
+  onExit: () => void;
+  keepAlive: () => void;
+  /** A Session Pass design from the customer app: its template starts right away, pre-filled. */
+  pass?: KioskPass | null;
+}) {
   const [step, setStep] = useState<Step>({ kind: 'choose' });
   const [products, setProducts] = useState<KioskProduct[] | null>(null);
   const [product, setProduct] = useState<KioskProduct | null>(null);
@@ -80,6 +118,7 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
   const cfg = useRef(config);
   cfg.current = config;
   const autoStarted = useRef(false);
+  const passTemplate = useRef<KioskTemplate | null>(null);
   const productRef = useRef<KioskProduct | null>(null);
   const live = useRef<{ sessionId: string | null; done: boolean }>({ sessionId: null, done: false });
   const theme = { ['--k-primary' as string]: config.primaryColor, ['--k-accent' as string]: config.accentColor } as CSSProperties;
@@ -111,7 +150,7 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
       setStep({ kind: 'loading', text: 'Getting the camera ready…' });
       let started: StartedSession;
       try {
-        started = await api('kiosk:startSession', { templateId: t.id, productId: productRef.current?.id ?? null });
+        started = await api('kiosk:startSession', { templateId: t.id, productId: productRef.current?.id ?? null, passTokenHash: pass?.tokenHash ?? null });
       } catch (e) {
         problem('This design is not available', e instanceof ApiError ? e.message : 'Please choose another design or ask our staff.');
         return;
@@ -143,14 +182,15 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
       setSession(started);
       setPhotos(new Map());
       setRetakesUsed(0);
-      setCustom({
+      const fresh: Customization = {
         customerName: '',
         personalMessage: '',
         showDate: p.date !== 'hidden',
         color: p.colors === 'presets' ? (p.colorPresets[0] ?? null) : null,
         filter: p.defaultFilter,
         stickers: cfg.current.passportStamp ? [defaultStamp(started.template.layout)] : []
-      });
+      };
+      setCustom(pass && pass.design.templateId === started.template.id ? fromPass(pass, fresh, p, cfg.current) : fresh);
       setStep({ kind: 'ready' });
     },
     [problem]
@@ -179,15 +219,39 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
 
   useEffect(() => {
     void api('kiosk:products')
-      .then((list) => {
+      .then(async (all) => {
         if (!alive.current) return;
+        let list = all;
+        if (pass) {
+          // A pass already chose the design: offer only products that print it, then start it straight away.
+          const designs = await api('kiosk:templates', { productId: null });
+          const t = designs.find((d) => d.id === pass.design.templateId);
+          if (!t) return problem('The design on your pass is not available', 'Please choose another design here.');
+          if (all.length === 0) return void begin(t);
+          list = all.filter((pr) => pr.formatId === t.formatId);
+          if (list.length === 0) return problem('The design on your pass is not available', 'Please ask our staff for help.');
+          passTemplate.current = t;
+          setProducts(list);
+          if (list.length === 1) {
+            productRef.current = list[0]!;
+            setProduct(list[0]!);
+            return void begin(t);
+          }
+          return setStep({ kind: 'product' });
+        }
         setProducts(list);
         if (list.length === 0) chooseProduct(null, true);
         else if (list.length === 1) chooseProduct(list[0]!, true);
         else setStep({ kind: 'product' });
       })
       .catch(() => problem('The booth is taking a short break', 'Please ask our staff for help.'));
-  }, [chooseProduct, problem]);
+  }, [chooseProduct, problem, pass, begin]);
+
+  const pickPassProduct = (pr: KioskProduct) => {
+    productRef.current = pr;
+    setProduct(pr);
+    void begin(passTemplate.current!);
+  };
 
   const backFromDesigns = () => {
     if ((products?.length ?? 0) > 1) setStep({ kind: 'product' });
@@ -358,7 +422,7 @@ export function SessionFlow({ config, onExit, keepAlive }: { config: KioskConfig
         </header>
         <div className="pchoices">
           {(products ?? []).map((pr) => (
-            <button key={pr.id} type="button" className="pchoice" onClick={() => chooseProduct(pr, true)}>
+            <button key={pr.id} type="button" className="pchoice" onClick={() => (pass && passTemplate.current ? pickPassProduct(pr) : chooseProduct(pr, true))}>
               <span className="pchoice__name">{pr.name}</span>
               {pr.description && <span className="pchoice__desc">{pr.description}</span>}
               <span className="pchoice__meta">
@@ -805,124 +869,22 @@ function LivePreview({
     drawStickers(ctx, layout, stickers, { scale: fit * dpr, includeBleed: false, images: stickerImages, stamp, selected });
   }, [session, images, small, values, boxSize, stickers, stickerImages, stamp, selected]);
 
-  /*
-   * Sticker gestures (template pixels):
-   * - one finger or mouse on a sticker: move it
-   * - the round handle on the selected sticker's corner: drag to resize and turn
-   * - two fingers anywhere on the preview: pinch to resize, twist to turn, and move together
-   * - mouse wheel over the selected sticker: resize
-   */
-  const pts = useRef(new Map<number, { x: number; y: number }>());
-  const gesture = useRef<
-    | { kind: 'move'; i: number; dx: number; dy: number }
-    | { kind: 'handle'; i: number; start: PlacedSticker; d0: number; a0: number }
-    | { kind: 'pinch'; i: number; start: PlacedSticker; d0: number; a0: number; m0: { x: number; y: number } }
-    | null
-  >(null);
-  const live = useRef(stickers);
-  live.current = stickers;
-  const sel = useRef(selected);
-  sel.current = selected;
-
-  const toTemplate = (e: { clientX: number; clientY: number }) => {
-    const r = ref.current!.getBoundingClientRect();
-    return { x: (e.clientX - r.left) / fitRef.current, y: (e.clientY - r.top) / fitRef.current };
-  };
-  const startPinch = () => {
-    const i = sel.current;
-    const s = i === null ? undefined : live.current[i];
-    if (i === null || !s || pts.current.size < 2) return;
-    const [a, b] = [...pts.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
-    gesture.current = { kind: 'pinch', i, start: s, d0: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), a0: Math.atan2(b.y - a.y, b.x - a.x), m0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
-  };
-  const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!ref.current) return;
-    const p = toTemplate(e);
-    pts.current.set(e.pointerId, p);
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Not every pointer can be captured (e.g. one that already ended); the gesture still works.
-    }
-    if (pts.current.size >= 2) {
-      startPinch();
-      return;
-    }
-    const cur = sel.current === null ? undefined : live.current[sel.current];
-    if (cur && sel.current !== null && hitHandle(cur, p.x, p.y, fitRef.current)) {
-      gesture.current = { kind: 'handle', i: sel.current, start: cur, d0: Math.max(1, Math.hypot(p.x - cur.x, p.y - cur.y)), a0: Math.atan2(p.y - cur.y, p.x - cur.x) };
-      return;
-    }
-    const i = hitSticker(live.current, p.x, p.y);
-    if (i < 0) {
-      gesture.current = null;
-      // A tap on empty space keeps the selection so a second finger can still pinch it; tap again to let go.
-      if (e.pointerType === 'mouse') onSelect(null);
-      return;
-    }
-    const s = live.current[i]!;
-    gesture.current = { kind: 'move', i, dx: p.x - s.x, dy: p.y - s.y };
-    sel.current = i;
-    onSelect(i);
-  };
-  const onMoveEvt = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!pts.current.has(e.pointerId) || !ref.current) return;
-    const p = toTemplate(e);
-    pts.current.set(e.pointerId, p);
-    const g = gesture.current;
-    if (!g) return;
-    const l = session.template.layout;
-    const cx = (v: number) => Math.max(0, Math.min(l.widthPx, v));
-    const cy = (v: number) => Math.max(0, Math.min(l.heightPx, v));
-    if (g.kind === 'move') {
-      onChange(g.i, { x: cx(p.x - g.dx), y: cy(p.y - g.dy) });
-    } else if (g.kind === 'handle') {
-      const d = Math.hypot(p.x - g.start.x, p.y - g.start.y);
-      const a = Math.atan2(p.y - g.start.y, p.x - g.start.x);
-      onChange(g.i, { size: g.start.size * (d / g.d0), rotation: g.start.rotation + ((a - g.a0) * 180) / Math.PI });
-    } else if (pts.current.size >= 2) {
-      const [a, b] = [...pts.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
-      const d = Math.hypot(b.x - a.x, b.y - a.y);
-      const ang = Math.atan2(b.y - a.y, b.x - a.x);
-      const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      onChange(g.i, {
-        size: g.start.size * (d / g.d0),
-        rotation: g.start.rotation + ((ang - g.a0) * 180) / Math.PI,
-        x: cx(g.start.x + m.x - g.m0.x),
-        y: cy(g.start.y + m.y - g.m0.y)
-      });
-    }
-  };
-  const onUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    pts.current.delete(e.pointerId);
-    if (pts.current.size >= 2) startPinch();
-    else if (pts.current.size === 1 && gesture.current?.kind === 'pinch') {
-      // One finger lifted after a pinch: keep moving with the other one.
-      const [p] = [...pts.current.values()] as [{ x: number; y: number }];
-      const s = live.current[gesture.current.i];
-      gesture.current = s ? { kind: 'move', i: gesture.current.i, dx: p.x - s.x, dy: p.y - s.y } : null;
-    } else if (pts.current.size === 0) gesture.current = null;
-  };
-  const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    const i = sel.current;
-    const s = i === null ? undefined : live.current[i];
-    if (i === null || !s || !ref.current) return;
-    onChange(i, { size: s.size * Math.pow(1.0015, -e.deltaY) });
-  };
+  const g = useStickerGestures({ canvas: ref, fit: fitRef, layout: session.template.layout, stickers, selected, onSelect, onChange });
   return (
     <div
       ref={box}
       className="livepreview"
       style={{ touchAction: 'none' }}
-      onPointerDown={onDown}
-      onPointerMove={onMoveEvt}
-      onPointerUp={onUp}
-      onPointerCancel={onUp}
-      onWheel={onWheel}
+      onPointerDown={g.onPointerDown}
+      onPointerMove={g.onPointerMove}
+      onPointerUp={g.onPointerUp}
+      onPointerCancel={g.onPointerUp}
+      onWheel={g.onWheel}
     >
       <canvas
         ref={ref}
         aria-label="Preview of your print"
+        data-sticker-count={stickers.length}
         data-selected-sticker={selected !== null && stickers[selected] ? JSON.stringify({ ...stickers[selected], fit: fitRef.current }) : undefined}
       />
     </div>

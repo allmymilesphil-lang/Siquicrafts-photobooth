@@ -13,7 +13,12 @@ const base64 = z
   .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'Image data is not valid');
 
 /* ---------- Kiosk → main ---------- */
-export const startSessionSchema = z.object({ templateId: idSchema, productId: idSchema.nullable().default(null) });
+export const startSessionSchema = z.object({
+  templateId: idSchema,
+  productId: idSchema.nullable().default(null),
+  /** Set when the guest scanned a Session Pass (customer app). */
+  passTokenHash: z.string().regex(/^[0-9a-f]{64}$/).nullable().default(null)
+});
 export const kioskTemplatesSchema = z.object({ productId: idSchema.nullable().default(null) });
 
 export const savePhotoSchema = z.object({
@@ -66,6 +71,7 @@ export type CameraReport = z.infer<typeof reportCameraSchema>;
 export interface KioskTemplate {
   id: string;
   name: string;
+  formatId: string;
   formatName: string;
   previewUrl: string | null;
   photoSlots: number;
@@ -99,6 +105,7 @@ export interface KioskProduct {
   kind: string;
   priceCentavos: number;
   copies: number;
+  formatId: string;
   formatName: string;
 }
 

@@ -112,6 +112,29 @@
 - Original photos are never uploaded in this version (only the finished print).
 - Syncing events, settings and sales to the cloud is not built; it comes with the customer app.
 
-## Phases 5–6
+## Phase 5: Customer app — built, cloud part not applied yet (2026-12-21)
 
-5: Session Pass and customer app APIs (the SiquiCrafts app can reuse the same delivery links). 6: future expansion.
+Plan: https://claude.ai/artifact/Qy7uA6pUoxTQcz1YegWuht
+
+- Web app (`src/web/booth`, built with `npm run build:web` into `cloud/website/booth.html` + `assets/booth/`): a
+  Photo Booth section of the SiquiCrafts website. Guests pick a design, add island stickers, uploaded packs, the
+  passport stamp, name, message and color, and get a Session Pass (QR + 6-character code, 7 days, kept on the phone).
+  After the session the pass shows the photo and a download button. No accounts; nothing personal in the QR.
+- Booth: admin Customer App page (app address, which designs and sticker packs are in the app, Publish). The welcome
+  screen shows Scan Session Pass only once the app address is set and the booth is connected. The kiosk scans the
+  pass QR with the camera (jsQR) or takes the typed code, loads the design (checked against the template's rules)
+  and opens the camera; guests can still change everything before printing.
+- Cloud: migration `20261221010000_photobooth_customer_app.sql` (catalogs, app assets with a 100 MB cap, passes) and
+  new Edge Function routes. Not applied to the live project yet: needs SiquiCrafts' approval.
+- Tests: 73 unit tests; end-to-end publishes, designs on a phone-sized browser, claims by code (wrong code refused)
+  and links the photo to the pass (local fake cloud).
+
+### Known limitations
+
+- Pay at the booth only; no online payment.
+- After-session edits are not built yet (the pass shows the printed photo).
+- Uploaded sticker packs are only offered in the app when switched on; their licenses must allow app use.
+
+## Phase 6
+
+Future expansion.

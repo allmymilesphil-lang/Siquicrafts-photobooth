@@ -1,20 +1,36 @@
 // Test-only stand-in for the SiquiCrafts cloud (Supabase Auth + the `photobooth` Edge Function).
 // Implements the same routes and checks as cloud/supabase/functions/photobooth/index.ts, in memory.
 import { createServer } from 'node:http';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 
 export async function startFakeCloud({ capBytes = 300 * 1024 * 1024, owner = { email: 'owner@example.com', password: 'cloud-password-1' } } = {}) {
-  const state = { booths: [], deliveries: new Map(), objects: new Map(), capBytes, offline: false, requests: [] };
+  const state = { booths: [], deliveries: new Map(), objects: new Map(), capBytes, offline: false, requests: [], catalogs: new Map(), assets: new Map(), passes: [] };
   const used = () => [...state.deliveries.values()].filter((d) => !d.deletedAt).reduce((a, d) => a + d.bytes, 0);
   const server = createServer(async (req, res) => {
+    const cors = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
+      'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-booth-key, x-client-info'
+    };
     const send = (status, body) => {
-      res.writeHead(status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.writeHead(status, { 'Content-Type': 'application/json', ...cors });
       res.end(JSON.stringify(body));
     };
     if (state.offline) return req.socket.destroy();
+    if (req.method === 'OPTIONS') {
+      res.writeHead(200, cors);
+      return res.end('ok');
+    }
     const url = new URL(req.url, 'http://x');
+    const base = `http://${req.headers.host}`;
+    if (url.pathname.startsWith('/storage/v1/object/public/photobooth-app/')) {
+      const a = [...state.assets.values()].find((x) => url.pathname.endsWith(x.path));
+      if (!a) return send(404, { error: 'not_found' });
+      res.writeHead(200, { 'Content-Type': a.mime, ...cors });
+      return res.end(a.bytes);
+    }
     let raw = '';
     for await (const c of req) raw += c;
     const body = raw ? JSON.parse(raw) : {};
@@ -37,6 +53,45 @@ export async function startFakeCloud({ capBytes = 300 * 1024 * 1024, owner = { e
       if (d.deletedAt || new Date(d.expiresAt) < new Date()) return send(200, { status: 'expired' });
       return send(200, { status: 'ready', shortCode: d.shortCode, expiresAt: d.expiresAt, viewUrl: `data:image/jpeg;base64,${state.objects.get(d.id)}`, downloadUrl: '#', fileName: `SiquiCrafts-${d.shortCode}.jpg` });
     }
+    const latest = () => [...state.catalogs.values()].sort((x, y) => (x.at < y.at ? 1 : -1))[0] ?? null;
+    const checkDesign = (d) => {
+      if (!d || typeof d !== 'object' || typeof d.templateId !== 'string') return 'Choose a design.';
+      if (!(latest()?.catalog.templates ?? []).some((t) => t.id === d.templateId)) return 'This design is no longer available. Please choose another one.';
+      return null;
+    };
+    const TOKEN_RE = /^[A-Za-z0-9_-]{20,64}$/;
+    const photoFor = (p) => {
+      const d = [...state.deliveries.values()].find((x) => x.boothId === p.boothId && x.sessionId === p.sessionId);
+      if (!d) return { status: 'not_ready' };
+      if (d.deletedAt) return { status: 'expired' };
+      return { status: 'ready', shortCode: d.shortCode, expiresAt: d.expiresAt, viewUrl: `data:image/jpeg;base64,${state.objects.get(d.id)}`, downloadUrl: '#', fileName: `SiquiCrafts-${d.shortCode}.jpg` };
+    };
+    if (route === '/app/catalog' && req.method === 'GET') return send(200, { catalog: latest()?.catalog ?? null });
+    if (route === '/pass' && req.method === 'POST') {
+      const err = checkDesign(body.design);
+      if (err) return send(400, { error: 'invalid', message: err });
+      const token = randomBytes(18).toString('base64url');
+      const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const code = [...randomBytes(6)].map((v) => A[v % A.length]).join('');
+      const expiresAt = new Date(Date.now() + 7 * 86400_000).toISOString();
+      state.passes.push({ tokenHash: sha(token), code, design: body.design, expiresAt, usedAt: null, boothId: null, sessionId: null });
+      return send(200, { token, code, expiresAt });
+    }
+    if (route === '/pass' && req.method === 'PUT') {
+      const p = TOKEN_RE.test(body.token ?? '') && state.passes.find((x) => x.tokenHash === sha(body.token));
+      if (!p) return send(404, { error: 'not_found', message: 'This pass is not valid.' });
+      const err = checkDesign(body.design);
+      if (err) return send(400, { error: 'invalid', message: err });
+      if (p.usedAt) return send(409, { error: 'locked', message: 'This pass was already used or has expired.' });
+      p.design = body.design;
+      return send(200, { ok: true, expiresAt: p.expiresAt });
+    }
+    if (route === '/pass' && req.method === 'GET') {
+      const t = url.searchParams.get('t') ?? '';
+      const p = TOKEN_RE.test(t) && state.passes.find((x) => x.tokenHash === sha(t));
+      if (!p) return send(404, { error: 'not_found', message: 'This pass is not valid.' });
+      return send(200, { status: p.usedAt ? 'used' : 'ready', code: p.code, design: p.design, expiresAt: p.expiresAt, photo: p.usedAt ? photoFor(p) : null });
+    }
     const b = booth();
     if (!b) return send(401, { error: 'booth_not_connected', message: 'This booth is not connected.' });
     if (route === '/upload') {
@@ -46,7 +101,11 @@ export async function startFakeCloud({ capBytes = 300 * 1024 * 1024, owner = { e
       const prev = state.deliveries.get(key);
       if (prev?.deletedAt) return send(410, { error: 'deleted', message: 'This session was already removed from the cloud.' });
       if (used() - (prev?.bytes ?? 0) + bytes.length > state.capBytes) return send(507, { error: 'storage_full', message: 'Online photo storage is full.' });
-      const d = { id: prev?.id ?? randomUUID(), sessionId: body.sessionId, shortCode: body.shortCode, tokenHash: body.tokenHash, expiresAt: body.expiresAt, bytes: bytes.length, deletedAt: null };
+      if (/^[0-9a-f]{64}$/.test(body.passTokenHash ?? '')) {
+        const p = state.passes.find((x) => x.tokenHash === body.passTokenHash && (!x.boothId || x.boothId === b.id));
+        if (p) Object.assign(p, { usedAt: p.usedAt ?? new Date().toISOString(), sessionId: body.sessionId, boothId: b.id });
+      }
+      const d = { id: prev?.id ?? randomUUID(), boothId: b.id, sessionId: body.sessionId, shortCode: body.shortCode, tokenHash: body.tokenHash, expiresAt: body.expiresAt, bytes: bytes.length, deletedAt: null };
       state.deliveries.set(key, d);
       state.objects.set(d.id, body.jpeg);
       return send(200, { ok: true, usedBytes: used(), capBytes: state.capBytes });
@@ -59,6 +118,44 @@ export async function startFakeCloud({ capBytes = 300 * 1024 * 1024, owner = { e
         state.objects.delete(d.id);
       }
       return send(200, { ok: true });
+    }
+    if (route === '/app/assets') {
+      const list = (body.sha256 ?? []).filter((x) => /^[0-9a-f]{64}$/.test(x));
+      const urls = {};
+      for (const h of list) {
+        const a = state.assets.get(`${b.id}/${h}`);
+        if (a) urls[h] = `${base}/storage/v1/object/public/photobooth-app/${a.path}`;
+      }
+      return send(200, { missing: list.filter((h) => !urls[h]), urls });
+    }
+    if (route === '/app/asset') {
+      const bytes = Buffer.from(body.data ?? '', 'base64');
+      if (sha(bytes) !== body.sha256) return send(400, { error: 'invalid', message: 'Image check failed. Please try again.' });
+      const path = `booth/${b.id}/${body.sha256}.${body.mime === 'image/png' ? 'png' : 'jpg'}`;
+      state.assets.set(`${b.id}/${body.sha256}`, { path, mime: body.mime, bytes });
+      return send(200, { url: `${base}/storage/v1/object/public/photobooth-app/${path}` });
+    }
+    if (route === '/app/catalog' && req.method === 'POST') {
+      const prefix = `${base}/storage/v1/object/public/photobooth-app/booth/${b.id}/`;
+      const urls = [];
+      const walk = (v, key = '') => {
+        if (typeof v === 'string' && (key === 'url' || key === 'previewUrl' || key === 'asset')) urls.push(v);
+        else if (Array.isArray(v)) v.forEach((x) => walk(x, key === 'assetUrls' ? 'asset' : ''));
+        else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, key === 'assetUrls' ? 'asset' : k);
+      };
+      walk(body.catalog);
+      if (body.catalog?.version !== 1 || urls.some((u) => !u.startsWith(prefix))) return send(400, { error: 'invalid', message: 'The design list is not valid.' });
+      state.catalogs.set(b.id, { catalog: body.catalog, at: new Date().toISOString() });
+      return send(200, { ok: true, publishedAt: new Date().toISOString() });
+    }
+    if (route === '/pass/claim') {
+      let p;
+      if (TOKEN_RE.test(body.token ?? '')) p = state.passes.find((x) => x.tokenHash === sha(body.token));
+      else if (/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/.test(body.code ?? '')) p = state.passes.find((x) => x.code === body.code && !x.usedAt);
+      if (!p) return send(404, { error: 'not_found', message: 'Pass not found.' });
+      if (p.usedAt) return send(409, { error: 'used', message: 'This pass was already used.' });
+      p.boothId = b.id;
+      return send(200, { tokenHash: p.tokenHash, design: p.design });
     }
     if (route === '/usage') return send(200, { usedBytes: used(), capBytes: state.capBytes });
     send(404, { error: 'not_found', message: 'Not found' });

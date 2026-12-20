@@ -8,6 +8,19 @@ The booth works offline. Only QR photo delivery uses the cloud: the SiquiCrafts 
 | `supabase/migrations/20261220120000_photobooth_delivery.sql` | Schema `photobooth` (booths, deliveries, settings), private bucket `photobooth-deliveries` |
 | `supabase/functions/photobooth/index.ts` | Edge Function: booth sign-up, upload, remove, storage use, and the public `photo` link check |
 | `website/photos.html` | Customer download page, copied into the website repo (`siquicraft`) |
+| `supabase/migrations/20261221010000_photobooth_customer_app.sql` | Customer app: catalogs, app images (public bucket `photobooth-app`, 100 MB cap), Session Passes |
+| `website/booth.html` + `website/assets/booth/` | Customer app (built from `src/web/booth` with `npm run build:web`), copied into the website repo |
+
+## Customer app (Phase 5)
+
+- The booth publishes a catalog: chosen designs (layout + artwork) and sticker packs. Their images go to the public
+  bucket `photobooth-app` (they are decorations, never photos). The function only accepts catalog image links that
+  point to this booth's own folder in that bucket.
+- A Session Pass is a random token (in the QR, after `#`) plus a 6-character code for typing. The cloud stores the
+  token's SHA-256, the code (unique while unused) and the design. Passes last 7 days; at most 300 new passes per
+  10 minutes across all guests.
+- Looking up a pass by code needs the booth key, so codes cannot be tried from the internet. After the session the
+  upload marks the pass used and links it to the session, so the guest's pass page shows the photo.
 
 ## Privacy and limits
 

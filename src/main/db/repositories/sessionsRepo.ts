@@ -68,13 +68,14 @@ export class SessionsRepo {
     photoCount: number;
     productId: string | null;
     priceCentavos: number | null;
+    passTokenHash?: string | null;
     at: string;
   }): void {
     this.db.run(
       `INSERT INTO sessions (id, short_code, booth_id, mode, event_id, location_name, status, session_config_json, started_at,
-         template_id, template_version_id, photo_count, product_id, price_centavos)
-       VALUES (?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?, ?, ?, ?, ?)`,
-      [r.id, r.shortCode, r.boothId, r.mode, r.eventId, r.locationName, r.configJson, r.at, r.templateId, r.templateVersionId, r.photoCount, r.productId, r.priceCentavos]
+         template_id, template_version_id, photo_count, product_id, price_centavos, pass_token_hash)
+       VALUES (?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [r.id, r.shortCode, r.boothId, r.mode, r.eventId, r.locationName, r.configJson, r.at, r.templateId, r.templateVersionId, r.photoCount, r.productId, r.priceCentavos, r.passTokenHash ?? null]
     );
   }
 

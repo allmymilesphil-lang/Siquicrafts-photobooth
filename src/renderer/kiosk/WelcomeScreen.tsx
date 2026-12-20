@@ -44,10 +44,12 @@ export function WelcomeScreen({
             <Icon name="camera" size={preview ? 14 : 34} />
             Start photo session
           </button>
-          <button type="button" className="kbtn kbtn--secondary" onClick={onScan} tabIndex={preview ? -1 : 0}>
-            <Icon name="qrScan" size={preview ? 14 : 34} />
-            Scan Session Pass
-          </button>
+          {(onScan || preview) && (
+            <button type="button" className="kbtn kbtn--secondary" onClick={onScan} tabIndex={preview ? -1 : 0}>
+              <Icon name="qrScan" size={preview ? 14 : 34} />
+              Scan Session Pass
+            </button>
+          )}
         </div>
       </div>
       <WaveAccent className="welcome__wave" color="var(--k-primary)" />

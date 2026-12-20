@@ -1,0 +1,10 @@
+.capp__row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.capp__list { display: flex; flex-direction: column; }
+.capp__item { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--color-border); }
+.capp__item:last-child { border-bottom: 0; }
+.capp__item.is-off { opacity: 0.6; }
+.capp__thumb { width: 34px; height: 72px; border-radius: 6px; overflow: hidden; background: var(--sqc-sand-2, #f6efe3); flex: none; }
+.capp__thumb img { width: 100%; height: 100%; object-fit: cover; }
+.capp__name { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.capp__item .toggle { flex: none; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

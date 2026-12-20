@@ -1,13 +1,35 @@
 // End-to-end test for Phase 2: template library, editor, rendering, versions, import/export, event assignment.
 // Native file dialogs are replaced by SQC_E2E_* environment variables (see src/main/main.ts).
-import { _electron as electron } from 'playwright-core';
+import { _electron as electron, chromium } from 'playwright-core';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { startFakeCloud } from './fakeCloud.mjs';
 
 const cloud = await startFakeCloud();
+// The customer app (cloud/website, built by `npm run build:web`) served locally, talking to the fake cloud.
+// Shared website files (shop.css, images) come from a checkout of the website repo when SQC_E2E_WEBSITE_DIR is set.
+const web = createServer((req, res) => {
+  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/+/, '') || 'booth.html';
+  if (path.includes('..')) return res.writeHead(400).end();
+  if (path === 'assets/config.js') {
+    res.writeHead(200, { 'Content-Type': 'text/javascript' });
+    return res.end(`window.SHOP = { supabaseUrl: ${JSON.stringify(cloud.url)}, supabaseKey: 'test-publishable-key' };`);
+  }
+  const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2', woff: 'font/woff' };
+  for (const dir of [join(process.cwd(), 'cloud/website'), process.env.SQC_E2E_WEBSITE_DIR].filter(Boolean)) {
+    const f = join(dir, path);
+    if (existsSync(f)) {
+      res.writeHead(200, { 'Content-Type': types[path.split('.').pop()] ?? 'application/octet-stream' });
+      return res.end(readFileSync(f));
+    }
+  }
+  res.writeHead(404).end();
+});
+await new Promise((r) => web.listen(0, '127.0.0.1', r));
+const webUrl = `http://127.0.0.1:${web.address().port}`;
 const shots = join(process.cwd(), 'tests/e2e/screenshots');
 mkdirSync(shots, { recursive: true });
 const userData = mkdtempSync(join(tmpdir(), 'sqc-e2e-tpl-'));
@@ -493,8 +515,139 @@ try {
   await dlg3.getByRole('button', { name: 'Close' }).click();
   step('QR delivery: uploaded with token hash only, QR in admin, online copy removed with the photos');
 
+
+  // Phase 5 customer app: publish a design, a guest designs it on a phone, the booth loads it from the pass code
+  await navTo('Customer App');
+  await page.getByRole('heading', { name: 'Customer App' }).waitFor();
+  await page.getByLabel('App address').fill(`${webUrl}/booth`);
+  await page.getByRole('button', { name: 'Save address' }).click();
+  await toast('App address saved');
+  await page.getByRole('switch', { name: 'Show DEMO Paliton Sunset Strip in the app' }).evaluate((el) => el.click());
+  await page.locator('.capp__item', { hasText: 'DEMO Paliton Sunset Strip' }).getByText('In the app', { exact: true }).first().waitFor();
+  const packSwitch = page.getByRole('switch', { name: 'Show DEMO Party in the app' });
+  for (let i = 0; i < 50 && !(await packSwitch.isEnabled()); i++) await page.waitForTimeout(100);
+  await packSwitch.evaluate((el) => el.click()); // a toast can cover the switch
+  await page.locator('.capp__item', { hasText: 'DEMO Party' }).getByText('In the app', { exact: true }).first().waitFor();
+  await page.getByRole('button', { name: 'Publish to the app' }).click();
+  await toast('Customer app updated');
+  await page.getByText(/Last published/).waitFor();
+  await page.waitForTimeout(300);
+  await shot('50-customer-app');
+  assert.equal(cloud.state.catalogs.size, 1);
+  const published = [...cloud.state.catalogs.values()][0].catalog;
+  assert.deepEqual(published.templates.map((t) => t.name), ['DEMO Paliton Sunset Strip']);
+  assert.ok(cloud.state.assets.size >= 2, 'design and sticker images uploaded');
+  assert.ok(!JSON.stringify(published).includes('data:image/'), 'catalog holds links, not embedded images');
+  step('customer app: design and sticker pack published');
+
+  // The guest's phone. Uses the preinstalled Chromium when there is one; otherwise the pass is made over HTTP.
+  const chromePath = process.env.SQC_E2E_CHROMIUM ?? '/opt/pw-browsers/chromium';
+  let passCode;
+  let passToken;
+  const designedOnPhone = existsSync(chromePath);
+  if (designedOnPhone) {
+    const browser = await chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] });
+    const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const pshot = (name) => phone.screenshot({ path: join(shots, `${name}.png`) });
+    await phone.goto(`${webUrl}/booth.html`);
+    await phone.getByRole('heading', { name: 'Design your photo strip before your turn' }).waitFor();
+    await pshot('51-app-home');
+    await phone.getByRole('button', { name: 'Start my design' }).click();
+    await phone.getByRole('heading', { name: 'Choose your design' }).waitFor();
+    await phone.locator('.design img').first().waitFor();
+    await pshot('52-app-choose');
+    await phone.getByRole('button', { name: /DEMO Paliton Sunset Strip/ }).click();
+    await phone.getByRole('heading', { name: 'Make it yours' }).waitFor();
+    await phone.locator('canvas[aria-label="Preview of your photo strip"]').waitFor();
+    await phone.getByRole('button', { name: 'Add Sun sticker' }).click().catch(async () => {
+      await phone.getByRole('group', { name: 'Stickers' }).getByRole('button').first().click();
+    });
+    await phone.getByRole('group', { name: 'Selected sticker' }).getByRole('button', { name: 'Looks good' }).click();
+    await phone.getByRole('button', { name: 'DEMO Party' }).click();
+    await phone.getByRole('button', { name: 'Add demo sticker sticker' }).click();
+    await phone.getByRole('button', { name: 'Looks good' }).click();
+    const nameBox = phone.getByLabel('Your name (optional)');
+    if (await nameBox.count()) await nameBox.fill('Ana');
+    await phone.waitForTimeout(400);
+    await pshot('53-app-editor');
+    await phone.getByRole('button', { name: 'Save and get my pass' }).click();
+    await phone.getByRole('heading', { name: 'Your Session Pass' }).waitFor();
+    await phone.getByRole('img', { name: 'Session Pass QR code' }).waitFor();
+    passCode = (await phone.locator('.pass__code .code').textContent()).trim();
+    passToken = /#p=([A-Za-z0-9_-]+)/.exec(phone.url())[1];
+    await phone.waitForTimeout(400);
+    await pshot('54-app-pass');
+    await browser.close();
+  } else {
+    console.log('  (no Chromium found for the phone; making the pass over HTTP)');
+    const r = await fetch(`${cloud.url}/functions/v1/photobooth/pass`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ design: { templateId: published.templates[0].id, customerName: 'Ana', personalMessage: '', showDate: true, color: null, filter: 'none', stickers: [] } })
+    }).then((x) => x.json());
+    passCode = r.code;
+    passToken = r.token;
+  }
+  assert.match(passCode, /^[A-Z2-9]{6}$/);
+  assert.equal(cloud.state.passes.length, 1);
+  assert.ok(!JSON.stringify(cloud.state.passes).includes(passToken), 'cloud keeps only the pass token hash');
+  step(`customer app: guest saved a design, Session Pass ${passCode}`);
+
+  await navTo('Launch Photo Booth');
+  const kp3 = app.waitForEvent('window');
+  await page.getByRole('button', { name: 'Launch Photo Booth' }).click();
+  const kiosk3 = await kp3;
+  await kiosk3.getByRole('button', { name: /Scan Session Pass/ }).click();
+  await kiosk3.getByRole('heading', { name: 'Scan your Session Pass' }).waitFor();
+  await kiosk3.getByRole('button', { name: /Type my pass code/ }).click();
+  const codeBox = kiosk3.getByRole('dialog', { name: /Pass code/ }).locator('input');
+  await codeBox.fill('ZZZZZZ');
+  await kiosk3.getByRole('button', { name: 'Done', exact: true }).click();
+  await kiosk3.getByRole('alert').waitFor();
+  await kiosk3.screenshot({ path: join(shots, '55-kiosk-pass-scan.png') });
+  await kiosk3.getByRole('button', { name: /Type my pass code/ }).click();
+  await codeBox.fill(passCode);
+  await kiosk3.getByRole('button', { name: 'Done', exact: true }).click();
+  await kiosk3.getByRole('alert').waitFor({ state: 'hidden' });
+  // The pass chose the strip design, so only the strip product fits and the camera opens straight away.
+  await kiosk3.getByRole('button', { name: 'Start', exact: true }).or(kiosk3.getByRole('alert')).first().waitFor({ timeout: 30_000 });
+  if (await kiosk3.getByRole('alert').isVisible()) throw new Error(`pass refused: ${await kiosk3.getByRole('alert').textContent()}`);
+  await kiosk3.getByRole('button', { name: 'Start', exact: true }).click();
+  await kiosk3
+    .getByRole('heading', { name: 'Make it yours' })
+    .waitFor({ timeout: 90_000 })
+    .catch(async (e) => {
+      await kiosk3.screenshot({ path: join(shots, 'failure-kiosk-pass.png') });
+      throw e;
+    });
+  await kiosk3.waitForTimeout(500);
+  await kiosk3.screenshot({ path: join(shots, '56-kiosk-pass-design.png') });
+  const placed = Number(await kiosk3.locator('canvas[data-sticker-count]').first().getAttribute('data-sticker-count'));
+  if (designedOnPhone) assert.ok(placed >= 3, `stickers from the phone design are on the strip (got ${placed})`);
+  await kiosk3.getByRole('button', { name: 'Finish' }).click();
+  await kiosk3.getByRole('heading', { name: 'All done!' }).waitFor({ timeout: 60_000 });
+  const code3 = (await kiosk3.locator('.done__code strong').textContent()).trim();
+  await kiosk3.getByRole('button', { name: 'Finish' }).click();
+  await kiosk3.getByRole('button', { name: /Start photo session/i }).waitFor();
+  for (let i = 0; i < 5; i++) await kiosk3.getByRole('button', { name: 'Staff' }).dispatchEvent('pointerdown');
+  await kiosk3.getByRole('button', { name: /Forgot PIN/ }).click();
+  const kclosed3 = kiosk3.waitForEvent('close');
+  await kiosk3.getByLabel('Username').fill('owner');
+  await kiosk3.getByLabel('Password').fill('demo-password-123');
+  await kiosk3.getByRole('button', { name: 'Exit to admin' }).click();
+  await kclosed3;
+  const pass = cloud.state.passes[0];
+  for (let i = 0; i < 50 && !pass.usedAt; i++) await page.waitForTimeout(200);
+  assert.ok(pass.usedAt, 'pass marked used after the photo upload');
+  const got = await fetch(`${cloud.url}/functions/v1/photobooth/pass?t=${passToken}`).then((x) => x.json());
+  assert.equal(got.status, 'used');
+  assert.equal(got.photo.status, 'ready');
+  assert.equal(got.photo.shortCode, code3);
+  step(`customer app: booth loaded pass ${passCode} by code (wrong code refused), session ${code3} linked to the pass, ${placed} stickers placed`);
+
   await app.close();
   await cloud.close();
+  web.close();
   console.log('E2E templates test passed.');
 } catch (e) {
   console.error('E2E FAILED:', e);
@@ -503,5 +656,6 @@ try {
   } catch {}
   await app.close().catch(() => {});
   await cloud.close().catch(() => {});
+  web.close();
   process.exit(1);
 }

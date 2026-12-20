@@ -57,6 +57,7 @@ export const NAV: NavItem[] = [
     summary: 'Photo Collection QR codes and Session Passes.',
     planned: ['Opaque, expiring QR tokens (no personal data inside codes)', 'Mobile-friendly download page for walk-in customers', 'Session Pass scanning for the future customer app (Phase 5)']
   },
+  { path: '/customer-app', label: 'Customer App', icon: 'qr', phase: 4, summary: 'Designs and stickers guests can use on the website' },
   {
     path: '/customers',
     label: 'Customer Management',

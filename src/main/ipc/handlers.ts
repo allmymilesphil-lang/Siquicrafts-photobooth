@@ -145,6 +145,10 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
       return files.length ? changed(c.stickers.importFiles(i.id, files, actor())) : null;
     },
     'stickers:remove': (i: In<'stickers:remove'>) => changed(c.stickers.removeSticker(i.id, actor())),
+    'customerApp:status': () => c.customerApp.status(),
+    'customerApp:setInApp': (i: In<'customerApp:setInApp'>) => changed(c.customerApp.setInApp(i.kind, i.id, i.inApp, actor())),
+    'customerApp:publish': async () => changed(await c.customerApp.publish(actor())),
+    'kiosk:claimPass': (i: In<'kiosk:claimPass'>) => c.customerApp.claim(i),
     'products:list': (i: In<'products:list'>) => c.products.list(i.includeArchived),
     'products:save': (i: In<'products:save'>) => changed(c.products.save(i.id, i.input, actor())),
     'products:setStatus': (i: In<'products:setStatus'>) => changed(c.products.setStatus(i.id, i.status, actor())),
@@ -178,6 +182,7 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
         kind: p.kind,
         priceCentavos: p.priceCentavos,
         copies: p.copies,
+        formatId: p.formatId,
         formatName: p.formatName
       }));
     },
@@ -191,12 +196,13 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
         .map((t) => ({
         id: t.id,
         name: t.name,
+        formatId: t.formatId,
         formatName: t.formatName,
         previewUrl: t.previewUrl,
         photoSlots: t.photoSlots
       }));
     },
-    'kiosk:startSession': (i: In<'kiosk:startSession'>) => changed(c.sessions.start(i.templateId, i.productId)),
+    'kiosk:startSession': (i: In<'kiosk:startSession'>) => changed(c.sessions.start(i.templateId, i.productId, c.customerApp.checkClaimed(i.passTokenHash))),
     'kiosk:savePhoto': (i: In<'kiosk:savePhoto'>) => c.sessions.savePhoto(i.sessionId, i.captureIndex, i.data),
     'cloud:status': () => c.delivery.status(),
     'cloud:connect': async (i: In<'cloud:connect'>) => changed(await c.delivery.connect(i, actor())),

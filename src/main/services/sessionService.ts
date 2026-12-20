@@ -56,7 +56,8 @@ export class SessionService {
 
   /* ---------------- Kiosk ---------------- */
 
-  start(templateId: string, productId: string | null = null): StartedSession {
+  /** `passTokenHash`: set when the guest scanned a Session Pass (already checked by the customer app service). */
+  start(templateId: string, productId: string | null = null, passTokenHash: string | null = null): StartedSession {
     const cfg = this.kiosk.config();
     const allowed = this.templates.available({ mode: cfg.mode, eventId: cfg.eventId });
     if (!allowed.some((t) => t.id === templateId)) throw new AppError('VALIDATION', 'This design is not available right now');
@@ -89,6 +90,7 @@ export class SessionService {
         photoCount: captureOrder.length,
         productId: product?.id ?? null,
         priceCentavos: product?.priceCentavos ?? null,
+        passTokenHash,
         at
       });
       this.repos.audit.record({ actorUserId: null, action: 'sessions.start', entityType: 'session', entityId: id, details: { template: t.id } });

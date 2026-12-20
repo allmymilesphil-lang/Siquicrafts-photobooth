@@ -8,6 +8,16 @@
 //   POST /photobooth/usage     Booth key. Deletes expired photos, returns storage used and the cap.
 //   GET  /photobooth/photo?t=  Public. Token from the QR code. Returns a short-lived download link, never a list.
 //
+// Customer app (Phase 5):
+//   GET  /photobooth/app/catalog  Public. Designs and sticker packs the booth published (no photos, no personal data).
+//   POST /photobooth/app/assets   Booth key. Body { sha256: [] }. Which published images are missing.
+//   POST /photobooth/app/asset    Booth key. Body { sha256, mime, data (base64) }. Stores a design or sticker image.
+//   POST /photobooth/app/catalog  Booth key. Body { catalog }. Replaces this booth's catalog.
+//   POST /photobooth/pass         Public. Body { design }. Creates a Session Pass; returns its token and code once.
+//   PUT  /photobooth/pass         Public. Body { token, design }. Changes the design before it is used.
+//   GET  /photobooth/pass?t=      Public. The pass's design and, after the session, its download link.
+//   POST /photobooth/pass/claim   Booth key. Body { token } or { code }. Returns the design to the booth.
+//
 // Customer photos are private: the bucket has no public access and no storage policies; links are signed for
 // 10 minutes and only issued for an unexpired token whose hash matches.
 import postgres from 'npm:postgres@3.4.5';
@@ -18,6 +28,14 @@ const BUCKET = 'photobooth-deliveries';
 const MAX_JPEG_BYTES = 3 * 1024 * 1024;
 const MAX_EXPIRY_DAYS = 90;
 const LINK_SECONDS = 600;
+const APP_BUCKET = 'photobooth-app';
+const PASS_DAYS = 7;
+const MAX_ASSET_BYTES = 5 * 1024 * 1024;
+const MAX_CATALOG_CHARS = 2_000_000;
+const MAX_DESIGN_CHARS = 20_000;
+/** At most this many new passes in 10 minutes, across everyone (keeps the free plan safe from abuse). */
+const PASS_BURST = 300;
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 function firstKey(jsonVar: string, legacyVar: string): string {
   try {
@@ -40,7 +58,7 @@ function adminHeaders(extra: Record<string, string> = {}): Record<string, string
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
   'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-booth-key, x-client-info'
 };
 const json = (body: unknown, status = 200) =>
@@ -147,6 +165,11 @@ async function upload(req: Request): Promise<Response> {
     values (${id}, ${booth.id}, ${b.sessionId}, ${b.shortCode}, ${b.tokenHash}, ${path}, ${bytes.length}, ${expires}, now())
     on conflict (booth_id, session_id) do update set object_path = excluded.object_path, bytes = excluded.bytes,
       token_hash = excluded.token_hash, expires_at = excluded.expires_at, uploaded_at = now()`;
+  if (isHex64(b.passTokenHash)) {
+    // The guest's Session Pass now shows this session's photo in the app.
+    await sql`update photobooth.passes set used_at = coalesce(used_at, now()), session_id = ${b.sessionId}, booth_id = ${booth.id}
+      where token_hash = ${b.passTokenHash} and (booth_id is null or booth_id = ${booth.id})`;
+  }
   return json({ ok: true, ...(await usage()) });
 }
 
@@ -199,6 +222,208 @@ async function photo(url: URL): Promise<Response> {
   });
 }
 
+
+/* ---------------- Customer app (Phase 5) ---------------- */
+
+const publicUrl = (path: string) => `${SUPABASE_URL}/storage/v1/object/public/${APP_BUCKET}/${path}`;
+
+async function latestCatalog(): Promise<{ boothId: string; catalog: Record<string, unknown> } | null> {
+  const rows = await sql`select c.booth_id, c.catalog from photobooth.catalogs c join photobooth.booths b on b.id = c.booth_id
+    where b.revoked_at is null order by c.published_at desc limit 1`;
+  return rows[0] ? { boothId: rows[0].booth_id as string, catalog: rows[0].catalog as Record<string, unknown> } : null;
+}
+
+async function appCatalog(): Promise<Response> {
+  const c = await latestCatalog();
+  if (!c) return json({ catalog: null });
+  return new Response(JSON.stringify({ catalog: c.catalog }), {
+    headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' }
+  });
+}
+
+async function appAssets(req: Request): Promise<Response> {
+  const booth = await boothFromKey(req);
+  if (!booth) return fail(401, 'booth_not_connected', 'This booth is not connected.');
+  const b = (await req.json().catch(() => null)) as { sha256?: unknown } | null;
+  const list = Array.isArray(b?.sha256) ? (b!.sha256 as unknown[]).filter(isHex64).slice(0, 500) : [];
+  const rows = list.length ? await sql`select sha256, object_path from photobooth.app_assets where booth_id = ${booth.id} and sha256 in ${sql(list)}` : [];
+  const have = new Map(rows.map((r) => [r.sha256 as string, publicUrl(r.object_path as string)]));
+  return json({ missing: list.filter((x) => !have.has(x)), urls: Object.fromEntries(have) });
+}
+
+async function appAsset(req: Request): Promise<Response> {
+  const booth = await boothFromKey(req);
+  if (!booth) return fail(401, 'booth_not_connected', 'This booth is not connected.');
+  const b = (await req.json().catch(() => null)) as { sha256?: unknown; mime?: unknown; data?: unknown } | null;
+  if (!b || !isHex64(b.sha256) || (b.mime !== 'image/png' && b.mime !== 'image/jpeg') || typeof b.data !== 'string') return fail(400, 'invalid', 'Image is missing.');
+  let bytes: Uint8Array;
+  try {
+    bytes = b64ToBytes(b.data);
+  } catch {
+    return fail(400, 'invalid', 'Image data is damaged.');
+  }
+  const png = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+  const jpg = bytes[0] === 0xff && bytes[1] === 0xd8;
+  if (bytes.length > MAX_ASSET_BYTES || (b.mime === 'image/png' ? !png : !jpg)) return fail(400, 'invalid', 'Only PNG or JPEG images up to 5 MB.');
+  const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((x) => x.toString(16).padStart(2, '0')).join('');
+  if (digest !== b.sha256) return fail(400, 'invalid', 'Image check failed. Please try again.');
+  const [u] = await sql`select coalesce(sum(bytes), 0)::bigint as used from photobooth.app_assets`;
+  const [c] = await sql`select app_assets_cap_bytes from photobooth.settings where id = 1`;
+  if (Number(u.used) + bytes.length > Number(c?.app_assets_cap_bytes ?? 104857600)) return fail(507, 'storage_full', 'Storage for app designs is full.');
+  const path = `booth/${booth.id}/${b.sha256}.${b.mime === 'image/png' ? 'png' : 'jpg'}`;
+  const up = await fetch(`${SUPABASE_URL}/storage/v1/object/${APP_BUCKET}/${path}`, {
+    method: 'POST',
+    headers: adminHeaders({ 'Content-Type': b.mime, 'x-upsert': 'true', 'Cache-Control': 'public, max-age=31536000, immutable' }),
+    body: bytes
+  });
+  if (!up.ok) return fail(502, 'storage_error', 'The image could not be stored. Please try again.');
+  await sql`insert into photobooth.app_assets (booth_id, sha256, object_path, bytes) values (${booth.id}, ${b.sha256}, ${path}, ${bytes.length})
+    on conflict (booth_id, sha256) do update set object_path = excluded.object_path, bytes = excluded.bytes`;
+  return json({ url: publicUrl(path) });
+}
+
+async function appPublish(req: Request): Promise<Response> {
+  const booth = await boothFromKey(req);
+  if (!booth) return fail(401, 'booth_not_connected', 'This booth is not connected.');
+  const raw = await req.text();
+  if (raw.length > MAX_CATALOG_CHARS) return fail(413, 'too_large', 'Too many designs to publish at once.');
+  const b = (() => {
+    try {
+      return JSON.parse(raw) as { catalog?: Record<string, unknown> };
+    } catch {
+      return null;
+    }
+  })();
+  const cat = b?.catalog;
+  if (!cat || cat.version !== 1 || !Array.isArray(cat.templates)) return fail(400, 'invalid', 'The design list is not valid.');
+  // Only images this booth published may be referenced, so the catalog cannot point guests elsewhere.
+  const prefix = `${SUPABASE_URL}/storage/v1/object/public/${APP_BUCKET}/booth/${booth.id}/`;
+  const urls: string[] = [];
+  const walk = (v: unknown, key = ''): void => {
+    if (typeof v === 'string' && (key === 'url' || key === 'previewUrl' || key === 'asset')) urls.push(v);
+    else if (Array.isArray(v)) v.forEach((x) => walk(x, key === 'assetUrls' ? 'asset' : ''));
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, key === 'assetUrls' ? 'asset' : k);
+  };
+  walk(cat);
+  if (urls.some((u) => !u.startsWith(prefix))) return fail(400, 'invalid', 'The design list points to images that were not published.');
+  await sql`insert into photobooth.catalogs (booth_id, catalog, published_at) values (${booth.id}, ${sql.json(cat)}, now())
+    on conflict (booth_id) do update set catalog = excluded.catalog, published_at = now()`;
+  return json({ ok: true, publishedAt: new Date().toISOString() });
+}
+
+/** Light shape check; the booth checks the design fully against its own design rules when the pass is scanned. */
+function checkDesign(d: unknown, catalog: Record<string, unknown> | null): string | null {
+  if (!d || typeof d !== 'object') return 'Design is missing.';
+  const x = d as Record<string, unknown>;
+  if (JSON.stringify(x).length > MAX_DESIGN_CHARS) return 'Design is too large.';
+  if (typeof x.templateId !== 'string') return 'Choose a design.';
+  const templates = (catalog?.templates ?? []) as { id: string }[];
+  if (!templates.some((t) => t.id === x.templateId)) return 'This design is no longer available. Please choose another one.';
+  if (x.stickers !== undefined && (!Array.isArray(x.stickers) || x.stickers.length > 13)) return 'Too many stickers.';
+  for (const k of ['customerName', 'personalMessage']) if (x[k] !== undefined && (typeof x[k] !== 'string' || (x[k] as string).length > 160)) return 'Text is too long.';
+  return null;
+}
+
+function randomCode(): string {
+  const b = crypto.getRandomValues(new Uint8Array(6));
+  return [...b].map((v) => CODE_ALPHABET[v % CODE_ALPHABET.length]).join('');
+}
+function randomToken(): string {
+  const b = crypto.getRandomValues(new Uint8Array(18));
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function purgePasses(): Promise<void> {
+  await sql`delete from photobooth.passes where expires_at < now() - interval '1 day'`;
+}
+
+async function createPass(req: Request): Promise<Response> {
+  const b = (await req.json().catch(() => null)) as { design?: unknown } | null;
+  const cat = await latestCatalog();
+  const err = checkDesign(b?.design, cat?.catalog ?? null);
+  if (err) return fail(400, 'invalid', err);
+  const [n] = await sql`select count(*)::int as n from photobooth.passes where created_at > now() - interval '10 minutes'`;
+  if (Number(n.n) >= PASS_BURST) return fail(429, 'busy', 'Many guests are designing right now. Please try again in a few minutes.');
+  await purgePasses();
+  const token = randomToken();
+  const expires = new Date(Date.now() + PASS_DAYS * 86400_000);
+  for (let i = 0; i < 8; i++) {
+    const code = randomCode();
+    try {
+      await sql`insert into photobooth.passes (token_hash, code, design, expires_at) values (${await sha256Hex(token)}, ${code}, ${sql.json(b!.design as Record<string, unknown>)}, ${expires})`;
+      return json({ token, code, expiresAt: expires.toISOString() });
+    } catch (e) {
+      if (!String(e).includes('passes_active_code_idx')) throw e;
+    }
+  }
+  return fail(503, 'busy', 'Please try again.');
+}
+
+async function updatePass(req: Request): Promise<Response> {
+  const b = (await req.json().catch(() => null)) as { token?: unknown; design?: unknown } | null;
+  if (!b || typeof b.token !== 'string' || !/^[A-Za-z0-9_-]{20,64}$/.test(b.token)) return fail(404, 'not_found', 'This pass is not valid.');
+  const cat = await latestCatalog();
+  const err = checkDesign(b.design, cat?.catalog ?? null);
+  if (err) return fail(400, 'invalid', err);
+  const rows = await sql`update photobooth.passes set design = ${sql.json(b.design as Record<string, unknown>)}, updated_at = now()
+    where token_hash = ${await sha256Hex(b.token)} and used_at is null and expires_at > now() returning expires_at`;
+  if (!rows[0]) return fail(409, 'locked', 'This pass was already used or has expired.');
+  return json({ ok: true, expiresAt: rows[0].expires_at });
+}
+
+/** Signed download link for a session's photo (same rules as /photo). */
+async function photoFor(boothId: string | null, sessionId: string | null): Promise<Record<string, unknown> | null> {
+  if (!boothId || !sessionId) return null;
+  const rows = await sql`select id, short_code, object_path, expires_at, uploaded_at, deleted_at from photobooth.deliveries where booth_id = ${boothId} and session_id = ${sessionId}`;
+  const d = rows[0];
+  if (!d || !d.uploaded_at) return { status: 'not_ready' };
+  if (d.deleted_at || new Date(d.expires_at as string).getTime() < Date.now()) return { status: 'expired' };
+  const name = `SiquiCrafts-${d.short_code}.jpg`;
+  const s = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/${BUCKET}/${d.object_path}`, {
+    method: 'POST',
+    headers: adminHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ expiresIn: LINK_SECONDS })
+  });
+  if (!s.ok) return { status: 'not_ready' };
+  const { signedURL } = (await s.json()) as { signedURL: string };
+  const view = `${SUPABASE_URL}/storage/v1${signedURL}`;
+  return { status: 'ready', shortCode: d.short_code, expiresAt: d.expires_at, viewUrl: view, downloadUrl: `${view}&download=${encodeURIComponent(name)}`, fileName: name };
+}
+
+async function getPass(url: URL): Promise<Response> {
+  const t = url.searchParams.get('t') ?? '';
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(t)) return fail(404, 'not_found', 'This pass is not valid.');
+  const rows = await sql`select code, design, expires_at, claimed_at, booth_id, session_id, used_at from photobooth.passes where token_hash = ${await sha256Hex(t)}`;
+  const p = rows[0];
+  if (!p) return fail(404, 'not_found', 'This pass is not valid.');
+  if (!p.used_at && new Date(p.expires_at as string).getTime() < Date.now()) return json({ status: 'expired' });
+  return json({
+    status: p.used_at ? 'used' : 'ready',
+    code: p.code,
+    design: p.design,
+    expiresAt: p.expires_at,
+    photo: p.used_at ? await photoFor(p.booth_id as string | null, p.session_id as string | null) : null
+  });
+}
+
+async function claimPass(req: Request): Promise<Response> {
+  const booth = await boothFromKey(req);
+  if (!booth) return fail(401, 'booth_not_connected', 'This booth is not connected.');
+  const b = (await req.json().catch(() => null)) as { token?: unknown; code?: unknown } | null;
+  let rows;
+  if (typeof b?.token === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(b.token)) {
+    rows = await sql`select id, token_hash, design, expires_at, used_at from photobooth.passes where token_hash = ${await sha256Hex(b.token)}`;
+  } else if (typeof b?.code === 'string' && /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/.test(b.code)) {
+    rows = await sql`select id, token_hash, design, expires_at, used_at from photobooth.passes where code = ${b.code} and used_at is null`;
+  } else return fail(404, 'not_found', 'Pass not found.');
+  const p = rows[0];
+  if (!p) return fail(404, 'not_found', 'Pass not found.');
+  if (p.used_at) return fail(409, 'used', 'This pass was already used.');
+  if (new Date(p.expires_at as string).getTime() < Date.now()) return fail(410, 'expired', 'This pass has expired.');
+  await sql`update photobooth.passes set claimed_at = now(), booth_id = ${booth.id} where id = ${p.id}`;
+  return json({ tokenHash: p.token_hash, design: p.design });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const url = new URL(req.url);
@@ -209,6 +434,14 @@ Deno.serve(async (req) => {
     if (req.method === 'POST' && route === '/upload') return await upload(req);
     if (req.method === 'POST' && route === '/revoke') return await revoke(req);
     if (req.method === 'POST' && route === '/usage') return await boothUsage(req);
+    if (req.method === 'GET' && route === '/app/catalog') return await appCatalog();
+    if (req.method === 'POST' && route === '/app/assets') return await appAssets(req);
+    if (req.method === 'POST' && route === '/app/asset') return await appAsset(req);
+    if (req.method === 'POST' && route === '/app/catalog') return await appPublish(req);
+    if (req.method === 'POST' && route === '/pass') return await createPass(req);
+    if (req.method === 'PUT' && route === '/pass') return await updatePass(req);
+    if (req.method === 'GET' && route === '/pass') return await getPass(url);
+    if (req.method === 'POST' && route === '/pass/claim') return await claimPass(req);
     return fail(404, 'not_found', 'Not found');
   } catch (e) {
     console.error(e);

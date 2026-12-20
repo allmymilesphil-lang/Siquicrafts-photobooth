@@ -109,6 +109,16 @@ export class DeliveryService {
     return this.status();
   }
 
+  /** Cloud address and this booth's key, for other cloud features (customer app). Null when not connected. */
+  access(): { target: CloudTarget; key: string } | null {
+    const key = this.key();
+    return key ? { target: this.target(), key } : null;
+  }
+
+  get cloud(): CloudClient {
+    return this.client;
+  }
+
   private key(): string | null {
     const link = this.repos.delivery.link();
     if (!link) return null;
@@ -277,7 +287,7 @@ export class DeliveryService {
       return true;
     }
     try {
-      const u = await this.client.upload(t, key, { sessionId: d.session_id, shortCode: d.short_code, tokenHash: d.token_hash, expiresAt: d.expires_at, jpeg });
+      const u = await this.client.upload(t, key, { sessionId: d.session_id, shortCode: d.short_code, tokenHash: d.token_hash, expiresAt: d.expires_at, jpeg, passTokenHash: d.pass_token_hash });
       const now = at();
       this.repos.delivery.setStatus(d.session_id, 'uploaded', { at: now, uploadedAt: now, incAttempt: true });
       this.repos.delivery.noteContact(now, null, { used: u.usedBytes, cap: u.capBytes });

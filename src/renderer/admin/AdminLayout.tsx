@@ -16,6 +16,7 @@ import { TemplateEditorPage } from './templates/TemplateEditorPage';
 import { DevicesPage } from './devices/DevicesPage';
 import { ProductsPage } from './production/ProductsPage';
 import { StickersPage } from './stickers/StickersPage';
+import { CustomerAppPage } from './customerApp/CustomerAppPage';
 import { PrintManagerPage } from './production/PrintManagerPage';
 import { DeliveryPage } from './production/DeliveryPage';
 import { GalleryPage, SessionsPage } from './sessions/SessionsPage';
@@ -95,6 +96,7 @@ export function AdminLayout() {
             <Route path="/devices" element={<DevicesPage />} />
             <Route path="/products" element={<ProductsPage />} />
             <Route path="/stickers" element={<StickersPage />} />
+            <Route path="/customer-app" element={<CustomerAppPage />} />
             <Route path="/print" element={<PrintManagerPage />} />
             <Route path="/delivery" element={<DeliveryPage />} />
             {NAV.filter((n) => n.phase > 4).map((n) => (

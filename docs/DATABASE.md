@@ -86,3 +86,11 @@ galleries show exactly what was produced even after a template is edited.
 ## Sticker packs (migration 007)
 
 `sticker_packs` (name unique, `enabled`, order) and `custom_stickers` (pack, `asset_id`, name, order). Sticker images are PNG assets of kind `sticker` (content-addressed like template artwork). Guests place them as `custom:<sticker id>`; the main process only accepts ids from enabled packs. Deleting a pack does not change prints already made, because stickers are part of the saved print image. Built-in island stickers are code (`src/shared/stickers.ts`), not rows.
+
+## Customer app (migration 008)
+
+`templates.in_app` and `sticker_packs.in_app` mark what guests can use in the customer app (designs must also be on
+for Tourist Mode). `sessions.pass_token_hash` links a session to the Session Pass it was started from (only the
+SHA-256 of the pass token; the token itself never reaches the booth's database). `app_published_assets` remembers
+which images (by SHA-256) are already in the cloud's public app bucket, and `app_publish_state` (one row) holds the
+last publish time, the catalog hash and the last error, so the admin page can say when something changed since.

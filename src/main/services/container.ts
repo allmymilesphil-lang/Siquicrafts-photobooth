@@ -15,6 +15,7 @@ import { SessionService } from './sessionService';
 import { DeviceService } from './deviceService';
 import { ProductService } from './productService';
 import { StickerService } from './stickerService';
+import { CustomerAppService } from './customerAppService';
 import { PrintService } from './printService';
 import { randomUUID } from 'node:crypto';
 import { DeliveryService, type SecretBox } from './deliveryService';
@@ -59,6 +60,7 @@ export function createContainer(opts: ContainerOptions) {
     opts.fetch ?? ((url, init) => fetch(url, init))
   );
   sessions.onPhotosDeleted((id) => delivery.photosDeleted(id));
+  const customerApp = new CustomerAppService(repos, settings, templates, stickers, assets, kiosk, delivery);
   return {
     db,
     boothId,
@@ -77,7 +79,8 @@ export function createContainer(opts: ContainerOptions) {
     delivery,
     assets,
     templates,
-    stickers
+    stickers,
+    customerApp
   };
 }
 export type Container = ReturnType<typeof createContainer>;

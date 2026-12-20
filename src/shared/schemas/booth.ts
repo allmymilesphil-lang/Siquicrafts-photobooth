@@ -43,6 +43,8 @@ export interface KioskConfig {
   stickersEnabled: boolean;
   /** Uploaded sticker packs that are turned on (shown after the built-in island stickers). */
   stickerPacks: KioskStickerPack[];
+  /** The customer app is set up (Session Pass scanning shows on the welcome screen). */
+  customerAppEnabled: boolean;
   passportStamp: boolean;
   /** Place shown on the passport stamp: the event name in Event Mode, otherwise the Tourist Mode place. */
   stampPlace: string;

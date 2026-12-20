@@ -3,7 +3,7 @@ import type { Db } from '../sqlite';
 export interface DeliveryRow {
   session_id: string; token: string; token_hash: string; share_path: string | null; share_bytes: number | null;
   expires_at: string; status: string; attempts: number; next_attempt_at: string | null; last_error: string | null;
-  uploaded_at: string | null; created_at: string; updated_at: string; short_code: string;
+  uploaded_at: string | null; created_at: string; updated_at: string; short_code: string; pass_token_hash: string | null;
 }
 export interface CloudLinkRow {
   cloud_booth_id: string; booth_name: string; key_cipher: string; connected_by: string | null; connected_at: string;
@@ -13,7 +13,7 @@ export interface CloudLinkRow {
 export class DeliveryRepo {
   constructor(private db: Db) {}
 
-  private SELECT = 'SELECT d.*, s.short_code FROM deliveries d JOIN sessions s ON s.id = d.session_id';
+  private SELECT = 'SELECT d.*, s.short_code, s.pass_token_hash FROM deliveries d JOIN sessions s ON s.id = d.session_id';
 
   get(sessionId: string): DeliveryRow | undefined {
     return this.db.get<DeliveryRow>(`${this.SELECT} WHERE d.session_id = ?`, [sessionId]);
