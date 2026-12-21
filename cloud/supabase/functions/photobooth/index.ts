@@ -3,7 +3,7 @@
 //
 //   POST /photobooth/register  Owner signs in once from the booth (Supabase Auth user JWT, must be a SiquiCrafts owner).
 //                              Body { name, keyHash }. The booth keeps the key; only its SHA-256 hash is stored.
-//   POST /photobooth/upload    Booth key. Body { sessionId, shortCode, tokenHash, expiresAt, jpeg (base64) }.
+//   POST /photobooth/upload    Booth key. Body { sessionId, shortCode, tokenHash, expiresAt, jpeg (base64), gif? (base64 moving clip) }.
 //   POST /photobooth/revoke    Booth key. Body { sessionId }. Deletes that session's online photo now.
 //   POST /photobooth/usage     Booth key. Deletes expired photos, returns storage used and the cap.
 //   GET  /photobooth/photo?t=  Public. Token from the QR code. Returns a short-lived download link, never a list.
@@ -33,6 +33,10 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 3 });
 const BUCKET = 'photobooth-deliveries';
 const MAX_JPEG_BYTES = 3 * 1024 * 1024;
+/** Optional moving clip (boomerang GIF) stored next to the photo as <id>.gif. */
+const MAX_GIF_BYTES = 4 * 1024 * 1024;
+const clipOf = (jpgPath: string) => jpgPath.replace(/\.jpg$/, '.gif');
+const withClips = (paths: string[]) => paths.flatMap((p) => [p, clipOf(p)]);
 const MAX_EXPIRY_DAYS = 90;
 const LINK_SECONDS = 600;
 const APP_BUCKET = 'photobooth-app';
@@ -109,7 +113,7 @@ async function purgeExpired(): Promise<void> {
   const rows = await sql`select id, object_path from photobooth.deliveries
     where deleted_at is null and expires_at < now() order by expires_at limit 100`;
   if (rows.length === 0) return;
-  await removeObjects(rows.map((r) => r.object_path as string).filter(Boolean));
+  await removeObjects(withClips(rows.map((r) => r.object_path as string).filter(Boolean)));
   await sql`update photobooth.deliveries set deleted_at = now(), bytes = 0 where id in ${sql(rows.map((r) => r.id as string))}`;
 }
 
@@ -162,12 +166,23 @@ async function upload(req: Request): Promise<Response> {
     return fail(400, 'invalid', 'Photo data is damaged.');
   }
   if (bytes.length < 100 || bytes.length > MAX_JPEG_BYTES || bytes[0] !== 0xff || bytes[1] !== 0xd8) return fail(400, 'invalid', 'Only JPEG photos up to 3 MB are accepted.');
+  // The moving clip is a bonus: one that is damaged or too big is skipped and the photo is stored anyway.
+  let gif: Uint8Array | null = null;
+  if (typeof b.gif === 'string' && b.gif.length > 0) {
+    try {
+      const g = b64ToBytes(b.gif);
+      if (g.length > 100 && g.length <= MAX_GIF_BYTES && g[0] === 0x47 && g[1] === 0x49 && g[2] === 0x46 && g[3] === 0x38) gif = g;
+    } catch {
+      gif = null;
+    }
+  }
 
   await purgeExpired();
   const existing = await sql`select id, object_path, bytes, deleted_at from photobooth.deliveries where booth_id = ${booth.id} and session_id = ${b.sessionId}`;
   if (existing[0]?.deleted_at) return fail(410, 'deleted', 'This session was already removed from the cloud.');
   const { usedBytes, capBytes } = await usage();
   const replacing = Number(existing[0]?.bytes ?? 0);
+  if (gif && usedBytes - replacing + bytes.length + gif.length > capBytes) gif = null; // keep room for photos first
   if (usedBytes - replacing + bytes.length > capBytes) return fail(507, 'storage_full', 'Online photo storage is full. Older photos are deleted as they expire.');
 
   const id = (existing[0]?.id as string | undefined) ?? crypto.randomUUID();
@@ -178,8 +193,17 @@ async function upload(req: Request): Promise<Response> {
     body: bytes
   });
   if (!up.ok) return fail(502, 'storage_error', 'The photo could not be stored. The booth will try again.');
+  let stored = bytes.length;
+  if (gif) {
+    const g = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${clipOf(path)}`, {
+      method: 'POST',
+      headers: adminHeaders({ 'Content-Type': 'image/gif', 'x-upsert': 'true', 'Cache-Control': 'no-store' }),
+      body: gif
+    });
+    if (g.ok) stored += gif.length;
+  }
   await sql`insert into photobooth.deliveries (id, booth_id, session_id, short_code, token_hash, object_path, bytes, expires_at, uploaded_at)
-    values (${id}, ${booth.id}, ${b.sessionId}, ${b.shortCode}, ${b.tokenHash}, ${path}, ${bytes.length}, ${expires}, now())
+    values (${id}, ${booth.id}, ${b.sessionId}, ${b.shortCode}, ${b.tokenHash}, ${path}, ${stored}, ${expires}, now())
     on conflict (booth_id, session_id) do update set object_path = excluded.object_path, bytes = excluded.bytes,
       token_hash = excluded.token_hash, expires_at = excluded.expires_at, uploaded_at = now()`;
   if (isHex64(b.passTokenHash)) {
@@ -198,7 +222,7 @@ async function revoke(req: Request): Promise<Response> {
   const rows = await sql`select id, object_path from photobooth.deliveries
     where booth_id = ${booth.id} and session_id = ${b.sessionId} and deleted_at is null`;
   if (rows[0]) {
-    await removeObjects([rows[0].object_path as string].filter(Boolean));
+    await removeObjects(withClips([rows[0].object_path as string].filter(Boolean)));
     await sql`update photobooth.deliveries set deleted_at = now(), bytes = 0 where id = ${rows[0].id}`;
   }
   return json({ ok: true });
@@ -209,6 +233,20 @@ async function boothUsage(req: Request): Promise<Response> {
   if (!booth) return fail(401, 'booth_not_connected', 'This booth is not connected.');
   await purgeExpired();
   return json(await usage());
+}
+
+/** Signed links for the moving clip, or nothing when this session has no clip. */
+async function clipLinks(jpgPath: string, shortCode: string): Promise<Record<string, string>> {
+  const s = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/${BUCKET}/${clipOf(jpgPath)}`, {
+    method: 'POST',
+    headers: adminHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ expiresIn: LINK_SECONDS })
+  });
+  if (!s.ok) return {};
+  const { signedURL } = (await s.json()) as { signedURL: string };
+  const view = `${SUPABASE_URL}/storage/v1${signedURL}`;
+  const name = `SiquiCrafts-${shortCode}-clip.gif`;
+  return { clipUrl: view, clipDownloadUrl: `${view}&download=${encodeURIComponent(name)}`, clipFileName: name };
 }
 
 async function photo(url: URL): Promise<Response> {
@@ -235,7 +273,8 @@ async function photo(url: URL): Promise<Response> {
     expiresAt: d.expires_at,
     viewUrl: view,
     downloadUrl: `${view}&download=${encodeURIComponent(name)}`,
-    fileName: name
+    fileName: name,
+    ...(await clipLinks(d.object_path as string, d.short_code as string))
   });
 }
 
@@ -405,7 +444,7 @@ async function photoFor(boothId: string | null, sessionId: string | null): Promi
   if (!s.ok) return { status: 'not_ready' };
   const { signedURL } = (await s.json()) as { signedURL: string };
   const view = `${SUPABASE_URL}/storage/v1${signedURL}`;
-  return { status: 'ready', shortCode: d.short_code, expiresAt: d.expires_at, viewUrl: view, downloadUrl: `${view}&download=${encodeURIComponent(name)}`, fileName: name };
+  return { status: 'ready', shortCode: d.short_code, expiresAt: d.expires_at, viewUrl: view, downloadUrl: `${view}&download=${encodeURIComponent(name)}`, fileName: name, ...(await clipLinks(d.object_path as string, d.short_code as string)) };
 }
 
 async function getPass(url: URL): Promise<Response> {

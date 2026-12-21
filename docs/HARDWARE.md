@@ -19,7 +19,8 @@ and whether QR codes will be scanned with the booth camera or a USB scanner.
   (1920×1080 recommended; the camera delivers the closest size it supports, shown on the page).
 - macOS asks once for camera permission. The Devices page shows the permission state and can ask for it.
   If it was refused: System Settings → Privacy & Security → Camera. A packaged app will need
-  `NSCameraUsageDescription` in its Info.plist (added when the installer is built).
+  `NSCameraUsageDescription` in its Info.plist (set by scripts/package-mac.mjs). The installed app asks for camera permission once
+  on its own; after an update macOS may ask again because the app is signed ad hoc on the Mac.
 - Camera status on Overview comes only from a real test or a real kiosk session since the app started.
 - Saved photos are never mirrored; the live preview can be (Settings → session rules → Mirror preview).
 - Automated tests use Chromium's built-in fake camera (`SQC_E2E_FAKE_CAMERA=1`, a moving test pattern). It is

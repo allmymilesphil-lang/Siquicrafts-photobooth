@@ -16,9 +16,11 @@
     "start": "npm run build && electron .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "test:e2e": "npm run build && npm run build:web && node tests/e2e/smoke.mjs && node tests/e2e/templates.mjs"
+    "test:e2e": "npm run build && npm run build:web && node tests/e2e/smoke.mjs && node tests/e2e/templates.mjs",
+    "app:mac": "node scripts/package-mac.mjs"
   },
   "devDependencies": {
+    "@electron/packager": "^20.3.1",
     "@types/node": "^22.20.8",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.4",

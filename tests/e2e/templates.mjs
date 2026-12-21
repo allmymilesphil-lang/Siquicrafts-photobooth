@@ -1,7 +1,7 @@
 // End-to-end test for Phase 2: template library, editor, rendering, versions, import/export, event assignment.
 // Native file dialogs are replaced by SQC_E2E_* environment variables (see src/main/main.ts).
 import { _electron as electron, chromium } from 'playwright-core';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -461,7 +461,8 @@ try {
   await kiosk2.getByRole('heading', { name: 'All done!' }).waitFor({ timeout: 60_000 });
   const code2 = (await kiosk2.locator('.done__code strong').textContent()).trim();
   await kiosk2.getByRole('img', { name: 'QR code to download your photo' }).waitFor();
-  await kiosk2.getByText('Scan to download').waitFor();
+  // Delivery is connected, so the booth also recorded the moving clip after the photos.
+  await kiosk2.getByText('Scan for your photo and moving clip').waitFor();
   await kiosk2.waitForTimeout(400);
   await kiosk2.screenshot({ path: join(shots, '44-kiosk-qr.png') });
   await kiosk2.getByRole('button', { name: 'Finish' }).click();
@@ -500,6 +501,12 @@ try {
   const up = [...cloud.state.deliveries.values()][0];
   assert.equal(up.shortCode, code2);
   assert.match(up.tokenHash, /^[0-9a-f]{64}$/);
+  const clipB64 = cloud.state.objects.get(`${up.id}.gif`);
+  assert.ok(clipB64, 'moving clip uploaded with the photo');
+  const clip = Buffer.from(clipB64, 'base64');
+  assert.equal(clip.subarray(0, 6).toString('latin1'), 'GIF89a');
+  writeFileSync(join(shots, '44b-moving-clip.gif'), clip);
+  step(`moving clip uploaded: ${Math.round(clip.length / 1024)} KB`);
   await navTo('QR and Photo Delivery');
   await page.locator('tr', { hasText: code2 }).getByText('Ready to download').waitFor();
   await page.getByRole('button', { name: `Show QR for ${code2}` }).click();

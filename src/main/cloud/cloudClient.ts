@@ -94,7 +94,7 @@ export class CloudClient {
     return this.call(this.fn(t, '/register'), { method: 'POST', headers: { apikey: t.publishableKey, Authorization: `Bearer ${accessToken}` }, body: { name, keyHash } });
   }
 
-  upload(t: CloudTarget, key: string, body: { sessionId: string; shortCode: string; tokenHash: string; expiresAt: string; jpeg: string; passTokenHash?: string | null }): Promise<{ usedBytes: number; capBytes: number }> {
+  upload(t: CloudTarget, key: string, body: { sessionId: string; shortCode: string; tokenHash: string; expiresAt: string; jpeg: string; gif?: string | null; passTokenHash?: string | null }): Promise<{ usedBytes: number; capBytes: number }> {
     return this.call(this.fn(t, '/upload'), { method: 'POST', headers: { apikey: t.publishableKey, 'x-booth-key': key }, body });
   }
 

@@ -27,6 +27,7 @@ h1{margin:0;font-size:clamp(22px,5vw,28px);line-height:1.2}
 .code{font-family:ui-monospace,Menlo,monospace;letter-spacing:.12em;font-weight:800}
 .btn{min-height:52px;font-size:16px}
 .tip{font-size:14px;margin:0}
+.clip{display:grid;gap:10px;border-top:1px dashed var(--line);padding-top:14px}.clip h2{margin:0;font-size:18px}.clip img{width:100%;border-radius:14px;background:#f4efe8}
 </style>
 </head>
 <body>
@@ -47,6 +48,11 @@ h1{margin:0;font-size:clamp(22px,5vw,28px);line-height:1.2}
     <img class="pv" id="pv" alt="Your photo booth print">
     <a class="btn pri" id="dl" href="#" rel="noopener">Download photo</a>
     <p class="tip muted">On a phone you can also press and hold the photo, then choose <b>Save to Photos</b>.</p>
+    <div class="clip" id="clip" hidden>
+      <h2>Your moving clip</h2>
+      <img id="cv" alt="Your moving clip from the photo booth">
+      <a class="btn" id="cdl" href="#" rel="noopener">Download moving clip (GIF)</a>
+    </div>
     <p class="tip muted">Session <span class="code" id="code"></span> · available until <span id="until"></span></p>
   </div>
   <p class="muted" style="text-align:center;margin:0;font-size:14px">This page is private to you. Please don't share the link. Photos are deleted when the link expires.</p>
@@ -71,6 +77,12 @@ h1{margin:0;font-size:clamp(22px,5vw,28px);line-height:1.2}
         $('#pv').src = d.viewUrl;
         $('#dl').href = d.downloadUrl;
         $('#dl').setAttribute('download', d.fileName);
+        $('#clip').hidden = !d.clipUrl;
+        if (d.clipUrl) {
+          $('#cv').src = d.clipUrl;
+          $('#cdl').href = d.clipDownloadUrl;
+          $('#cdl').setAttribute('download', d.clipFileName);
+        }
         $('#code').textContent = d.shortCode;
         $('#until').textContent = fmt(d.expiresAt);
         return show('ok');

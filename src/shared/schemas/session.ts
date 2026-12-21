@@ -58,7 +58,9 @@ export const completeSessionSchema = z.object({
   /** Final print, PNG bytes as base64, rendered by the shared template renderer. */
   finalPng: base64,
   /** Smaller JPEG copy of the final print for QR delivery (base64). Absent when delivery is off. */
-  shareJpeg: base64.nullable().default(null)
+  shareJpeg: base64.nullable().default(null),
+  /** Short looping GIF (boomerang) recorded after the photos, delivered with the photo by QR. Absent when off. */
+  clipGif: base64.nullable().default(null)
 });
 
 export const reportCameraSchema = z.object({

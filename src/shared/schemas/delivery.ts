@@ -4,6 +4,8 @@ import { z } from 'zod';
 export const MAX_SHARE_JPEG_BYTES = 3 * 1024 * 1024;
 /** Longest side of the share copy in pixels. */
 export const SHARE_MAX_SIDE = 1800;
+/** Largest moving clip (GIF) the booth uploads with a session (the cloud also refuses anything bigger). */
+export const MAX_CLIP_GIF_BYTES = 4 * 1024 * 1024;
 /** Hard upper limit for how long a download link can live, whatever the settings say. */
 export const MAX_LINK_DAYS = 90;
 

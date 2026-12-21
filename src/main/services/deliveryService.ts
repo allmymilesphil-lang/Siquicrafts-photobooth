@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import {
+  MAX_CLIP_GIF_BYTES,
   MAX_LINK_DAYS,
   MAX_SHARE_JPEG_BYTES,
   type CloudStatus,
@@ -23,6 +24,8 @@ export interface SecretBox {
 }
 
 const DAY_MS = 86_400_000;
+/** The moving clip sits next to the share copy in the session folder. */
+export const CLIP_FILE = 'clip.gif';
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 /**
@@ -158,7 +161,7 @@ export class DeliveryService {
   }
 
   /** Called right after a session is completed. Returns what the thank-you screen shows, or null for no QR. */
-  createForSession(sessionId: string, shareJpegBase64: string | null): KioskDelivery | null {
+  createForSession(sessionId: string, shareJpegBase64: string | null, clipGifBase64: string | null = null): KioskDelivery | null {
     const s = this.repos.sessions.get(sessionId);
     if (!s || s.status !== 'completed' || !shareJpegBase64) return null;
     if (!this.status().ready) return null;
@@ -174,6 +177,12 @@ export class DeliveryService {
     const rel = join(s.started_at.slice(0, 7), s.id, 'share.jpg');
     mkdirSync(join(this.sessionsDir, s.started_at.slice(0, 7), s.id), { recursive: true });
     writeFileSync(join(this.sessionsDir, rel), buf);
+    // The moving clip is optional: a bad or oversized one is skipped, the photo is still delivered.
+    if (clipGifBase64) {
+      const gif = Buffer.from(clipGifBase64, 'base64');
+      const ok = gif.length > 100 && gif.length <= MAX_CLIP_GIF_BYTES && gif.subarray(0, 4).toString('latin1') === 'GIF8';
+      if (ok) writeFileSync(join(this.sessionsDir, dirname(rel), CLIP_FILE), gif);
+    }
     const token = randomBytes(18).toString('base64url');
     const now = this.now();
     const expiresAt = new Date(now.getTime() + cfg.days * DAY_MS).toISOString();
@@ -286,8 +295,15 @@ export class DeliveryService {
       this.repos.delivery.setStatus(d.session_id, 'failed', { at: at(), error: 'The photo file is missing on the booth' });
       return true;
     }
+    const clipPath = join(this.sessionsDir, dirname(d.share_path), CLIP_FILE);
+    let gif: string | null = null;
     try {
-      const u = await this.client.upload(t, key, { sessionId: d.session_id, shortCode: d.short_code, tokenHash: d.token_hash, expiresAt: d.expires_at, jpeg, passTokenHash: d.pass_token_hash });
+      if (existsSync(clipPath)) gif = readFileSync(clipPath).toString('base64');
+    } catch {
+      gif = null; // the clip is a bonus; the photo still goes up
+    }
+    try {
+      const u = await this.client.upload(t, key, { sessionId: d.session_id, shortCode: d.short_code, tokenHash: d.token_hash, expiresAt: d.expires_at, jpeg, gif, passTokenHash: d.pass_token_hash });
       const now = at();
       this.repos.delivery.setStatus(d.session_id, 'uploaded', { at: now, uploadedAt: now, incAttempt: true });
       this.repos.delivery.noteContact(now, null, { used: u.usedBytes, cap: u.capBytes });

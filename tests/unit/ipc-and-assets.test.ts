@@ -27,7 +27,7 @@ function harness() {
     },
     openPath: () => {},
     notifyStateChanged: () => {},
-    appInfo: () => ({ appVersion: 'test', dataDirectory: '/tmp', platform: 'test', electron: 'test' }),
+    appInfo: () => ({ appVersion: 'test', build: 'test', installed: false, dataDirectory: '/tmp', platform: 'test', electron: 'test' }),
     displays: () => [{ id: 1, label: 'Built-in', width: 1470, height: 956, scaleFactor: 2, internal: true, primary: true, touch: 'unknown' as const }],
     cameraAccess: () => 'not-required' as const,
     requestCameraAccess: async () => true

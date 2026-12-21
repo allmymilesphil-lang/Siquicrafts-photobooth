@@ -22,6 +22,7 @@ import type { KioskDelivery } from '@shared/schemas/delivery';
 import type { KioskPass } from '@shared/schemas/customerApp';
 import { applyOwnDesign } from '@shared/render/ownDesign';
 import { SHARE_MAX_SIDE } from '@shared/schemas/delivery';
+import { boomerang, encodeGif } from '../../rendering/gif';
 import { formatCalendarDate, manilaDate } from '@shared/util/time';
 import { MAX_STICKERS, STAMP_ID, STICKERS, stickerDataUrl } from '@shared/stickers';
 import type { PlacedSticker } from '@shared/schemas/session';
@@ -36,10 +37,41 @@ type Step =
   | { kind: 'shooting' }
   | { kind: 'review' }
   | { kind: 'saving' }
-  | { kind: 'done'; shortCode: string; previewUrl: string; printing: boolean; delivery: KioskDelivery | null }
+  | { kind: 'done'; shortCode: string; previewUrl: string; printing: boolean; delivery: KioskDelivery | null; clip: boolean }
   | { kind: 'problem'; title: string; body: string };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/* Moving clip: 16 small frames about 8 per second (2 seconds), played forward and back as a looping GIF. */
+const CLIP_FRAMES = 16;
+const CLIP_GAP_MS = 110;
+const CLIP_WIDTH = 400;
+
+function bytesToBase64(b: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** Turns the recorded frames into the boomerang GIF, with the same look (filter) the guest chose for the print. */
+function makeClip(frames: HTMLCanvasElement[], filter: PhotoFilter, label: string): string {
+  const rgba = frames.map((f) => {
+    const c = applyFilter(f, filter);
+    const ctx = c.getContext('2d')!;
+    if (label) {
+      const fs = Math.round(c.height * 0.075);
+      ctx.font = `700 ${fs}px "Plus Jakarta Sans Variable", sans-serif`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'bottom';
+      ctx.shadowColor = 'rgba(0,0,0,.55)';
+      ctx.shadowBlur = fs * 0.4;
+      ctx.fillStyle = '#fff';
+      ctx.fillText(label, c.width - fs * 0.6, c.height - fs * 0.5);
+    }
+    return ctx.getImageData(0, 0, c.width, c.height);
+  });
+  return bytesToBase64(encodeGif(boomerang(rgba), 90));
+}
 
 /** Applies a Session Pass design, keeping only what this design and this booth allow (the booth checks again on save). */
 function fromPass(pass: KioskPass, fresh: Customization, p: StartedSession['template']['permissions'], config: KioskConfig): Customization {
@@ -123,6 +155,7 @@ export function SessionFlow({
   const passTemplate = useRef<KioskTemplate | null>(null);
   const productRef = useRef<KioskProduct | null>(null);
   const live = useRef<{ sessionId: string | null; done: boolean }>({ sessionId: null, done: false });
+  const clipFrames = useRef<HTMLCanvasElement[] | null>(null);
   const theme = { ['--k-primary' as string]: config.primaryColor, ['--k-accent' as string]: config.accentColor } as CSSProperties;
 
   // Leaving mid-session (back button, inactivity, staff exit) abandons it, which deletes its photos.
@@ -329,7 +362,42 @@ export function SessionFlow({
         setBetween(null);
       }
     }
+    if (!isRetake && cfg.current.movingClip && !clipFrames.current) {
+      await recordClip();
+      if (!alive.current) return;
+    }
     setStep({ kind: 'review' });
+  };
+
+  /** Bonus moving clip after the photos (not on retakes). Frames stay in memory until the print is saved. */
+  const recordClip = async () => {
+    setShotLabel('Bonus: a moving clip! Wave, jump or make a funny face');
+    await sleep(1200);
+    for (let n = 3; n > 0; n--) {
+      setCount(n);
+      keepAlive();
+      await sleep(1000);
+      if (!alive.current) return;
+    }
+    setCount(null);
+    const v = video.current;
+    if (!v || !v.videoWidth) return;
+    setShotLabel('● Recording… keep moving!');
+    const w = CLIP_WIDTH;
+    const h = Math.round((w * v.videoHeight) / v.videoWidth / 2) * 2;
+    const frames: HTMLCanvasElement[] = [];
+    for (let i = 0; i < CLIP_FRAMES; i++) {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      c.getContext('2d')!.drawImage(v, 0, 0, w, h);
+      frames.push(c);
+      await sleep(CLIP_GAP_MS);
+      if (!alive.current) return;
+    }
+    clipFrames.current = frames;
+    setShotLabel('Got it!');
+    await sleep(700);
   };
 
   /* ---------- Finish ---------- */
@@ -397,9 +465,18 @@ export function SessionFlow({
       drawStickers(canvas.getContext('2d')!, session.template.layout, custom.stickers, { scale: 1, includeBleed: true, images: stickerImgs, stamp });
       // A smaller JPEG copy for QR download; the full PNG stays on the booth for printing.
       const shareJpeg = previewCopy(canvas, SHARE_MAX_SIDE).toDataURL('image/jpeg', 0.85).split(',')[1] ?? null;
-      const r = await api('kiosk:completeSession', { sessionId: session.sessionId, customization: custom, finalPng: await canvasToPngBase64(canvas), shareJpeg });
+      let clipGif: string | null = null;
+      if (clipFrames.current?.length) {
+        try {
+          clipGif = makeClip(clipFrames.current, custom.filter, config.businessName || 'SiquiCrafts');
+        } catch {
+          clipGif = null; // the clip is a bonus; never lose the print over it
+        }
+      }
+      const r = await api('kiosk:completeSession', { sessionId: session.sessionId, customization: custom, finalPng: await canvasToPngBase64(canvas), shareJpeg, clipGif });
       live.current.done = true;
-      setStep({ kind: 'done', printing: r.printing, delivery: r.delivery, shortCode: r.shortCode, previewUrl: previewCopy(canvas, 1400).toDataURL('image/jpeg', 0.9) });
+      clipFrames.current = null;
+      setStep({ kind: 'done', printing: r.printing, delivery: r.delivery, shortCode: r.shortCode, previewUrl: previewCopy(canvas, 1400).toDataURL('image/jpeg', 0.9), clip: !!clipGif });
     } catch (e) {
       problem('Your print could not be saved', e instanceof ApiError ? e.message : 'Please ask our staff for help.');
     }
@@ -532,7 +609,7 @@ export function SessionFlow({
       <div className="ks ks--camera" style={theme}>
         {cameraView}
         <div className="ks__overlay-top">
-          {step.kind === 'ready' ? <span className="pill">{order.length} photos · get ready!</span> : <span className="pill">{shotLabel}</span>}
+          {step.kind === 'ready' ? <span className="pill">{order.length} photos{config.movingClip ? ' + a moving clip' : ''} · get ready!</span> : <span className="pill">{shotLabel}</span>}
         </div>
         <div className="ks__thumbs" aria-label="Photos taken">
           {order.map((i) => (
@@ -589,7 +666,7 @@ export function SessionFlow({
                 <div className="done__qr">
                   <QrCode value={step.delivery.url} size="22vh" label="QR code to download your photo" />
                   <div>
-                    <strong>Scan to download</strong>
+                    <strong>{step.clip ? 'Scan for your photo and moving clip' : 'Scan to download'}</strong>
                     <span>Works until {formatCalendarDate(manilaDate(step.delivery.expiresAt))}</span>
                   </div>
                 </div>

@@ -130,7 +130,7 @@ export const IPC = {
 
   // Booth window and system
   'booth:launch': ch<{ kioskOpen: boolean }>()(none, 'admin', 'booth.launch'),
-  'system:info': ch<{ appVersion: string; dataDirectory: string; platform: string; electron: string; schemaVersion: number; boothId: string }>()(
+  'system:info': ch<{ appVersion: string; build: string; installed: boolean; dataDirectory: string; platform: string; electron: string; schemaVersion: number; boothId: string }>()(
     none,
     'admin',
     'booth.view'

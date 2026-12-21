@@ -18,7 +18,7 @@
 - Internet status uses a quick check against Google's connectivity endpoint; behind a captive portal it may read online.
 - (Fixed in Phase 4a) Products can be assigned to events.
 - QR delivery and retention settings are stored but have no effect until delivery exists.
-- There is no installer yet (packaging with electron-builder comes once the target OS is known).
+- (Fixed 2026-12-22) Mac app: `Install or Update Booth.command` / `npm run app:mac` build "SiquiCrafts Photo Booth.app" into Applications with @electron/packager (ad hoc signed on the booth Mac, no Apple Developer ID). See docs/INSTALL-MAC.md.
 - Kiosk lock (`kiosk: true`) is applied in production builds only, so development stays escapable.
 
 ## Phase 2: Template management — done
@@ -145,3 +145,15 @@ Plan: https://claude.ai/artifact/Qy7uA6pUoxTQcz1YegWuht
 ## Phase 6
 
 Future expansion.
+
+## Moving clip (boomerang GIF) — done 2026-12-22
+
+- After the photos (not on retakes) the kiosk counts down and records 16 small frames (400 px wide, about 2 seconds).
+  When the print is saved they become a looping forward-and-back GIF with the guest's chosen look and the business name.
+- Encoded in the kiosk window by `src/renderer/rendering/gif.ts` (own median-cut palette + LZW, no new package).
+- Delivered with the photo through the same QR: saved as `clip.gif` next to `share.jpg` in the session folder and sent with the
+  upload. The cloud stores it as `<delivery id>.gif` beside the photo, counts it in storage, removes it with the photo, and
+  `/photo` returns `clipUrl`/`clipDownloadUrl`. The download page shows it under the photo.
+- Only recorded when Photo Delivery is connected (it is digital only). Settings → Customer screen → Moving clip turns it off.
+- A real-photo clip is about 1 to 1.5 MB, so online storage (300 MB cap, 7-day links) fills faster.
+- Not shown in the admin Gallery yet.
