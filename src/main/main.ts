@@ -16,6 +16,9 @@ import { sheetHtml } from './printing/sheet';
 import { readFileSync as readFile } from 'node:fs';
 
 const isDev = process.env.SQC_DEV === '1';
+/** Set at build time by scripts/build-main.mjs: git commit and date, so staff can see which version is installed. */
+declare const __SQC_BUILD__: string;
+const BUILD = typeof __SQC_BUILD__ === 'string' ? __SQC_BUILD__ : 'dev';
 /**
  * Automated end-to-end tests cannot click native file dialogs. When SQC_E2E_DIALOG_DIR is set, file pickers
  * return the path in SQC_E2E_PICK_FILE and save dialogs write into that folder instead of opening.
@@ -241,6 +244,18 @@ function closeKiosk() {
 
 function notifyStateChanged() {
   for (const w of [adminWindow, kioskWindow]) w?.webContents.send('sqc:state-changed');
+  applyOpenAtLogin();
+}
+
+/** "Open when the Mac starts" (Settings, Customer screen). Only the installed app can register itself as a login item. */
+function applyOpenAtLogin() {
+  if (!app.isPackaged || process.platform !== 'darwin' || !container) return;
+  try {
+    const want = container.settings.get('kiosk').openAtLogin;
+    if (app.getLoginItemSettings().openAtLogin !== want) app.setLoginItemSettings({ openAtLogin: want });
+  } catch (e) {
+    console.error('Could not change the login item', e);
+  }
 }
 
 function roleOf(sender: WebContents): WindowRole {
@@ -279,6 +294,7 @@ app.whenReady().then(async () => {
   };
   purge();
   setInterval(purge, 6 * 3_600_000).unref();
+  applyOpenAtLogin();
   container.printing.attach(printBackend, () => notifyStateChanged());
 
   // QR delivery: upload waiting photos every minute (they wait safely while offline); check cloud storage use hourly.
@@ -346,6 +362,8 @@ app.whenReady().then(async () => {
     requestCameraAccess: async () => (process.platform === 'darwin' ? systemPreferences.askForMediaAccess('camera') : true),
     appInfo: () => ({
       appVersion: app.getVersion(),
+      build: BUILD,
+      installed: app.isPackaged,
       dataDirectory: dataDir,
       platform: `${process.platform} ${process.arch}`,
       electron: process.versions.electron

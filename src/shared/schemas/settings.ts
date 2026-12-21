@@ -44,6 +44,8 @@ export const kioskSettingsSchema = z.object({
   thankYouSeconds: z.number().int().min(3).max(60),
   /** Locks the kiosk window (no window controls, no Alt+Tab escape on supported OSes). */
   lockKioskWindow: z.boolean(),
+  /** Installed Mac app only: open the booth app by itself when the Mac starts. */
+  openAtLogin: z.boolean(),
   showConsentNotice: z.boolean(),
   consentNotice: optionalText(600, 'Consent notice'),
   /** Looks guests can choose after their photos, for every design. Built into the booth (not per template). */
@@ -51,6 +53,8 @@ export const kioskSettingsSchema = z.object({
   defaultPhotoFilter: z.enum(PHOTO_FILTERS),
   /** Island stickers guests can add on the "Make it yours" screen. */
   stickersEnabled: z.boolean(),
+  /** After the photos, record a 2-second moving clip (boomerang GIF) that guests download with their photo. */
+  movingClip: z.boolean(),
   /** Travel-style stamp with the place and date, added to each print (guests can move or remove it). */
   passportStamp: z.boolean(),
   /** Place on the stamp in Tourist Mode (events use the event name). */
@@ -130,12 +134,14 @@ export const DEFAULT_SETTINGS: SettingsMap = {
     inactivityTimeoutSeconds: 60,
     thankYouSeconds: 10,
     lockKioskWindow: true,
+    openAtLogin: false,
     showConsentNotice: true,
     consentNotice:
       'Your photos stay private. We keep them only to print and deliver your keepsakes, and they are deleted after the retention period.',
     photoFilters: [...PHOTO_FILTERS],
     defaultPhotoFilter: 'original',
     stickersEnabled: true,
+    movingClip: true,
     passportStamp: true,
     stampPlace: 'Siquijor Island'
   },

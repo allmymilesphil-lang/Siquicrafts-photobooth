@@ -108,6 +108,7 @@ export async function startFakeCloud({ capBytes = 300 * 1024 * 1024, owner = { e
       const d = { id: prev?.id ?? randomUUID(), boothId: b.id, sessionId: body.sessionId, shortCode: body.shortCode, tokenHash: body.tokenHash, expiresAt: body.expiresAt, bytes: bytes.length, deletedAt: null };
       state.deliveries.set(key, d);
       state.objects.set(d.id, body.jpeg);
+      if (typeof body.gif === 'string' && body.gif.startsWith('R0lGOD')) state.objects.set(`${d.id}.gif`, body.gif);
       return send(200, { ok: true, usedBytes: used(), capBytes: state.capBytes });
     }
     if (route === '/sales') {
@@ -124,6 +125,7 @@ export async function startFakeCloud({ capBytes = 300 * 1024 * 1024, owner = { e
         d.deletedAt = new Date().toISOString();
         d.bytes = 0;
         state.objects.delete(d.id);
+        state.objects.delete(`${d.id}.gif`);
       }
       return send(200, { ok: true });
     }

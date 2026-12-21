@@ -94,6 +94,22 @@ describe('QR delivery', () => {
     expect(c.delivery.createForSession(id, jpeg(2000))!.url).toBe(d.url);
   });
 
+  it('sends the moving clip with the photo, and skips a clip that is not a GIF', async () => {
+    const { c, cloud, session, connect } = await setup();
+    await connect();
+    const gif = Buffer.concat([Buffer.from('GIF89a'), Buffer.alloc(200)]).toString('base64');
+    const id = session();
+    c.delivery.createForSession(id, jpeg(2000), gif);
+    const bad = session();
+    c.delivery.createForSession(bad, jpeg(2000), jpeg(500));
+    await c.delivery.kick();
+    const d = cloud.state.deliveries.get(`${cloud.state.booths[0]!.id}/${id}`)!;
+    expect(cloud.state.objects.get(`${d.id}.gif`)).toBe(gif);
+    const d2 = cloud.state.deliveries.get(`${cloud.state.booths[0]!.id}/${bad}`)!;
+    expect(cloud.state.objects.has(`${d2.id}.gif`)).toBe(false);
+    expect(c.delivery.forSession(bad)!.status).toBe('uploaded');
+  });
+
   it('keeps waiting while offline and uploads once back online', async () => {
     const { c, cloud, session, connect } = await setup();
     await connect();

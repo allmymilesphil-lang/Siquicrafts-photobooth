@@ -15,7 +15,7 @@ export interface ShellDeps {
   saveFile: (defaultName: string, filters: Array<{ name: string; extensions: string[] }>, data: Buffer | string) => Promise<boolean>;
   openPath: (p: string) => void;
   notifyStateChanged: () => void;
-  appInfo: () => { appVersion: string; dataDirectory: string; platform: string; electron: string };
+  appInfo: () => { appVersion: string; build: string; installed: boolean; dataDirectory: string; platform: string; electron: string };
   displays: () => DisplayInfo[];
   cameraAccess: () => DevicesInfo['cameraAccess'];
   requestCameraAccess: () => Promise<boolean>;
@@ -224,7 +224,7 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
       const r = c.sessions.complete(i.sessionId, i.customization, i.finalPng);
       let delivery = null;
       try {
-        delivery = c.delivery.createForSession(i.sessionId, i.shareJpeg);
+        delivery = c.delivery.createForSession(i.sessionId, i.shareJpeg, i.clipGif);
       } catch {
         // A bad share copy must not lose the finished session; staff can still print it.
       }

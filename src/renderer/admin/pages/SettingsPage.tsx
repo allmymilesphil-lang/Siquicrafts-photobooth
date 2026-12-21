@@ -188,6 +188,7 @@ function KioskTab({ all }: { all: SettingsMap }) {
           </div>
           <div className="toggle-list">
             <Toggle label="Lock the booth window" description="Full kiosk lock so customers cannot reach other apps. Applies the next time the booth opens, and only in the installed app. When started from Terminal the booth is fullscreen but Cmd+Tab still works." checked={k.lockKioskWindow} onChange={(v) => set({ lockKioskWindow: v })} />
+            <Toggle label="Open the booth app when this Mac starts" description="Only in the installed app (see Storage for how this booth is running). Leave off if this Mac is also used for other work." checked={k.openAtLogin} onChange={(v) => set({ openAtLogin: v })} />
             <Toggle label="Show privacy notice on the welcome screen" checked={k.showConsentNotice} onChange={(v) => set({ showConsentNotice: v })} />
           </div>
           <TextAreaField label="Privacy notice" value={k.consentNotice} onChange={(e) => set({ consentNotice: e.target.value })} error={s.errors.consentNotice} disabled={!k.showConsentNotice} hint="Keep it short and plain. Shown in small print on the welcome screen." />
@@ -219,6 +220,7 @@ function KioskTab({ all }: { all: SettingsMap }) {
           <div className="toggle-list">
             <Toggle label="Island stickers" description="12 stickers (hibiscus, palm tree, sea turtle, fireflies and more). Guests can add, move, resize, turn and remove them." checked={k.stickersEnabled} onChange={(v) => set({ stickersEnabled: v })} />
             <Toggle label="Passport stamp" description="A blue entry stamp with the place and today's date, added to every print. Guests can move or remove it." checked={k.passportStamp} onChange={(v) => set({ passportStamp: v })} />
+            <Toggle label="Moving clip (GIF)" description="After the photos, the booth records a 2-second boomerang clip. Guests get it with their photo through the QR code. Digital only, so it uses no paper. Needs Photo Delivery connected. Each clip uses about 1 to 2 MB of online photo storage until the link expires." checked={k.movingClip} onChange={(v) => set({ movingClip: v })} />
           </div>
           <TextField label="Stamp place" value={k.stampPlace} onChange={(e) => set({ stampPlace: e.target.value })} error={s.errors.stampPlace} disabled={!k.passportStamp} hint="Used in Tourist Mode. During an event, the stamp shows the event name instead." />
         </div>
@@ -308,7 +310,15 @@ function StorageTab({ all }: { all: SettingsMap }) {
             <div>
               <dt>App version</dt>
               <dd>
-                {info.data.appVersion} · Electron {info.data.electron} · {info.data.platform}
+                {info.data.appVersion} ({info.data.build}) · Electron {info.data.electron} · {info.data.platform}
+              </dd>
+            </div>
+            <div>
+              <dt>Running as</dt>
+              <dd>
+                {info.data.installed
+                  ? 'Installed app. Kiosk lock and "Open when this Mac starts" work.'
+                  : 'Started from Terminal. Kiosk lock is off. Double-click "Install or Update Booth" in the booth folder to install the app.'}
               </dd>
             </div>
           </dl>

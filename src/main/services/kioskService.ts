@@ -29,6 +29,7 @@ export class KioskService {
       stickerPacks: kiosk.stickersEnabled ? this.stickerPacks() : [],
       customerAppEnabled: !!this.settings.get('cloud').appPageUrl && !!this.repos.delivery.link(),
       passportStamp: kiosk.passportStamp,
+      movingClip: kiosk.movingClip && !!this.repos.delivery.link(),
       stampPlace: ev && ev.status === 'active' ? ev.name.slice(0, 40) : kiosk.stampPlace
     };
     if (ev && ev.status === 'active') {
