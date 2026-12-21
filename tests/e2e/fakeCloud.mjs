@@ -6,7 +6,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 
 export async function startFakeCloud({ capBytes = 300 * 1024 * 1024, owner = { email: 'owner@example.com', password: 'cloud-password-1' } } = {}) {
-  const state = { booths: [], deliveries: new Map(), objects: new Map(), capBytes, offline: false, requests: [], catalogs: new Map(), assets: new Map(), passes: [], sales: new Map() };
+  const state = { booths: [], deliveries: new Map(), objects: new Map(), capBytes, offline: false, requests: [], catalogs: new Map(), assets: new Map(), passes: [], sales: new Map(), printOrders: [] };
   const used = () => [...state.deliveries.values()].filter((d) => !d.deletedAt).reduce((a, d) => a + d.bytes, 0);
   const server = createServer(async (req, res) => {
     const cors = {
@@ -118,6 +118,22 @@ export async function startFakeCloud({ capBytes = 300 * 1024 * 1024, owner = { e
         state.sales.set(`${b.id}/${x.sessionId}`, { ...x, boothId: b.id, userId: p?.userId ?? null });
       }
       return send(200, { saved: body.sales.length });
+    }
+    // Own-photo print orders (tests push { id, orderNo, productName, qty, status, customerName, total, paid, createdAt, strip } into state.printOrders).
+    if (route === '/print-orders') {
+      const open = state.printOrders.filter((o) => ['received', 'printing', 'ready'].includes(o.status));
+      return send(200, { orders: open.map(({ strip, ...o }) => ({ ...o, hasStrip: !!strip })) });
+    }
+    if (route === '/print-orders/file') {
+      const o = state.printOrders.find((x) => x.id === body.id);
+      if (!o || !o.strip) return send(404, { error: 'no_strip', message: 'This order has no single strip file.' });
+      return send(200, { mime: 'image/png', data: o.strip });
+    }
+    if (route === '/print-orders/status') {
+      const o = state.printOrders.find((x) => x.id === body.id && ['received', 'printing', 'ready'].includes(x.status));
+      if (!o || !['printing', 'ready'].includes(body.status)) return send(409, { error: 'closed', message: 'This order was cancelled or closed in SiquiCrafts Studio.' });
+      o.status = body.status;
+      return send(200, { status: o.status });
     }
     if (route === '/revoke') {
       const d = state.deliveries.get(`${b.id}/${body.sessionId}`);

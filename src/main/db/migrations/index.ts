@@ -9,6 +9,7 @@ import { m007_sticker_packs } from './007_sticker_packs';
 import { m008_customer_app } from './008_customer_app';
 import { m009_own_designs } from './009_own_designs';
 import { m010_sales } from './010_sales';
+import { m011_print_orders } from './011_print_orders';
 
 export interface Migration {
   version: number;
@@ -17,7 +18,7 @@ export interface Migration {
 }
 
 /** Ordered list. Never edit a released migration; add a new one instead. */
-export const MIGRATIONS: Migration[] = [m001_foundation, m002_templates, m003_capture, m004_production, m005_delivery, m006_print_adjust, m007_sticker_packs, m008_customer_app, m009_own_designs, m010_sales];
+export const MIGRATIONS: Migration[] = [m001_foundation, m002_templates, m003_capture, m004_production, m005_delivery, m006_print_adjust, m007_sticker_packs, m008_customer_app, m009_own_designs, m010_sales, m011_print_orders];
 
 export function runMigrations(db: Db): { applied: number[]; current: number } {
   db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (

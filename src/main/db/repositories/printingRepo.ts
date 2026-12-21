@@ -9,6 +9,7 @@ export interface JobRow {
   id: string; session_id: string | null; status: string; copies: number; error: string | null; created_at: string; updated_at: string;
   printer_id: string | null; profile_id: string | null; sheets: number; reason: string; attempts: number;
   short_code: string | null; printer_name: string | null;
+  order_id: string | null; order_label: string | null; image_path: string | null;
 }
 
 export class PrintingRepo {
@@ -94,7 +95,7 @@ export class PrintingRepo {
   }
 
   /* jobs */
-  private JOBS = `SELECT j.*, s.short_code, pr.display_name AS printer_name FROM print_jobs j
+  private JOBS = `SELECT j.*, COALESCE(s.short_code, j.order_label) AS short_code, pr.display_name AS printer_name FROM print_jobs j
     LEFT JOIN sessions s ON s.id = j.session_id LEFT JOIN printers pr ON pr.id = j.printer_id`;
   jobs(limit: number): JobRow[] {
     return this.db.all<JobRow>(`${this.JOBS} ORDER BY j.created_at DESC LIMIT ?`, [limit]);
@@ -111,12 +112,18 @@ export class PrintingRepo {
   nextPending(): JobRow | undefined {
     return this.db.get<JobRow>(`${this.JOBS} WHERE j.status = 'pending' ORDER BY j.created_at LIMIT 1`);
   }
-  insertJob(r: { id: string; sessionId: string | null; printerId: string; profileId: string | null; copies: number; sheets: number; reason: string; at: string }) {
+  insertJob(r: {
+    id: string; sessionId: string | null; printerId: string; profileId: string | null; copies: number; sheets: number; reason: string; at: string;
+    orderId?: string | null; orderLabel?: string | null; imagePath?: string | null;
+  }) {
     this.db.run(
-      `INSERT INTO print_jobs (id, session_id, status, copies, created_at, updated_at, printer_id, profile_id, sheets, reason)
-       VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`,
-      [r.id, r.sessionId, r.copies, r.at, r.at, r.printerId, r.profileId, r.sheets, r.reason]
+      `INSERT INTO print_jobs (id, session_id, status, copies, created_at, updated_at, printer_id, profile_id, sheets, reason, order_id, order_label, image_path)
+       VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [r.id, r.sessionId, r.copies, r.at, r.at, r.printerId, r.profileId, r.sheets, r.reason, r.orderId ?? null, r.orderLabel ?? null, r.imagePath ?? null]
     );
+  }
+  jobsForOrder(orderId: string): JobRow[] {
+    return this.db.all<JobRow>(`${this.JOBS} WHERE j.order_id = ? ORDER BY j.created_at`, [orderId]);
   }
   setJob(id: string, status: string, error: string | null, at: string, incAttempt = false) {
     this.db.run(`UPDATE print_jobs SET status = ?, error = ?, updated_at = ?${incAttempt ? ', attempts = attempts + 1' : ''} WHERE id = ?`, [status, error, at, id]);

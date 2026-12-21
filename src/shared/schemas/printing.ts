@@ -63,7 +63,9 @@ export interface PrintJob {
   sessionId: string | null;
   shortCode: string | null;
   status: PrintJobStatus;
-  reason: 'session' | 'reprint' | 'test';
+  reason: 'session' | 'reprint' | 'test' | 'order';
+  /** Customer-app print order this job prints (order number shown in shortCode). */
+  orderId?: string | null;
   copies: number;
   sheets: number;
   printerName: string | null;

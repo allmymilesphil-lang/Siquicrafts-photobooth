@@ -36,6 +36,20 @@ export interface SaleRecord {
   passTokenHash: string | null;
 }
 
+/** An open own-photo print order, as the cloud lists it for the booth (no phone or email). */
+export interface CloudPrintOrder {
+  id: string;
+  orderNo: number;
+  productName: string;
+  qty: number;
+  status: 'received' | 'printing' | 'ready';
+  customerName: string | null;
+  total: number | null;
+  paid: number;
+  createdAt: string;
+  hasStrip: boolean;
+}
+
 export interface CloudTarget {
   projectUrl: string;
   publishableKey: string;
@@ -127,6 +141,19 @@ export class CloudClient {
   /** Booth sales for SiquiCrafts Studio (no photos, no personal details). Upserts by session id. */
   uploadSales(t: CloudTarget, key: string, sales: SaleRecord[]): Promise<{ saved: number }> {
     return this.call(this.fn(t, '/sales'), { method: 'POST', headers: this.booth(t, key), body: { sales } });
+  }
+
+  /* ---------- Own-photo print orders from the customer app ---------- */
+  printOrders(t: CloudTarget, key: string): Promise<{ orders: CloudPrintOrder[] }> {
+    return this.call(this.fn(t, '/print-orders'), { method: 'POST', headers: this.booth(t, key), body: {} });
+  }
+
+  printOrderFile(t: CloudTarget, key: string, id: string): Promise<{ mime: 'image/png' | 'image/jpeg'; data: string }> {
+    return this.call(this.fn(t, '/print-orders/file'), { method: 'POST', headers: this.booth(t, key), body: { id } });
+  }
+
+  setPrintOrderStatus(t: CloudTarget, key: string, id: string, status: 'printing' | 'ready'): Promise<{ status: string }> {
+    return this.call(this.fn(t, '/print-orders/status'), { method: 'POST', headers: this.booth(t, key), body: { id, status } });
   }
 
   claimPass(t: CloudTarget, key: string, body: { token: string } | { code: string }): Promise<{ tokenHash: string; design: unknown }> {

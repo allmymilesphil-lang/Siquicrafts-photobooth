@@ -49,6 +49,7 @@ export const NAV: NavItem[] = [
     summary: 'Printers, paper sizes and the print queue.',
     planned: ['Queue with pending, processing, completed, failed and cancelled', 'Retry and duplicate-print protection', 'Only confirmed printer capabilities are offered']
   },
+  { path: '/print-orders', label: 'App Print Orders', icon: 'printer', phase: 4, summary: 'Strips customers ordered in the SiquiCrafts app' },
   {
     path: '/delivery',
     label: 'QR and Photo Delivery',

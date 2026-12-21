@@ -176,6 +176,9 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
     'print:retry': (i: In<'print:retry'>) => changed(c.printing.retry(i.id, actor())),
     'print:cancel': (i: In<'print:cancel'>) => changed(c.printing.cancel(i.id, actor())),
     'print:sessionJobs': (i: In<'print:sessionJobs'>) => c.printing.jobsForSession(i.id),
+    'printOrders:list': () => c.printOrders.list(),
+    'printOrders:print': async (i: In<'printOrders:print'>) => changed(await c.printOrders.print(i.id, actor())),
+    'printOrders:setStatus': (i: In<'printOrders:setStatus'>) => c.printOrders.setStatus(i.id, i.status, actor()),
 
     'kiosk:config': () => c.kiosk.config(),
     'kiosk:products': () => {
