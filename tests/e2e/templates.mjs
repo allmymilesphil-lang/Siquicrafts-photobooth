@@ -18,6 +18,12 @@ const web = createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/javascript' });
     return res.end(`window.SHOP = { supabaseUrl: ${JSON.stringify(cloud.url)}, supabaseKey: 'test-publishable-key' };`);
   }
+  if (path === 'assets/vendor/supabase.js') {
+    // Stand-in for the website's Supabase script: a signed-in customer (the app is for signed-in customers only).
+    res.writeHead(200, { 'Content-Type': 'text/javascript' });
+    return res.end(`window.supabase = { createClient: () => ({ auth: { getSession: async () => ({ data: { session: { access_token: 'customer-jwt' } } }) } }) };`);
+  }
+  if (path === 'account.html') return res.writeHead(200, { 'Content-Type': 'text/html' }).end('<h1>Sign in</h1>');
   const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2', woff: 'font/woff' };
   for (const dir of [join(process.cwd(), 'cloud/website'), process.env.SQC_E2E_WEBSITE_DIR].filter(Boolean)) {
     const f = join(dir, path);
