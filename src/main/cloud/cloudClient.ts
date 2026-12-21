@@ -18,6 +18,24 @@ export class CloudError extends Error {
   }
 }
 
+/** One booth session as a sale, as sent to the cloud. Money in centavos; times are ISO strings. */
+export interface SaleRecord {
+  sessionId: string;
+  shortCode: string;
+  mode: 'tourist' | 'event';
+  eventName: string | null;
+  locationName: string | null;
+  productName: string | null;
+  copies: number | null;
+  priceCentavos: number | null;
+  startedAt: string;
+  completedAt: string | null;
+  paidAt: string | null;
+  paymentMethod: 'cash' | 'gcash' | 'other' | null;
+  /** Hash of the Session Pass token, so the cloud can link the sale to the customer's account. */
+  passTokenHash: string | null;
+}
+
 export interface CloudTarget {
   projectUrl: string;
   publishableKey: string;
@@ -104,6 +122,11 @@ export class CloudClient {
 
   publishCatalog(t: CloudTarget, key: string, catalog: unknown): Promise<{ ok: true; publishedAt: string }> {
     return this.call(this.fn(t, '/app/catalog'), { method: 'POST', headers: this.booth(t, key), body: { catalog } });
+  }
+
+  /** Booth sales for SiquiCrafts Studio (no photos, no personal details). Upserts by session id. */
+  uploadSales(t: CloudTarget, key: string, sales: SaleRecord[]): Promise<{ saved: number }> {
+    return this.call(this.fn(t, '/sales'), { method: 'POST', headers: this.booth(t, key), body: { sales } });
   }
 
   claimPass(t: CloudTarget, key: string, body: { token: string } | { code: string }): Promise<{ tokenHash: string; design: unknown }> {

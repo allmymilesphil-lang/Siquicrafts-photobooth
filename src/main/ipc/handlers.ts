@@ -134,6 +134,10 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
       c.sessions.deletePhotos(i.id, actor());
       return changed(c.sessions.get(i.id));
     },
+    'sessions:markPaid': (i: In<'sessions:markPaid'>) => {
+      c.sessions.markPaid(i.id, i.method, actor());
+      return changed(c.sessions.get(i.id));
+    },
 
     'stickers:list': () => c.stickers.list(),
     'stickers:savePack': (i: In<'stickers:savePack'>) => changed(c.stickers.savePack(i.id, i.input, actor())),

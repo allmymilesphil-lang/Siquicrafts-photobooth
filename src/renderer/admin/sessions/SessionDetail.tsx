@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { SessionStatus, SessionSummary } from '@shared/schemas/session';
+import { PAYMENT_METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod, type SessionDetail, type SessionStatus, type SessionSummary } from '@shared/schemas/session';
 import { PHOTO_FILTER_LABEL } from '@shared/schemas/template';
 import { formatManilaDateTime } from '@shared/util/time';
 import { Badge, Button, Modal, Spinner, useToast, type Tone } from '../../design-system/components';
@@ -106,6 +106,14 @@ export function SessionDetailModal({ id, onClose }: { id: string; onClose: () =>
               <dd>{whereLabel(s)}</dd>
               <dt>Product</dt>
               <dd>{s.productName ? `${s.productName}${s.priceCentavos != null ? ` · ${formatPeso(s.priceCentavos)}` : ''}` : '—'}</dd>
+              {s.status === 'completed' && !s.isDemo && (
+                <>
+                  <dt>Payment</dt>
+                  <dd>
+                    <PaymentControl session={s} onChange={(next) => d.setData(next)} />
+                  </dd>
+                </>
+              )}
               <dt>Design</dt>
               <dd>{s.templateName ? `${s.templateName} · v${s.templateVersion}` : '—'}</dd>
               <dt>Started</dt>
@@ -237,5 +245,50 @@ function SessionDelivery({ sessionId }: { sessionId: string }) {
       {info.lastError && info.status !== 'uploaded' && <p className="field__hint">{info.lastError}</p>}
       {show && <QrModal d={info} onClose={() => setShow(false)} />}
     </>
+  );
+}
+
+/** Paid with cash, GCash or other, or not paid yet. Sent to SiquiCrafts Studio as a booth sale. */
+function PaymentControl({ session: s, onChange }: { session: SessionDetail; onChange: (s: SessionDetail) => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState<PaymentMethod | 'none' | null>(null);
+  const set = async (method: PaymentMethod | null) => {
+    setBusy(method ?? 'none');
+    try {
+      onChange(await api('sessions:markPaid', { id: s.id, method }));
+      toast(method ? `Marked paid (${PAYMENT_METHOD_LABEL[method]})` : 'Marked not paid');
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : String(e), 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+        {s.paidAt && s.paymentMethod ? (
+          <Badge tone="palm">
+            Paid · {PAYMENT_METHOD_LABEL[s.paymentMethod]} · {formatManilaDateTime(s.paidAt)}
+          </Badge>
+        ) : (
+          <Badge tone="sunset">Not marked paid</Badge>
+        )}
+      </div>
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+        {PAYMENT_METHODS.map((m) => (
+          <Button key={m} size="sm" variant={s.paymentMethod === m ? 'primary' : undefined} loading={busy === m} onClick={() => void set(m)}>
+            {PAYMENT_METHOD_LABEL[m]}
+          </Button>
+        ))}
+        {s.paidAt && (
+          <Button size="sm" variant="ghost" loading={busy === 'none'} onClick={() => void set(null)}>
+            Not paid
+          </Button>
+        )}
+      </div>
+      <span className="field__hint">
+        {s.saleSync === 'sent' ? 'Sent to SiquiCrafts Studio.' : 'Waiting to be sent to SiquiCrafts Studio (needs the booth connected to the cloud).'}
+      </span>
+    </div>
   );
 }

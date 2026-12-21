@@ -20,6 +20,11 @@
 //   GET  /photobooth/me/passes    Signed-in customer (Authorization: Bearer <user JWT>). Their own passes and photos.
 //   (POST /pass with a signed-in customer's Authorization header saves the pass to their account.)
 //
+// Booth sales (SiquiCrafts Studio):
+//   POST /photobooth/sales        Booth key. Body { sales: [...] } (1 to 100). Upserts one record per session: product,
+//                                 price, paid or not, event. No photos or personal details. A sale made with a signed-in
+//                                 customer's Session Pass is linked to their account.
+//
 // Customer photos are private: the bucket has no public access and no storage policies; links are signed for
 // 10 minutes and only issued for an unexpired token whose hash matches.
 import postgres from 'npm:postgres@3.4.5';
@@ -458,6 +463,50 @@ async function myPasses(req: Request): Promise<Response> {
   return json({ passes });
 }
 
+const SALE_MODES = new Set(['tourist', 'event']);
+const PAYMENT_METHODS = new Set(['cash', 'gcash', 'other']);
+const optText = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+const isIso = (v: unknown): v is string => typeof v === 'string' && v.length <= 40 && !Number.isNaN(Date.parse(v));
+
+async function sales(req: Request): Promise<Response> {
+  const booth = await boothFromKey(req);
+  if (!booth) return fail(401, 'booth_not_connected', 'This booth is not connected. Connect it again from the booth.');
+  const body = (await req.json().catch(() => null)) as { sales?: unknown } | null;
+  const list = body?.sales;
+  if (!Array.isArray(list) || list.length === 0 || list.length > 100) return fail(400, 'invalid', 'Send 1 to 100 sales.');
+  let saved = 0;
+  for (const raw of list) {
+    const x = (raw ?? {}) as Record<string, unknown>;
+    if (!isText(x.sessionId, 8, 64) || !isText(x.shortCode, 4, 12) || !SALE_MODES.has(x.mode as string) || !isIso(x.startedAt)) {
+      return fail(400, 'invalid', 'A sale is missing its session, code, mode or start time.');
+    }
+    const price = x.priceCentavos == null ? null : Number(x.priceCentavos);
+    if (price != null && (!Number.isInteger(price) || price < 0 || price > 100_000_000)) return fail(400, 'invalid', 'A sale has an invalid price.');
+    const copies = x.copies == null ? null : Number(x.copies);
+    if (copies != null && (!Number.isInteger(copies) || copies < 0 || copies > 100)) return fail(400, 'invalid', 'A sale has an invalid number of copies.');
+    const method = x.paymentMethod == null ? null : String(x.paymentMethod);
+    if (method != null && !PAYMENT_METHODS.has(method)) return fail(400, 'invalid', 'A sale has an unknown payment method.');
+    const paidAt = method && isIso(x.paidAt) ? x.paidAt : null;
+    const completedAt = isIso(x.completedAt) ? x.completedAt : null;
+    let userId: string | null = null;
+    if (isHex64(x.passTokenHash)) {
+      const [p] = await sql`select user_id from photobooth.passes where token_hash = ${x.passTokenHash}`;
+      userId = (p?.user_id as string | null) ?? null;
+    }
+    await sql`insert into photobooth.sales (booth_id, session_id, short_code, mode, event_name, location_name, product_name, copies,
+        price_centavos, started_at, completed_at, paid_at, payment_method, user_id)
+      values (${booth.id}, ${x.sessionId}, ${x.shortCode}, ${x.mode as string}, ${optText(x.eventName, 120)}, ${optText(x.locationName, 120)},
+        ${optText(x.productName, 120)}, ${copies}, ${price}, ${x.startedAt}, ${completedAt}, ${paidAt}, ${paidAt ? method : null}, ${userId})
+      on conflict (booth_id, session_id) do update set
+        short_code = excluded.short_code, mode = excluded.mode, event_name = excluded.event_name, location_name = excluded.location_name,
+        product_name = excluded.product_name, copies = excluded.copies, price_centavos = excluded.price_centavos,
+        started_at = excluded.started_at, completed_at = excluded.completed_at, paid_at = excluded.paid_at,
+        payment_method = excluded.payment_method, user_id = coalesce(excluded.user_id, photobooth.sales.user_id), updated_at = now()`;
+    saved++;
+  }
+  return json({ saved });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const url = new URL(req.url);
@@ -477,6 +526,7 @@ Deno.serve(async (req) => {
     if (req.method === 'GET' && route === '/pass') return await getPass(url);
     if (req.method === 'POST' && route === '/pass/claim') return await claimPass(req);
     if (req.method === 'GET' && route === '/me/passes') return await myPasses(req);
+    if (req.method === 'POST' && route === '/sales') return await sales(req);
     return fail(404, 'not_found', 'Not found');
   } catch (e) {
     console.error(e);

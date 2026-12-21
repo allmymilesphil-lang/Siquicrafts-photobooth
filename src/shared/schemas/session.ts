@@ -127,6 +127,12 @@ export const sessionListSchema = z.object({
 });
 export type SessionListFilter = z.infer<typeof sessionListSchema>;
 
+/** How a booth session was paid. Staff mark it at the booth; Studio shows it as a booth sale. */
+export const PAYMENT_METHODS = ['cash', 'gcash', 'other'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = { cash: 'Cash', gcash: 'GCash', other: 'Other' };
+export const markPaidSchema = z.object({ id: idSchema, method: z.enum(PAYMENT_METHODS).nullable() });
+
 export interface SessionSummary {
   id: string;
   shortCode: string;
@@ -145,6 +151,11 @@ export interface SessionSummary {
   productName: string | null;
   priceCentavos: number | null;
   printStatus: string;
+  /** Set when staff marked the session paid. */
+  paidAt: string | null;
+  paymentMethod: PaymentMethod | null;
+  /** Sales record for SiquiCrafts Studio: 'none' (not a sale: demo or unfinished), 'waiting' or 'sent'. */
+  saleSync: 'none' | 'waiting' | 'sent';
 }
 
 export interface SessionDetail extends SessionSummary {

@@ -27,6 +27,7 @@ import {
   reportCameraSchema,
   savePhotoSchema,
   sessionListSchema,
+  markPaidSchema,
   startSessionSchema,
   kioskTemplatesSchema,
   type KioskProduct,
@@ -147,6 +148,8 @@ export const IPC = {
   'sessions:get': ch<SessionDetail>()(byId, 'admin', 'booth.view'),
   'sessions:saveFinal': ch<{ saved: boolean }>()(byId, 'admin', 'booth.view'),
   'sessions:deletePhotos': ch<SessionDetail>()(byId, 'admin', 'sessions.delete'),
+  /** Staff mark a finished session paid (cash, GCash, other) or not paid; sent to SiquiCrafts Studio as a booth sale. */
+  'sessions:markPaid': ch<SessionDetail>()(markPaidSchema, 'admin', 'booth.launch'),
 
   // Products and prices (entered by SiquiCrafts).
   // Uploaded sticker packs (SiquiCrafts' own or licensed artwork).

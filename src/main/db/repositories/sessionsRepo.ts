@@ -23,12 +23,21 @@ export interface SessionRow {
   price_centavos: number | null;
   /** Set when the session came from a customer app Session Pass. */
   pass_token_hash?: string | null;
+  /** Booth sales (migration 010). */
+  paid_at?: string | null;
+  payment_method?: 'cash' | 'gcash' | 'other' | null;
+  paid_by?: string | null;
+  sale_version?: number;
+  sale_synced_version?: number;
+  sale_attempts?: number;
+  sale_error?: string | null;
   /** Joined columns */
   event_name?: string | null;
   template_name?: string | null;
   template_version?: number | null;
   final_file_id?: string | null;
   product_name?: string | null;
+  product_copies?: number | null;
 }
 
 export interface SessionFileRow {
@@ -47,7 +56,7 @@ export interface SessionFileRow {
 
 const SELECT = `SELECT s.*, e.name AS event_name, t.name AS template_name, v.version AS template_version,
   (SELECT f.id FROM session_files f WHERE f.session_id = s.id AND f.kind = 'final') AS final_file_id,
-  p.name AS product_name
+  p.name AS product_name, p.copies AS product_copies
   FROM sessions s
   LEFT JOIN products p ON p.id = s.product_id
   LEFT JOIN events e ON e.id = s.event_id
@@ -117,7 +126,53 @@ export class SessionsRepo {
   }
 
   complete(id: string, customizationJson: string, at: string): void {
-    this.db.run("UPDATE sessions SET status = 'completed', completed_at = ?, customization_json = ? WHERE id = ?", [at, customizationJson, id]);
+    this.db.run(
+      `UPDATE sessions SET status = 'completed', completed_at = ?, customization_json = ?,
+         sale_version = sale_version + CASE WHEN is_demo = 0 THEN 1 ELSE 0 END, sale_next_attempt_at = NULL, sale_attempts = 0
+       WHERE id = ?`,
+      [at, customizationJson, id]
+    );
+  }
+
+  /* ---------- Booth sales ---------- */
+
+  setPaid(id: string, paid: { at: string; method: 'cash' | 'gcash' | 'other'; by: string | null } | null): void {
+    this.db.run(
+      `UPDATE sessions SET paid_at = ?, payment_method = ?, paid_by = ?,
+         sale_version = sale_version + CASE WHEN is_demo = 0 THEN 1 ELSE 0 END, sale_next_attempt_at = NULL, sale_attempts = 0
+       WHERE id = ?`,
+      [paid?.at ?? null, paid?.method ?? null, paid?.by ?? null, id]
+    );
+  }
+
+  /** Completed, non-demo sessions whose latest sales record has not reached the cloud yet. */
+  salesDue(now: string, limit: number): SessionRow[] {
+    return this.db.all<SessionRow>(
+      `${SELECT} WHERE s.status = 'completed' AND s.is_demo = 0 AND s.sale_version > s.sale_synced_version
+         AND (s.sale_next_attempt_at IS NULL OR s.sale_next_attempt_at <= ?)
+       ORDER BY s.completed_at LIMIT ?`,
+      [now, limit]
+    );
+  }
+
+  /** Marks the sent version as synced (a newer change made meanwhile stays due). */
+  saleSynced(id: string, version: number): void {
+    this.db.run(
+      'UPDATE sessions SET sale_synced_version = MAX(sale_synced_version, ?), sale_error = NULL, sale_attempts = 0, sale_next_attempt_at = NULL WHERE id = ?',
+      [version, id]
+    );
+  }
+
+  saleFailed(ids: string[], error: string, nextAttemptAt: string): void {
+    for (const id of ids) {
+      this.db.run('UPDATE sessions SET sale_error = ?, sale_attempts = sale_attempts + 1, sale_next_attempt_at = ? WHERE id = ?', [error, nextAttemptAt, id]);
+    }
+  }
+
+  salesWaiting(): number {
+    return Number(
+      this.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE status = 'completed' AND is_demo = 0 AND sale_version > sale_synced_version")?.n ?? 0
+    );
   }
 
   incrementRetakes(id: string): void {

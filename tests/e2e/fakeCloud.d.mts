@@ -8,6 +8,7 @@ export interface FakeCloud {
     capBytes: number;
     offline: boolean;
     requests: string[];
+    sales: Map<string, Record<string, unknown> & { sessionId: string; boothId: string; userId: string | null }>;
   };
   close(): Promise<void>;
 }

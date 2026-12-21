@@ -19,6 +19,7 @@ import { CustomerAppService } from './customerAppService';
 import { PrintService } from './printService';
 import { randomUUID } from 'node:crypto';
 import { DeliveryService, type SecretBox } from './deliveryService';
+import { SalesSyncService } from './salesSyncService';
 import type { FetchFn } from '../cloud/cloudClient';
 
 export interface ContainerOptions {
@@ -60,6 +61,8 @@ export function createContainer(opts: ContainerOptions) {
     opts.fetch ?? ((url, init) => fetch(url, init))
   );
   sessions.onPhotosDeleted((id) => delivery.photosDeleted(id));
+  const sales = new SalesSyncService(repos, delivery);
+  sessions.onSaleChanged(() => void sales.kick());
   const customerApp = new CustomerAppService(repos, settings, templates, stickers, assets, kiosk, delivery);
   return {
     db,
@@ -77,6 +80,7 @@ export function createContainer(opts: ContainerOptions) {
     products,
     printing,
     delivery,
+    sales,
     assets,
     templates,
     stickers,

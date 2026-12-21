@@ -5,6 +5,7 @@ import {
   customizationSchema,
   MAX_SESSION_IMAGE_BYTES,
   type Customization,
+  type PaymentMethod,
   type SessionDetail,
   type SessionListFilter,
   type SessionSummary,
@@ -169,6 +170,7 @@ export class SessionService {
       this.repos.audit.record({ actorUserId: null, action: 'sessions.complete', entityType: 'session', entityId: sessionId });
       this.repos.outbox.enqueue('session', sessionId, 'upsert');
     });
+    for (const fn of this.saleListeners) fn(sessionId);
     return { shortCode: s.short_code };
   }
 
@@ -308,6 +310,27 @@ export class SessionService {
     for (const fn of this.photoListeners) fn(r.id);
   }
 
+  /** Staff mark a finished session paid, or take the mark off. The change is sent to SiquiCrafts Studio. */
+  markPaid(id: string, method: PaymentMethod | null, actor: Actor): void {
+    const s = this.repos.sessions.get(id);
+    if (!s) throw new AppError('NOT_FOUND', 'Session not found');
+    if (s.status !== 'completed') throw new AppError('CONFLICT', 'Only finished sessions can be marked paid');
+    if (Number(s.is_demo)) throw new AppError('CONFLICT', 'Demo sessions are not sales');
+    if (method && s.payment_method === method) return;
+    if (!method && !s.paid_at) return;
+    this.repos.db.transaction(() => {
+      this.repos.sessions.setPaid(id, method ? { at: new Date().toISOString(), method, by: actor.userId } : null);
+      this.repos.audit.record({ actorUserId: actor.userId, action: method ? `sessions.paid.${method}` : 'sessions.unpaid', entityType: 'session', entityId: id });
+    });
+    for (const fn of this.saleListeners) fn(id);
+  }
+
+  private saleListeners: Array<(sessionId: string) => void> = [];
+  /** Called when a session's sales record changes (finished, or marked paid), so it can be sent to the cloud. */
+  onSaleChanged(fn: (sessionId: string) => void) {
+    this.saleListeners.push(fn);
+  }
+
   private photoListeners: Array<(sessionId: string) => void> = [];
   /** Called whenever a session's photos are deleted on this booth (used to remove online copies too). */
   onPhotosDeleted(fn: (sessionId: string) => void) {
@@ -332,7 +355,11 @@ export class SessionService {
       isDemo: !!Number(r.is_demo),
       productName: r.product_name ?? null,
       priceCentavos: r.price_centavos === null || r.price_centavos === undefined ? null : Number(r.price_centavos),
-      printStatus: (r as SessionRow & { print_status?: string }).print_status ?? 'none'
+      printStatus: (r as SessionRow & { print_status?: string }).print_status ?? 'none',
+      paidAt: r.paid_at ?? null,
+      paymentMethod: r.payment_method ?? null,
+      saleSync:
+        r.status !== 'completed' || Number(r.is_demo) ? 'none' : Number(r.sale_version ?? 0) > Number(r.sale_synced_version ?? 0) ? 'waiting' : 'sent'
     };
   }
 }

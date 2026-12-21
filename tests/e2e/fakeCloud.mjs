@@ -6,7 +6,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 
 export async function startFakeCloud({ capBytes = 300 * 1024 * 1024, owner = { email: 'owner@example.com', password: 'cloud-password-1' } } = {}) {
-  const state = { booths: [], deliveries: new Map(), objects: new Map(), capBytes, offline: false, requests: [], catalogs: new Map(), assets: new Map(), passes: [] };
+  const state = { booths: [], deliveries: new Map(), objects: new Map(), capBytes, offline: false, requests: [], catalogs: new Map(), assets: new Map(), passes: [], sales: new Map() };
   const used = () => [...state.deliveries.values()].filter((d) => !d.deletedAt).reduce((a, d) => a + d.bytes, 0);
   const server = createServer(async (req, res) => {
     const cors = {
@@ -109,6 +109,14 @@ export async function startFakeCloud({ capBytes = 300 * 1024 * 1024, owner = { e
       state.deliveries.set(key, d);
       state.objects.set(d.id, body.jpeg);
       return send(200, { ok: true, usedBytes: used(), capBytes: state.capBytes });
+    }
+    if (route === '/sales') {
+      if (!Array.isArray(body.sales) || body.sales.length > 100) return send(400, { error: 'invalid', message: 'Send 1 to 100 sales.' });
+      for (const x of body.sales) {
+        const p = /^[0-9a-f]{64}$/.test(x.passTokenHash ?? '') ? state.passes.find((y) => y.tokenHash === x.passTokenHash) : null;
+        state.sales.set(`${b.id}/${x.sessionId}`, { ...x, boothId: b.id, userId: p?.userId ?? null });
+      }
+      return send(200, { saved: body.sales.length });
     }
     if (route === '/revoke') {
       const d = state.deliveries.get(`${b.id}/${body.sessionId}`);

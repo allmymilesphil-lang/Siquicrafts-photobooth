@@ -285,6 +285,8 @@ app.whenReady().then(async () => {
   container.delivery.attach(() => notifyStateChanged());
   void container.delivery.kick();
   setInterval(() => void container.delivery.kick(), 60_000).unref();
+  void container.sales.kick();
+  setInterval(() => void container.sales.kick(), 60_000).unref();
   void container.delivery.refreshUsage();
   setInterval(() => void container.delivery.refreshUsage(), 3_600_000).unref();
 

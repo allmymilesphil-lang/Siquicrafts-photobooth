@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import type { SessionListFilter } from '@shared/schemas/session';
+import { PAYMENT_METHOD_LABEL, type SessionListFilter } from '@shared/schemas/session';
 import { formatManilaDateTime } from '@shared/util/time';
-import { Card, EmptyState, Segmented, SelectField, Spinner, TextField } from '../../design-system/components';
+import { Badge, Card, EmptyState, Segmented, SelectField, Spinner, TextField } from '../../design-system/components';
 import { useApi } from '../../lib/api';
 import { PageHeader } from '../AdminLayout';
 import { SessionDetailModal, SessionStatusBadge, whereLabel } from './SessionDetail';
@@ -67,6 +67,7 @@ export function SessionsPage() {
                 <th>Where</th>
                 <th>Design</th>
                 <th>Photos</th>
+                <th>Paid</th>
                 <th>Status</th>
               </tr>
             </thead>
@@ -85,6 +86,15 @@ export function SessionsPage() {
                   <td>{whereLabel(s)}</td>
                   <td>{s.templateName ? `${s.templateName} · v${s.templateVersion}` : '—'}</td>
                   <td>{s.photoCount}</td>
+                  <td>
+                    {s.status !== 'completed' || s.isDemo ? (
+                      '—'
+                    ) : s.paymentMethod ? (
+                      <Badge tone="palm">{PAYMENT_METHOD_LABEL[s.paymentMethod]}</Badge>
+                    ) : (
+                      <span className="field__hint">Not yet</span>
+                    )}
+                  </td>
                   <td>
                     <SessionStatusBadge status={s.status} />
                     {s.photosDeletedAt && s.status === 'completed' && <span className="field__hint"> photos deleted</span>}
