@@ -25,6 +25,12 @@
 //                                 price, paid or not, event. No photos or personal details. A sale made with a signed-in
 //                                 customer's Session Pass is linked to their account.
 //
+// Own-photo print orders from the customer app (printed at the booth):
+//   POST /photobooth/print-orders         Booth key. Open orders (received, printing, ready), oldest first: order number,
+//                                         customer name, product, sheets, status, paid. No phone or email.
+//   POST /photobooth/print-orders/file    Booth key. Body { id }. The order's single strip image (base64) for printing.
+//   POST /photobooth/print-orders/status  Booth key. Body { id, status: printing | ready }.
+//
 // Customer photos are private: the bucket has no public access and no storage policies; links are signed for
 // 10 minutes and only issued for an unexpired token whose hash matches.
 import postgres from 'npm:postgres@3.4.5';
@@ -546,6 +552,61 @@ async function sales(req: Request): Promise<Response> {
   return json({ saved });
 }
 
+/* ---------- Own-photo print orders (printed at the booth) ---------- */
+const PRINT_BUCKET = 'print-orders';
+const isUuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+const MAX_STRIP_BYTES = 15 * 1024 * 1024;
+
+async function printOrders(req: Request): Promise<Response> {
+  if (!(await boothFromKey(req))) return fail(401, 'booth_not_connected', 'This booth is not connected. Connect it again from the booth.');
+  const rows = await sql`select id, order_no, product_name, qty, status, customer_name, total, paid, created_at, strip_path is not null as has_strip
+    from public.sqc_print_orders where status in ('received','printing','ready') order by created_at limit 100`;
+  return json({
+    orders: rows.map((r) => ({
+      id: r.id as string,
+      orderNo: Number(r.order_no),
+      productName: (r.product_name as string | null) ?? 'Own photo strips',
+      qty: Number(r.qty),
+      status: r.status as string,
+      customerName: (r.customer_name as string | null) ?? null,
+      total: r.total == null ? null : Number(r.total),
+      paid: Number(r.paid ?? 0),
+      createdAt: new Date(r.created_at as string).toISOString(),
+      hasStrip: !!r.has_strip
+    }))
+  });
+}
+
+async function printOrderFile(req: Request): Promise<Response> {
+  if (!(await boothFromKey(req))) return fail(401, 'booth_not_connected', 'This booth is not connected. Connect it again from the booth.');
+  const body = (await req.json().catch(() => null)) as { id?: unknown } | null;
+  if (!isUuid(body?.id)) return fail(400, 'invalid', 'Unknown order.');
+  const [o] = await sql`select strip_path, status from public.sqc_print_orders where id = ${body!.id as string}`;
+  if (!o) return fail(404, 'not_found', 'This order no longer exists.');
+  if (o.status === 'cancelled' || o.status === 'completed') return fail(409, 'closed', 'This order is already closed.');
+  if (!o.strip_path) return fail(404, 'no_strip', 'This order has no single strip file. Download the print sheet in SiquiCrafts Studio.');
+  const path = (o.strip_path as string).split('/').map(encodeURIComponent).join('/');
+  const r = await fetch(`${SUPABASE_URL}/storage/v1/object/authenticated/${PRINT_BUCKET}/${path}`, { headers: adminHeaders() });
+  if (!r.ok) return fail(502, 'storage_error', 'Could not get the strip file. Please try again.');
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  if (bytes.length === 0 || bytes.length > MAX_STRIP_BYTES) return fail(502, 'storage_error', 'The strip file is empty or too large.');
+  const mime = bytes[0] === 0x89 && bytes[1] === 0x50 ? 'image/png' : bytes[0] === 0xff && bytes[1] === 0xd8 ? 'image/jpeg' : null;
+  if (!mime) return fail(502, 'storage_error', 'The strip file is not a PNG or JPEG image.');
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return json({ mime, data: btoa(bin) });
+}
+
+async function printOrderStatus(req: Request): Promise<Response> {
+  if (!(await boothFromKey(req))) return fail(401, 'booth_not_connected', 'This booth is not connected. Connect it again from the booth.');
+  const body = (await req.json().catch(() => null)) as { id?: unknown; status?: unknown } | null;
+  if (!isUuid(body?.id) || (body!.status !== 'printing' && body!.status !== 'ready')) return fail(400, 'invalid', 'Unknown order or status.');
+  const rows = await sql`update public.sqc_print_orders set status = ${body!.status as string}
+    where id = ${body!.id as string} and status in ('received','printing','ready') returning status`;
+  if (!rows[0]) return fail(409, 'closed', 'This order was cancelled or closed in SiquiCrafts Studio.');
+  return json({ status: rows[0].status });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const url = new URL(req.url);
@@ -566,6 +627,9 @@ Deno.serve(async (req) => {
     if (req.method === 'POST' && route === '/pass/claim') return await claimPass(req);
     if (req.method === 'GET' && route === '/me/passes') return await myPasses(req);
     if (req.method === 'POST' && route === '/sales') return await sales(req);
+    if (req.method === 'POST' && route === '/print-orders') return await printOrders(req);
+    if (req.method === 'POST' && route === '/print-orders/file') return await printOrderFile(req);
+    if (req.method === 'POST' && route === '/print-orders/status') return await printOrderStatus(req);
     return fail(404, 'not_found', 'Not found');
   } catch (e) {
     console.error(e);

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import {
   profileInputSchema,
   type PrintJob,
@@ -249,6 +250,46 @@ export class PrintService {
     return toJob(this.repos.printing.job(id)!);
   }
 
+  /** The 2×6 strip print size and the Tourist Mode printer chosen for it (used for app print orders). */
+  stripRoute(): { formatId: string; printerId: string; profile: ProfileRow } | null {
+    const strip = this.repos.templates
+      .listFormats()
+      .find((f) => f.kind === 'strip' && Math.abs(f.widthMm - 50.8) < 0.5 && Math.abs(f.heightMm - 152.4) < 0.5);
+    if (!strip) return null;
+    const r = this.resolveRoute('tourist', strip.id);
+    return r ? { formatId: strip.id, ...r } : null;
+  }
+
+  /** Queues a customer-app print order (its strip file is already saved on this Mac). */
+  printOrder(input: { orderId: string; label: string; imagePath: string; strips: number }, actor: Actor): PrintJob {
+    const route = this.stripRoute();
+    if (!route) throw new AppError('NOT_AVAILABLE', 'No printer is chosen for 2×6 strips in Tourist Mode. Choose one in Print Manager.');
+    const id = randomUUID();
+    const perSheet = Number(route.profile.per_sheet);
+    this.repos.db.transaction(() => {
+      this.repos.printing.insertJob({
+        id,
+        sessionId: null,
+        printerId: route.printerId,
+        profileId: route.profile.id,
+        copies: input.strips,
+        sheets: Math.ceil(input.strips / perSheet),
+        reason: 'order',
+        at: new Date().toISOString(),
+        orderId: input.orderId,
+        orderLabel: input.label,
+        imagePath: input.imagePath
+      });
+      this.repos.audit.record({ actorUserId: actor.userId, action: 'print.order', entityType: 'print_order', entityId: input.orderId });
+    });
+    void this.kick();
+    return toJob(this.repos.printing.job(id)!);
+  }
+
+  jobsForOrder(orderId: string): PrintJob[] {
+    return this.repos.printing.jobsForOrder(orderId).map(toJob);
+  }
+
   /** One sheet that outlines the print area, to check paper, borderless and alignment on the real printer. */
   printTest(profileId: string, actor: Actor): PrintJob {
     const p = this.repos.printing.profile(profileId);
@@ -324,6 +365,10 @@ export class PrintService {
       scalePct: Number(profile.scale_pct ?? 100)
     };
     if (j.reason === 'test') return { ...base, imagePath: '', test: true };
+    if (j.reason === 'order') {
+      if (!j.image_path || !existsSync(j.image_path)) throw new AppError('NOT_FOUND', 'The order file is gone from this Mac. Open Print orders and print it again.');
+      return { ...base, imagePath: j.image_path };
+    }
     return { ...base, imagePath: this.sessions.finalFile(j.session_id!).path };
   }
 }
@@ -349,6 +394,7 @@ function toProfile(r: ProfileRow): PrintProfile {
 function toJob(r: JobRow): PrintJob {
   return {
     id: r.id,
+    orderId: r.order_id ?? null,
     sessionId: r.session_id,
     shortCode: r.short_code,
     status: r.status as PrintJob['status'],

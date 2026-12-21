@@ -8,7 +8,7 @@ import { PageHeader } from '../AdminLayout';
 import { useCan } from '../auth';
 
 const FIT_LABEL: Record<ProfileFit, string> = { exact: 'Exact size', scale: 'Scale to fit', crop: 'Crop to fill' };
-const JOB_STATUS: Record<PrintJob['status'], { text: string; tone: Tone }> = {
+export const JOB_STATUS: Record<PrintJob['status'], { text: string; tone: Tone }> = {
   pending: { text: 'Waiting', tone: 'sunset' },
   processing: { text: 'Sending', tone: 'ocean' },
   completed: { text: 'Sent to printer', tone: 'palm' },
@@ -375,7 +375,7 @@ export function JobsTable({ jobs, onChange }: { jobs: PrintJob[] | null; onChang
         {jobs.map((j) => (
           <tr key={j.id}>
             <td>{formatManilaDateTime(j.createdAt)}</td>
-            <td>{j.reason === 'test' ? 'Test print' : `${j.reason === 'reprint' ? 'Reprint' : 'Session'} ${j.shortCode ?? ''}`}</td>
+            <td>{j.reason === 'test' ? 'Test print' : j.reason === 'order' ? `App order ${j.shortCode ?? ''}` : `${j.reason === 'reprint' ? 'Reprint' : 'Session'} ${j.shortCode ?? ''}`}</td>
             <td>{j.printerName ?? '—'}</td>
             <td>
               {j.copies} ({j.sheets} sheet{j.sheets === 1 ? '' : 's'})

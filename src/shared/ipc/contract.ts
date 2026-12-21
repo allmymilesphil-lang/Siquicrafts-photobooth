@@ -12,6 +12,7 @@ import { ASSET_KINDS, type StoredAsset } from '../schemas/assets';
 import { stickerPackInputSchema, type StickerPack } from '../schemas/stickerPacks';
 import { claimPassSchema, setInAppSchema, setOwnDesignsSchema, type CustomerAppStatus, type KioskPass } from '../schemas/customerApp';
 import type { PrintFormat } from '../schemas/printFormat';
+import { printOrderIdSchema, printOrderStatusSchema, type PrintOrdersInfo } from '../schemas/printOrders';
 import {
   TEMPLATE_STATUSES,
   templateListFilterSchema,
@@ -201,6 +202,10 @@ export const IPC = {
   'delivery:list': ch<DeliveryInfo[]>()(none, 'admin', 'booth.view'),
   'delivery:session': ch<DeliveryInfo | null>()(byId, 'admin', 'booth.view'),
   'delivery:retry': ch<DeliveryInfo>()(byId, 'admin', 'booth.launch'),
+  // Own-photo print orders from the customer app, printed on the booth's strip printer.
+  'printOrders:list': ch<PrintOrdersInfo>()(none, 'admin', 'booth.view'),
+  'printOrders:print': ch<PrintJob>()(printOrderIdSchema, 'admin', 'booth.launch'),
+  'printOrders:setStatus': ch<PrintOrdersInfo>()(printOrderStatusSchema, 'admin', 'booth.launch'),
 
   // Kiosk (customer-facing window): display config, the photo session, and the PIN-protected exit.
   'kiosk:products': ch<KioskProduct[]>()(none, 'kiosk'),

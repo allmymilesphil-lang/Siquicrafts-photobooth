@@ -157,3 +157,10 @@ Future expansion.
 - Only recorded when Photo Delivery is connected (it is digital only). Settings → Customer screen → Moving clip turns it off.
 - A real-photo clip is about 1 to 1.5 MB, so online storage (300 MB cap, 7-day links) fills faster.
 - Not shown in the admin Gallery yet.
+
+## App print orders at the booth — 2026-12-22
+
+- Admin → **App Print Orders** lists open own-photo strip orders from the SiquiCrafts app (order number, customer name, sheets, paid, status). Phone and email stay in Studio.
+- **Print** downloads the customer's single 600×1800 strip through the booth's cloud connection (`/photobooth/print-orders/file`), saves it under the booth data folder (`print-orders/`), and queues it on the printer chosen for 2×6 strips in Tourist Mode, using that paper setup and fine-tune (SELPHY: 2 strips per postcard). One sheet per copy ordered. The order turns **Printing** in Studio.
+- **Mark ready** sets the order to **Ready for pickup** in Studio. Payment, completing and cancelling stay in Studio.
+- Cloud: three booth-key routes in the `photobooth` function (needs a redeploy). Any connected booth can see all open app print orders.

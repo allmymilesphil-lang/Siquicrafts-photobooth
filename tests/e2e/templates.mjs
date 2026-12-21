@@ -528,6 +528,23 @@ try {
   await dlg3.getByRole('button', { name: 'Close' }).click();
   step('QR delivery: uploaded with token hash only, QR in admin, online copy removed with the photos');
 
+  // App print orders: an own-photo strip order from the customer app shows on the booth and can be marked ready
+  cloud.state.printOrders.push({
+    id: '0b8f3a52-6f0e-4c37-9d1b-2f0d7c9e1a11', orderNo: 2, productName: 'Own photo strips', qty: 1, status: 'received', customerName: 'DEMO Guest',
+    total: 200, paid: 200, createdAt: new Date().toISOString(), strip: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString('base64')
+  });
+  await navTo('App Print Orders');
+  const orderRow = page.locator('tr', { hasText: 'SQP-0002' });
+  await orderRow.getByText('DEMO Guest').waitFor();
+  await orderRow.getByText('New', { exact: true }).waitFor();
+  await page.waitForTimeout(300);
+  await shot('45b-app-print-orders');
+  await orderRow.getByRole('button', { name: 'Mark ready' }).click();
+  await toast('SQP-0002 marked ready for pickup');
+  await orderRow.getByText('Ready for pickup').waitFor();
+  assert.equal(cloud.state.printOrders[0].status, 'ready');
+  step('App print orders: listed from the cloud, marked ready for pickup');
+
 
   // Phase 5 customer app: publish a design, a guest designs it on a phone, the booth loads it from the pass code
   await navTo('Customer App');
