@@ -509,7 +509,7 @@ async function myPasses(req: Request): Promise<Response> {
 }
 
 const SALE_MODES = new Set(['tourist', 'event']);
-const PAYMENT_METHODS = new Set(['cash', 'gcash', 'other']);
+const PAYMENT_METHODS = new Set(['cash', 'gcash', 'other', 'credits']);
 const optText = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 const isIso = (v: unknown): v is string => typeof v === 'string' && v.length <= 40 && !Number.isNaN(Date.parse(v));
 
@@ -597,6 +597,85 @@ async function printOrderFile(req: Request): Promise<Response> {
   return json({ mime, data: btoa(bin) });
 }
 
+/* ---------- SiquiCrafts credits at the booth ----------
+ * A guest who scanned their Session Pass can pay the session from the credits on their account. The booth sends the
+ * pass's token hash (never the token). Credits live in public.sqc_credit_ledger (same rules as the app: no transfers,
+ * balance never below zero). One booth session is charged at most once: ref_id = '<booth id>:<session id>'. */
+const isHash = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
+const SESSION_ID = /^[A-Za-z0-9_-]{1,40}$/;
+
+async function passAccount(boothId: string, tokenHash: string): Promise<{ userId: string; name: string | null } | Response> {
+  const [p] = await sql`select p.user_id, c.name from photobooth.passes p left join public.sqc_customers c on c.user_id = p.user_id
+    where p.token_hash = ${tokenHash} and (p.booth_id is null or p.booth_id = ${boothId})`;
+  if (!p) return fail(404, 'no_account', 'This Session Pass is no longer on file, so its account cannot be found.');
+  if (!p.user_id) return fail(404, 'no_account', 'This Session Pass was made without signing in, so there are no credits to use.');
+  const first = typeof p.name === 'string' && p.name.trim() ? p.name.trim().split(/\s+/)[0].slice(0, 40) : null;
+  return { userId: p.user_id as string, name: first };
+}
+
+async function creditBalance(req: Request): Promise<Response> {
+  const booth = await boothFromKey(req);
+  if (!booth) return fail(401, 'booth_not_connected', 'This booth is not connected. Connect it again from the booth.');
+  const body = (await req.json().catch(() => null)) as { passTokenHash?: unknown } | null;
+  if (!isHash(body?.passTokenHash)) return fail(400, 'invalid', 'Unknown Session Pass.');
+  const acc = await passAccount(booth.id, body!.passTokenHash as string);
+  if (acc instanceof Response) return acc;
+  const [b] = await sql`select coalesce(sum(amount), 0) as bal from public.sqc_credit_ledger where user_id = ${acc.userId}`;
+  return json({ balance: Number(b.bal), name: acc.name });
+}
+
+async function creditSpend(req: Request): Promise<Response> {
+  const booth = await boothFromKey(req);
+  if (!booth) return fail(401, 'booth_not_connected', 'This booth is not connected. Connect it again from the booth.');
+  const body = (await req.json().catch(() => null)) as { passTokenHash?: unknown; sessionId?: unknown; shortCode?: unknown; amountCentavos?: unknown } | null;
+  if (!isHash(body?.passTokenHash)) return fail(400, 'invalid', 'Unknown Session Pass.');
+  if (typeof body!.sessionId !== 'string' || !SESSION_ID.test(body!.sessionId)) return fail(400, 'invalid', 'Unknown session.');
+  const cents = body!.amountCentavos;
+  if (typeof cents !== 'number' || !Number.isInteger(cents) || cents <= 0 || cents > 10_000_000) return fail(400, 'invalid', 'The session has no valid price.');
+  const amount = cents / 100;
+  const acc = await passAccount(booth.id, body!.passTokenHash as string);
+  if (acc instanceof Response) return acc;
+  const ref = `${booth.id}:${body!.sessionId}`;
+  const code = optText(body!.shortCode, 20);
+  const out = await sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtext(${'sqc_credits:' + acc.userId}))`;
+    const [done] = await tx`select coalesce(sum(amount), 0) as net from public.sqc_credit_ledger
+      where ref_type = 'booth_session' and ref_id = ${ref} and kind in ('spend', 'refund')`;
+    const [b] = await tx`select coalesce(sum(amount), 0) as bal from public.sqc_credit_ledger where user_id = ${acc.userId}`;
+    if (Number(done.net) < 0) return { balance: Number(b.bal), charged: -Number(done.net) };
+    if (Number(b.bal) < amount) return { short: Number(b.bal) };
+    await tx`insert into public.sqc_credit_ledger (user_id, kind, amount, ref_type, ref_id, note, created_by)
+      values (${acc.userId}, 'spend', ${-amount}, 'booth_session', ${ref}, ${'Photo booth session' + (code ? ' ' + code : '')}, null)`;
+    return { balance: Number(b.bal) - amount, charged: amount };
+  });
+  if ('short' in out) return fail(409, 'not_enough', `Not enough credits: ${out.short} left, this session is ${amount}.`);
+  return json(out);
+}
+
+async function creditRefund(req: Request): Promise<Response> {
+  const booth = await boothFromKey(req);
+  if (!booth) return fail(401, 'booth_not_connected', 'This booth is not connected. Connect it again from the booth.');
+  const body = (await req.json().catch(() => null)) as { sessionId?: unknown } | null;
+  if (typeof body?.sessionId !== 'string' || !SESSION_ID.test(body.sessionId)) return fail(400, 'invalid', 'Unknown session.');
+  const ref = `${booth.id}:${body.sessionId}`;
+  const [first] = await sql`select user_id from public.sqc_credit_ledger where ref_type = 'booth_session' and ref_id = ${ref} limit 1`;
+  if (!first) return json({ balance: null, refunded: 0 });
+  const userId = first.user_id as string;
+  const out = await sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtext(${'sqc_credits:' + userId}))`;
+    const [n] = await tx`select coalesce(sum(amount), 0) as net from public.sqc_credit_ledger
+      where ref_type = 'booth_session' and ref_id = ${ref} and kind in ('spend', 'refund')`;
+    const back = -Number(n.net);
+    if (back > 0) {
+      await tx`insert into public.sqc_credit_ledger (user_id, kind, amount, ref_type, ref_id, note, created_by)
+        values (${userId}, 'refund', ${back}, 'booth_session', ${ref}, 'Photo booth payment changed at the booth', null)`;
+    }
+    const [b] = await tx`select coalesce(sum(amount), 0) as bal from public.sqc_credit_ledger where user_id = ${userId}`;
+    return { balance: Number(b.bal), refunded: Math.max(back, 0) };
+  });
+  return json(out);
+}
+
 async function printOrderStatus(req: Request): Promise<Response> {
   if (!(await boothFromKey(req))) return fail(401, 'booth_not_connected', 'This booth is not connected. Connect it again from the booth.');
   const body = (await req.json().catch(() => null)) as { id?: unknown; status?: unknown } | null;
@@ -630,6 +709,9 @@ Deno.serve(async (req) => {
     if (req.method === 'POST' && route === '/print-orders') return await printOrders(req);
     if (req.method === 'POST' && route === '/print-orders/file') return await printOrderFile(req);
     if (req.method === 'POST' && route === '/print-orders/status') return await printOrderStatus(req);
+    if (req.method === 'POST' && route === '/credits/balance') return await creditBalance(req);
+    if (req.method === 'POST' && route === '/credits/spend') return await creditSpend(req);
+    if (req.method === 'POST' && route === '/credits/refund') return await creditRefund(req);
     return fail(404, 'not_found', 'Not found');
   } catch (e) {
     console.error(e);

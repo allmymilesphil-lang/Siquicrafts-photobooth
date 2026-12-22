@@ -164,3 +164,12 @@ Future expansion.
 - **Print** downloads the customer's single 600×1800 strip through the booth's cloud connection (`/photobooth/print-orders/file`), saves it under the booth data folder (`print-orders/`), and queues it on the printer chosen for 2×6 strips in Tourist Mode, using that paper setup and fine-tune (SELPHY: 2 strips per postcard). One sheet per copy ordered. The order turns **Printing** in Studio.
 - **Mark ready** sets the order to **Ready for pickup** in Studio. Payment, completing and cancelling stay in Studio.
 - Cloud: three booth-key routes in the `photobooth` function (needs a redeploy). Any connected booth can see all open app print orders.
+
+## Pay booth sessions with SiquiCrafts credits — 2026-12-22
+
+- A guest who scanned their Session Pass (made while signed in) can pay from the prepaid credits on their account (topped up in SiquiCrafts Studio; 1 credit = ₱1; no transfers).
+- Sessions detail: "Check guest's credits" shows their first name, balance and the session price; "Pay N credits" takes it. Staff ask the guest first.
+- Cloud: photobooth function routes `/credits/balance`, `/credits/spend`, `/credits/refund` (booth key). Spending writes `public.sqc_credit_ledger` (ref_type `booth_session`, ref_id `<booth id>:<session id>`), under the same per-customer lock as the app, never below zero, charged once per session.
+- Booth migration 012 adds `sessions.credits_centavos`; the local payment_method stays `other`, the app shows and syncs it as `credits`. Cloud migration `20261222080000_photobooth_sales_credits.sql` lets `photobooth.sales` store `credits`.
+- "Give credits back" (or choosing another payment) refunds the credits first; needs the booth online.
+- Not tested yet with a real customer account and the live cloud.

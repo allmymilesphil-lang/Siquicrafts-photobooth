@@ -675,6 +675,33 @@ try {
   assert.equal(got.photo.shortCode, code3);
   step(`customer app: booth loaded pass ${passCode} by code (wrong code refused), session ${code3} linked to the pass, ${placed} stickers placed`);
 
+  // The guest signed in when making the pass, so staff can take the session from their SiquiCrafts credits.
+  pass.userId = 'guest-user';
+  cloud.state.customerNames.set('guest-user', 'Ana');
+  cloud.state.credits.push({ userId: 'guest-user', kind: 'topup', amount: 550 });
+  await navTo('Sessions');
+  await page.getByRole('button', { name: code3 }).click();
+  const dlgC = page.getByRole('dialog', { name: `Session ${code3}` });
+  const creditsBox = dlgC.getByTestId('credits-pay');
+  if (await creditsBox.waitFor({ timeout: 10_000 }).then(() => true, async () => (await page.screenshot({ path: join(shots, 'failure-credits.png') }), false))) {
+    await creditsBox.getByRole('button', { name: "Check guest's credits" }).click();
+    await creditsBox.getByText('550 credits').waitFor();
+    await page.waitForTimeout(300);
+    await shot('56b-session-credits');
+    const payBtn = creditsBox.getByRole('button', { name: /^Pay \d+ credits$/ });
+    if (await payBtn.isVisible().catch(() => false)) {
+      await payBtn.click();
+      await toast('Paid with credits');
+      await dlgC.getByText(/Paid · Credits/).waitFor();
+      assert.equal(cloud.state.credits.filter((x) => x.kind === 'spend').length, 1);
+      await dlgC.getByRole('button', { name: 'Give credits back' }).click();
+      await toast('Marked not paid');
+      assert.equal(cloud.state.credits.filter((x) => x.kind === 'refund').length, 1);
+      step(`credits: session ${code3} paid from the guest's credits, then given back`);
+    } else step(`credits: balance shown for session ${code3} (session has no price, so no pay button)`);
+  } else throw new Error('credits box not shown for a Session Pass session');
+  await dlgC.getByRole('button', { name: 'Close' }).click();
+
   // A guest creates their own design from scratch (keeps the strip's photo slots, built-in art only).
   assert.equal(published.ownDesigns, true, 'Create my own is on by default');
   if (designedOnPhone) {

@@ -6,7 +6,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 
 export async function startFakeCloud({ capBytes = 300 * 1024 * 1024, owner = { email: 'owner@example.com', password: 'cloud-password-1' } } = {}) {
-  const state = { booths: [], deliveries: new Map(), objects: new Map(), capBytes, offline: false, requests: [], catalogs: new Map(), assets: new Map(), passes: [], sales: new Map(), printOrders: [] };
+  const state = { booths: [], deliveries: new Map(), objects: new Map(), capBytes, offline: false, requests: [], catalogs: new Map(), assets: new Map(), passes: [], sales: new Map(), printOrders: [], credits: [], customerNames: new Map() };
   const used = () => [...state.deliveries.values()].filter((d) => !d.deletedAt).reduce((a, d) => a + d.bytes, 0);
   const server = createServer(async (req, res) => {
     const cors = {
@@ -134,6 +134,30 @@ export async function startFakeCloud({ capBytes = 300 * 1024 * 1024, owner = { e
       if (!o || !['printing', 'ready'].includes(body.status)) return send(409, { error: 'closed', message: 'This order was cancelled or closed in SiquiCrafts Studio.' });
       o.status = body.status;
       return send(200, { status: o.status });
+    }
+    // SiquiCrafts credits (tests add passes with a userId and push { userId, kind, amount, ref } into state.credits).
+    if (route.startsWith('/credits/')) {
+      const bal = (u) => state.credits.filter((x) => x.userId === u).reduce((a, x) => a + x.amount, 0);
+      const net = (ref) => state.credits.filter((x) => x.ref === ref).reduce((a, x) => a + x.amount, 0);
+      if (route === '/credits/refund') {
+        const ref = `${b.id}:${body.sessionId}`;
+        const first = state.credits.find((x) => x.ref === ref);
+        if (!first) return send(200, { balance: null, refunded: 0 });
+        const back = -net(ref);
+        if (back > 0) state.credits.push({ userId: first.userId, kind: 'refund', amount: back, ref });
+        return send(200, { balance: bal(first.userId), refunded: Math.max(back, 0) });
+      }
+      const p = /^[0-9a-f]{64}$/.test(body.passTokenHash ?? '') && state.passes.find((x) => x.tokenHash === body.passTokenHash && (!x.boothId || x.boothId === b.id));
+      if (!p || !p.userId) return send(404, { error: 'no_account', message: 'This Session Pass was made without signing in, so there are no credits to use.' });
+      if (route === '/credits/balance') return send(200, { balance: bal(p.userId), name: state.customerNames.get(p.userId) ?? null });
+      if (route === '/credits/spend') {
+        const ref = `${b.id}:${body.sessionId}`;
+        const amount = body.amountCentavos / 100;
+        if (net(ref) < 0) return send(200, { balance: bal(p.userId), charged: -net(ref) });
+        if (bal(p.userId) < amount) return send(409, { error: 'not_enough', message: `Not enough credits: ${bal(p.userId)} left, this session is ${amount}.` });
+        state.credits.push({ userId: p.userId, kind: 'spend', amount: -amount, ref });
+        return send(200, { balance: bal(p.userId), charged: amount });
+      }
     }
     if (route === '/revoke') {
       const d = state.deliveries.get(`${b.id}/${body.sessionId}`);

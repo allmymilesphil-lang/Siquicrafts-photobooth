@@ -29,6 +29,7 @@ import {
   savePhotoSchema,
   sessionListSchema,
   markPaidSchema,
+  type CreditInfo,
   startSessionSchema,
   kioskTemplatesSchema,
   type KioskProduct,
@@ -151,6 +152,8 @@ export const IPC = {
   'sessions:deletePhotos': ch<SessionDetail>()(byId, 'admin', 'sessions.delete'),
   /** Staff mark a finished session paid (cash, GCash, other) or not paid; sent to SiquiCrafts Studio as a booth sale. */
   'sessions:markPaid': ch<SessionDetail>()(markPaidSchema, 'admin', 'booth.launch'),
+  'sessions:creditBalance': ch<CreditInfo>()(byId, 'admin', 'booth.launch'),
+  'sessions:payWithCredits': ch<SessionDetail>()(byId, 'admin', 'booth.launch'),
 
   // Products and prices (entered by SiquiCrafts).
   // Uploaded sticker packs (SiquiCrafts' own or licensed artwork).

@@ -311,16 +311,17 @@ export class SessionService {
   }
 
   /** Staff mark a finished session paid, or take the mark off. The change is sent to SiquiCrafts Studio. */
-  markPaid(id: string, method: PaymentMethod | null, actor: Actor): void {
+  markPaid(id: string, method: PaymentMethod | null, actor: Actor, credits?: { centavos: number }): void {
     const s = this.repos.sessions.get(id);
     if (!s) throw new AppError('NOT_FOUND', 'Session not found');
     if (s.status !== 'completed') throw new AppError('CONFLICT', 'Only finished sessions can be marked paid');
     if (Number(s.is_demo)) throw new AppError('CONFLICT', 'Demo sessions are not sales');
-    if (method && s.payment_method === method) return;
+    const wasCredits = s.credits_centavos != null && !!s.paid_at;
+    if (!credits && !wasCredits && method && s.payment_method === method) return;
     if (!method && !s.paid_at) return;
     this.repos.db.transaction(() => {
-      this.repos.sessions.setPaid(id, method ? { at: new Date().toISOString(), method, by: actor.userId } : null);
-      this.repos.audit.record({ actorUserId: actor.userId, action: method ? `sessions.paid.${method}` : 'sessions.unpaid', entityType: 'session', entityId: id });
+      this.repos.sessions.setPaid(id, method ? { at: new Date().toISOString(), method, by: actor.userId, creditsCentavos: credits?.centavos ?? null } : null);
+      this.repos.audit.record({ actorUserId: actor.userId, action: credits ? 'sessions.paid.credits' : method ? `sessions.paid.${method}` : 'sessions.unpaid', entityType: 'session', entityId: id });
     });
     for (const fn of this.saleListeners) fn(id);
   }
@@ -357,7 +358,8 @@ export class SessionService {
       priceCentavos: r.price_centavos === null || r.price_centavos === undefined ? null : Number(r.price_centavos),
       printStatus: (r as SessionRow & { print_status?: string }).print_status ?? 'none',
       paidAt: r.paid_at ?? null,
-      paymentMethod: r.payment_method ?? null,
+      paymentMethod: r.credits_centavos != null && r.paid_at ? 'credits' : r.payment_method ?? null,
+      hasPass: !!r.pass_token_hash,
       saleSync:
         r.status !== 'completed' || Number(r.is_demo) ? 'none' : Number(r.sale_version ?? 0) > Number(r.sale_synced_version ?? 0) ? 'waiting' : 'sent'
     };

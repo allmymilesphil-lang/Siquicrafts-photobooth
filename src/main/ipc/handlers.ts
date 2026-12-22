@@ -134,8 +134,13 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
       c.sessions.deletePhotos(i.id, actor());
       return changed(c.sessions.get(i.id));
     },
-    'sessions:markPaid': (i: In<'sessions:markPaid'>) => {
-      c.sessions.markPaid(i.id, i.method, actor());
+    'sessions:markPaid': async (i: In<'sessions:markPaid'>) => {
+      await c.credits.markPaid(i.id, i.method, actor());
+      return changed(c.sessions.get(i.id));
+    },
+    'sessions:creditBalance': (i: In<'sessions:creditBalance'>) => c.credits.balance(i.id),
+    'sessions:payWithCredits': async (i: In<'sessions:payWithCredits'>) => {
+      await c.credits.pay(i.id, actor());
       return changed(c.sessions.get(i.id));
     },
 
