@@ -19,6 +19,7 @@
 //   POST /photobooth/pass/claim   Booth key. Body { token } or { code }. Returns the design to the booth.
 //   GET  /photobooth/me/passes    Signed-in customer (Authorization: Bearer <user JWT>). Their own passes and photos.
 //   (POST /pass with a signed-in customer's Authorization header saves the pass to their account.)
+//   POST /photobooth/me/passes/delete  Signed-in customer. Body { code }. Deletes their own pass that hasn't been used.
 //
 // Booth sales (SiquiCrafts Studio):
 //   POST /photobooth/sales        Booth key. Body { sales: [...] } (1 to 100). Upserts one record per session: product,
@@ -509,6 +510,18 @@ async function myPasses(req: Request): Promise<Response> {
   return json({ passes });
 }
 
+async function deleteMyPass(req: Request): Promise<Response> {
+  const userId = await userFromAuth(req);
+  if (!userId) return fail(401, 'sign_in_required', 'Please sign in again.');
+  const b = (await req.json().catch(() => null)) as { code?: unknown } | null;
+  const code = typeof b?.code === 'string' ? b.code.trim().toUpperCase() : '';
+  if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/.test(code)) return fail(400, 'invalid', 'Send the pass code.');
+  // A pass already used at the booth stays, because its photo is linked to it.
+  const rows = await sql`delete from photobooth.passes where user_id = ${userId} and code = ${code} and used_at is null returning code`;
+  if (!rows.length) return fail(404, 'not_found', 'This pass was already used or is gone.');
+  return json({ deleted: code });
+}
+
 const SALE_MODES = new Set(['tourist', 'event']);
 const PAYMENT_METHODS = new Set(['cash', 'gcash', 'other', 'credits']);
 const optText = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
@@ -712,6 +725,7 @@ Deno.serve(async (req) => {
     if (req.method === 'GET' && route === '/pass') return await getPass(url);
     if (req.method === 'POST' && route === '/pass/claim') return await claimPass(req);
     if (req.method === 'GET' && route === '/me/passes') return await myPasses(req);
+    if (req.method === 'POST' && route === '/me/passes/delete') return await deleteMyPass(req);
     if (req.method === 'POST' && route === '/sales') return await sales(req);
     if (req.method === 'POST' && route === '/print-orders') return await printOrders(req);
     if (req.method === 'POST' && route === '/print-orders/file') return await printOrderFile(req);
