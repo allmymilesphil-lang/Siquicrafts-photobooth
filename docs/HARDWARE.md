@@ -51,6 +51,8 @@ Suggested paper setups when a printer is added (all start **not confirmed**):
 | Canon SELPHY CP1500 | 2×6 strip | Postcard 100×148 mm | 2 (cut in half) | Scale (about 3% smaller) |
 | Canon SELPHY CP1500 | 4R | Postcard 100×148 mm | 1 | Crop (edges trimmed slightly) |
 
+- 4R landscape designs (1800×1200) use the same 4R paper setup. The booth turns them a quarter turn to match the paper, without
+  changing their proportions. Not yet printed on the real SELPHY or L8050.
 - Every setup needs a **Test print** on the real printer, then **It printed right**. Changing a setup clears the confirmation.
 - Borderless output may also need the borderless paper type chosen in the printer's macOS settings.
 - "Sent to printer" means macOS accepted the job. The app cannot see paper jams or empty ink; check the printer.

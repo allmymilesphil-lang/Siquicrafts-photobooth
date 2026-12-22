@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PRINT_FORMAT_KINDS, type PrintFormat, type PrintFormatInput } from '@shared/schemas/printFormat';
 import { DEFAULT_PERMISSIONS, type TemplateCollection, type TemplateStatus, type TemplateSummary } from '@shared/schemas/template';
@@ -370,6 +370,7 @@ function NewTemplateModal({
   const format = approved.find((f) => f.id === formatId);
   const starters = format ? startersFor(format) : [];
   const starter = starters.find((s) => s.id === starterId) ?? starters[0];
+  const starterGroups = [...new Set(starters.map((s) => s.eventGroup ?? ''))];
 
   const create = async () => {
     if (!format || !starter) return;
@@ -380,7 +381,7 @@ function NewTemplateModal({
       const previewPng = await renderToPng(layout, {}, { scale: 1, maxSide: 640, includeBleed: false, labelPlaceholders: true });
       const t = await api('templates:save', {
         id: null,
-        input: { meta: { name, description: '', collectionId: collectionId || null, visibility: 'public' }, formatId: format.id, layout, permissions: DEFAULT_PERMISSIONS, note: `Created from "${starter.name}" layout`, previewPng }
+        input: { meta: { name, description: '', collectionId: collectionId || null, visibility: starter.eventGroup ? 'private' : 'public' }, formatId: format.id, layout, permissions: DEFAULT_PERMISSIONS, note: `Created from "${starter.name}" layout`, previewPng }
       });
       toast('Template created as a draft');
       onCreated(t.id);
@@ -421,15 +422,29 @@ function NewTemplateModal({
           {format && (
             <div className="field">
               <span className="field__label">Starting layout</span>
-              <div className="starter-grid" role="radiogroup" aria-label="Starting layout">
-                {starters.map((s) => (
-                  <button key={s.id} type="button" role="radio" aria-checked={s.id === starter?.id} className={`starter${s.id === starter?.id ? ' is-on' : ''}`} onClick={() => setStarterId(s.id)}>
-                    <span className="starter__thumb">
-                      <StarterThumb format={format} starter={s} orientation={s.orientation} />
-                    </span>
-                    <strong>{s.name}</strong>
-                    <span className="field__hint">{s.description}</span>
-                  </button>
+              <div className="starter-groups" role="radiogroup" aria-label="Starting layout">
+                {starterGroups.map((g) => (
+                  <Fragment key={g}>
+                    {g && (
+                      <>
+                        <h3 className="starter-group">Event layouts · {g}</h3>
+                        <span className="field__hint">Private: guests see these only at events you add them to, never in Tourist Mode or the customer app.</span>
+                      </>
+                    )}
+                    <div className="starter-grid">
+                      {starters
+                        .filter((s) => (s.eventGroup ?? '') === g)
+                        .map((s) => (
+                          <button key={s.id} type="button" role="radio" aria-checked={s.id === starter?.id} className={`starter${s.id === starter?.id ? ' is-on' : ''}`} onClick={() => setStarterId(s.id)}>
+                            <span className="starter__thumb">
+                              <StarterThumb format={format} starter={s} orientation={s.orientation} />
+                            </span>
+                            <strong>{s.name}</strong>
+                            <span className="field__hint">{s.description}</span>
+                          </button>
+                        ))}
+                    </div>
+                  </Fragment>
                 ))}
               </div>
               <span className="field__hint">Layouts contain photo placeholders and text only. Add your own artwork in the editor.</span>

@@ -63,6 +63,9 @@ export function suggestedProfiles(model: PrinterModel, formats: PrintFormat[]) {
   return out;
 }
 
+/** True when a design lies on its side compared with its print size, e.g. a 4R landscape (1800×1200) on 4R (4×6 in). */
+export const isTurned = (imageW: number, imageH: number, itemW: number, itemH: number) => (imageW - imageH) * (itemW - itemH) < 0;
+
 export class PrintService {
   private backend: PrintBackend | null = null;
   private lastSeen: SystemPrinter[] = [];
@@ -395,7 +398,9 @@ export class PrintService {
       if (!j.image_path || !existsSync(j.image_path)) throw new AppError('NOT_FOUND', 'The order file is gone from this Mac. Open Print orders and print it again.');
       return { ...base, imagePath: j.image_path };
     }
-    return { ...base, imagePath: this.sessions.finalFile(j.session_id!).path };
+    const final = this.repos.sessions.fileAt(j.session_id!, 'final', 0);
+    const rotate = !!final && isTurned(Number(final.width), Number(final.height), base.itemWidthMm, base.itemHeightMm);
+    return { ...base, imagePath: this.sessions.finalFile(j.session_id!).path, ...(rotate ? { rotate } : {}) };
   }
 }
 

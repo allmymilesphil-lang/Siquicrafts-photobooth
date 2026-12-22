@@ -273,3 +273,36 @@ describe('Pocket Memories starting layouts', () => {
     expect(buildLayout(mini, startersFor(mini)[2]!).layers.filter((l) => l.type === 'photo')).toHaveLength(3);
   });
 });
+
+describe('Event Photo Booth layouts', () => {
+  it('has the 19 layouts with the right photo counts, inside the safe margin and never overlapping', async () => {
+    const { startersFor, buildLayout } = await import('../../src/renderer/admin/templates/starters');
+    const fs = testContainer().templates.listFormats();
+    const r4 = fs.find((f) => f.widthMm === 101.6)!, strip = fs.find((f) => f.widthMm === 50.8)!, card = fs.find((f) => f.widthMm === 48)!;
+    const events = (f: typeof r4) => startersFor(f).filter((s) => s.eventGroup);
+    const counts = (f: typeof r4, group: string) => events(f).filter((s) => s.eventGroup === group).map((s) => photoSlotCount(buildLayout(f, s)));
+    expect(counts(r4, '4R Landscape')).toEqual([1, 2, 3, 4, 3, 4, 6, 1]);
+    expect(counts(r4, '4R Portrait')).toEqual([1, 2, 3, 4, 3, 4, 6]);
+    expect(counts(strip, 'Classic Photo Strip')).toEqual([2, 3, 4, 3]);
+    expect(events(card)).toHaveLength(0);
+    expect(startersFor(r4)[0]!.eventGroup).toBeUndefined();
+    const size = { '4R Landscape': [1800, 1200], '4R Portrait': [1200, 1800], 'Classic Photo Strip': [600, 1800] } as Record<string, number[]>;
+    for (const [f, safeMm] of [[r4, 3], [strip, 3], [r4, 8], [strip, 6]] as const) {
+      const format = { ...f, safeMm };
+      for (const s of events(f)) {
+        const l = buildLayout(format, s);
+        expect([l.widthPx, l.heightPx]).toEqual(size[s.eventGroup!]);
+        l.layers.forEach((a, i) => {
+          expect(a.x, s.id).toBeGreaterThanOrEqual(l.safePx);
+          expect(a.y, s.id).toBeGreaterThanOrEqual(l.safePx);
+          expect(a.x + a.w, s.id).toBeLessThanOrEqual(l.widthPx - l.safePx);
+          expect(a.y + a.h, s.id).toBeLessThanOrEqual(l.heightPx - l.safePx);
+          for (const b of l.layers.slice(i + 1)) {
+            const overlap = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+            expect(overlap, `${s.id}: ${a.name} / ${b.name}`).toBe(false);
+          }
+        });
+      }
+    }
+  });
+});
