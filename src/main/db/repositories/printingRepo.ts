@@ -3,8 +3,11 @@ import type { Db } from '../sqlite';
 export interface PrinterRow { id: string; system_name: string; display_name: string; model: string; enabled: number; created_at: string; updated_at: string }
 export interface ProfileRow {
   id: string; printer_id: string; format_id: string; paper_width_mm: number; paper_height_mm: number; per_sheet: number;
-  fit: string; borderless: number; offset_x_mm: number; offset_y_mm: number; scale_pct: number; confirmed_at: string | null; created_at: string; updated_at: string; format_name: string;
+  fit: string; borderless: number; offset_x_mm: number; offset_y_mm: number; scale_pct: number; sheet_grid?: number | null; confirmed_at: string | null; created_at: string; updated_at: string; format_name: string;
 }
+/** Prints per sheet of a paper setup: a grid (4 or 8) when set, else 1 or 2. */
+export const perSheetOf = (r: Pick<ProfileRow, 'per_sheet' | 'sheet_grid'>) => Number(r.sheet_grid) || Number(r.per_sheet) || 1;
+
 export interface JobRow {
   id: string; session_id: string | null; status: string; copies: number; error: string | null; created_at: string; updated_at: string;
   printer_id: string | null; profile_id: string | null; sheets: number; reason: string; attempts: number;
@@ -56,22 +59,23 @@ export class PrintingRepo {
   }
   upsertProfile(r: { id: string; printerId: string; formatId: string; w: number; h: number; perSheet: number; fit: string; borderless: boolean; dx?: number; dy?: number; scale?: number; at: string }) {
     const dx = r.dx ?? 0, dy = r.dy ?? 0, scale = r.scale ?? 100;
+    const per = r.perSheet > 2 ? 1 : r.perSheet, grid = r.perSheet > 2 ? r.perSheet : null;
     const existing = this.profileFor(r.printerId, r.formatId);
     if (existing) {
       const changed =
-        existing.paper_width_mm !== r.w || existing.paper_height_mm !== r.h || Number(existing.per_sheet) !== r.perSheet || existing.fit !== r.fit || !!Number(existing.borderless) !== r.borderless ||
+        existing.paper_width_mm !== r.w || existing.paper_height_mm !== r.h || perSheetOf(existing) !== r.perSheet || existing.fit !== r.fit || !!Number(existing.borderless) !== r.borderless ||
         Number(existing.offset_x_mm) !== dx || Number(existing.offset_y_mm) !== dy || Number(existing.scale_pct) !== scale;
       // Any change to how it prints needs a new confirmed test print.
       this.db.run(
-        `UPDATE print_profiles SET paper_width_mm = ?, paper_height_mm = ?, per_sheet = ?, fit = ?, borderless = ?, offset_x_mm = ?, offset_y_mm = ?, scale_pct = ?, updated_at = ?${changed ? ', confirmed_at = NULL' : ''} WHERE id = ?`,
-        [r.w, r.h, r.perSheet, r.fit, r.borderless ? 1 : 0, dx, dy, scale, r.at, existing.id]
+        `UPDATE print_profiles SET paper_width_mm = ?, paper_height_mm = ?, per_sheet = ?, sheet_grid = ?, fit = ?, borderless = ?, offset_x_mm = ?, offset_y_mm = ?, scale_pct = ?, updated_at = ?${changed ? ', confirmed_at = NULL' : ''} WHERE id = ?`,
+        [r.w, r.h, per, grid, r.fit, r.borderless ? 1 : 0, dx, dy, scale, r.at, existing.id]
       );
       return existing.id;
     }
     this.db.run(
-      `INSERT INTO print_profiles (id, printer_id, format_id, paper_width_mm, paper_height_mm, per_sheet, fit, borderless, offset_x_mm, offset_y_mm, scale_pct, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [r.id, r.printerId, r.formatId, r.w, r.h, r.perSheet, r.fit, r.borderless ? 1 : 0, dx, dy, scale, r.at, r.at]
+      `INSERT INTO print_profiles (id, printer_id, format_id, paper_width_mm, paper_height_mm, per_sheet, sheet_grid, fit, borderless, offset_x_mm, offset_y_mm, scale_pct, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [r.id, r.printerId, r.formatId, r.w, r.h, per, grid, r.fit, r.borderless ? 1 : 0, dx, dy, scale, r.at, r.at]
     );
     return r.id;
   }

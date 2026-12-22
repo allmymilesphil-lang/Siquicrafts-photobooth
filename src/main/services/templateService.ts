@@ -49,6 +49,31 @@ export const CONFIRMED_FORMATS: PrintFormatInput[] = [
   }
 ];
 
+/** Pocket Memories sizes, from the owner's brief of 2026-12-23 (the same sizes the customer app sells). Added on
+ *  2026-12-23 at her request; check them with a test print before selling. */
+export const POCKET_FORMATS: PrintFormatInput[] = [
+  {
+    name: 'Pocket Memories mini strip (24×72 mm)',
+    kind: 'strip',
+    widthMm: 24,
+    heightMm: 72,
+    dpi: 300,
+    bleedMm: 0,
+    safeMm: 1.5,
+    notes: 'Pocket Memories size. Prints 8 per sheet at real size (4 across, 2 down). Confirm with a test print and cut.'
+  },
+  {
+    name: 'Pocket Memories card (48×72 mm)',
+    kind: 'photo',
+    widthMm: 48,
+    heightMm: 72,
+    dpi: 300,
+    bleedMm: 0,
+    safeMm: 2,
+    notes: 'Album and mixtape card size. Prints 4 per sheet at real size (2 x 2). Confirm with a test print and cut.'
+  }
+];
+
 /** Permanent Siquijor collections. Names and moods only; no artwork is included. */
 export const SIQUIJOR_COLLECTIONS: CollectionInput[] = [
   { name: 'Paliton Beach', description: 'Coconut trees, golden sunsets, white sand and warm tropical colors.', accentColor: '#F7931E', sortOrder: 10 },
@@ -70,6 +95,15 @@ export class TemplateService {
       this.repos.db.transaction(() => {
         for (const f of CONFIRMED_FORMATS) t.insertFormat(randomUUID(), f, true, at);
         t.markSeed('print_formats_v1');
+      });
+    }
+    if (!t.seedDone('pocket_formats_v1')) {
+      this.repos.db.transaction(() => {
+        const have = t.listFormats();
+        for (const f of POCKET_FORMATS) {
+          if (!have.some((x) => Math.abs(x.widthMm - f.widthMm) < 0.5 && Math.abs(x.heightMm - f.heightMm) < 0.5)) t.insertFormat(randomUUID(), f, true, at);
+        }
+        t.markSeed('pocket_formats_v1');
       });
     }
     if (!t.seedDone('siquijor_collections_v1')) {

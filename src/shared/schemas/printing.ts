@@ -19,6 +19,10 @@ export interface SystemPrinter {
   status: string;
 }
 
+export type PerSheet = 1 | 2 | 4 | 8;
+/** Columns and rows of prints on a sheet. */
+export const sheetGrid = (n: number) => (n === 8 ? { cols: 4, rows: 2 } : n === 4 ? { cols: 2, rows: 2 } : { cols: n === 2 ? 2 : 1, rows: 1 });
+
 export const PROFILE_FITS = ['exact', 'scale', 'crop'] as const;
 export type ProfileFit = (typeof PROFILE_FITS)[number];
 
@@ -27,7 +31,8 @@ export const profileInputSchema = z.object({
   formatId: idSchema,
   paperWidthMm: z.number().min(20).max(330),
   paperHeightMm: z.number().min(20).max(500),
-  perSheet: z.union([z.literal(1), z.literal(2)]),
+  /** 1, 2 side by side, or a grid of small pieces: 4 (2 x 2) or 8 (4 across, 2 down). */
+  perSheet: z.union([z.literal(1), z.literal(2), z.literal(4), z.literal(8)]),
   fit: z.enum(PROFILE_FITS),
   borderless: z.boolean(),
   /** Fine-tuning after a test print: move the page right/down (mm, negative = left/up) and enlarge it (%). */
@@ -91,7 +96,7 @@ export interface SheetSpec {
   printerSystemName: string;
   paperWidthMm: number;
   paperHeightMm: number;
-  perSheet: 1 | 2;
+  perSheet: PerSheet;
   fit: ProfileFit;
   /** Size of one print on paper (the template's print size). */
   itemWidthMm: number;

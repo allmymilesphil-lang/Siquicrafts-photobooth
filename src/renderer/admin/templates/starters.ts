@@ -1,6 +1,6 @@
 import type { PrintFormat } from '@shared/schemas/printFormat';
 import { formatPixels } from '@shared/schemas/printFormat';
-import { LAYOUT_SCHEMA_ID, type Layer, type PhotoLayer, type TemplateLayout, type TextLayer } from '@shared/schemas/template';
+import { LAYOUT_SCHEMA_ID, type Layer, type PhotoLayer, type ShapeLayer, type TemplateLayout, type TextLayer } from '@shared/schemas/template';
 
 /**
  * Starter layouts: photo placeholder arrangements and simple text, sized from the print format.
@@ -13,6 +13,8 @@ export interface Starter {
   name: string;
   description: string;
   kinds: Array<PrintFormat['kind']>;
+  /** Only for print sizes of exactly this finished size (mm), e.g. the Pocket Memories sizes. */
+  sizeMm?: [number, number];
   orientation: Orientation;
   build: (W: number, H: number, safe: number) => Layer[];
 }
@@ -47,6 +49,44 @@ export function text(name: string, binding: TextLayer['binding'], content: strin
     letterSpacing: 0,
     usesCustomerColor: false,
     ...extra
+  };
+}
+
+function shape(name: string, x: number, y: number, w: number, h: number, fill: string, ellipse = false): ShapeLayer {
+  return { ...base, id: newLayerId('shape'), name, type: 'shape', shape: ellipse ? 'ellipse' : 'rect', x, y, w, h, fill, cornerRadius: ellipse ? 0 : Math.round(h / 2), usesCustomerColor: false };
+}
+
+/** Simple play controls and a progress line (generic shapes; no music app's look). Text layers name them. */
+function player(x: number, y: number, w: number, unit: number): Layer[] {
+  const bar = Math.max(3, Math.round(unit * 0.12));
+  const r = Math.round(unit * 0.55);
+  return [
+    shape('Progress line', x, y, w, bar, '#C9D6DC'),
+    shape('Progress', x, y, Math.round(w * 0.38), bar, '#EC3F7C'),
+    shape('Play button', Math.round(x + w / 2 - r), Math.round(y + unit * 0.6), r * 2, r * 2, '#EC3F7C', true)
+  ];
+}
+
+const POCKET_MINI: [number, number] = [24, 72];
+const POCKET_CARD: [number, number] = [48, 72];
+
+/** Pocket Memories mini strip with 1 to 4 photos and a small footer (same layouts as the customer app). */
+function pocketMini(n: number): Starter {
+  return {
+    id: `pocket-${n}`,
+    name: `Mini strip · ${n} photo${n > 1 ? 's' : ''}`,
+    description: `Pocket Memories mini strip with ${n} photo${n > 1 ? 's' : ''} and a small footer`,
+    kinds: ['strip'],
+    sizeMm: POCKET_MINI,
+    orientation: 'portrait',
+    build: (W, H, safe) => {
+      const footer = Math.round(H * 0.15);
+      return [
+        ...column(n, W, H, safe, footer),
+        text('Title', 'static', 'Siquijor', safe, H - footer, W - 2 * safe, Math.round(footer * 0.55), Math.round(W * 0.12), { fontFamily: 'Dancing Script Variable', fontWeight: 700, color: '#00756A' }),
+        text('Date', 'date', '', safe, H - Math.round(footer * 0.45), W - 2 * safe, Math.round(footer * 0.3), Math.round(W * 0.05), { fontWeight: 600, letterSpacing: 1 })
+      ];
+    }
   };
 }
 
@@ -148,6 +188,78 @@ export const STARTERS: Starter[] = [
       ];
     }
   },
+  pocketMini(1),
+  pocketMini(2),
+  pocketMini(3),
+  pocketMini(4),
+  {
+    id: 'pocket-music',
+    name: 'Music mini strip',
+    description: 'Playlist Edition: 3 photos, song title, artist and play controls',
+    kinds: ['strip'],
+    sizeMm: POCKET_MINI,
+    orientation: 'portrait',
+    build: (W, H, safe) => {
+      const footer = Math.round(H * 0.3);
+      const pad = Math.max(safe, Math.round(W * 0.06));
+      const top = H - footer;
+      return [
+        ...column(3, W, H, safe, footer),
+        text('Song title', 'static', 'Song title', pad, top + Math.round(footer * 0.04), W - 2 * pad, Math.round(footer * 0.2), Math.round(W * 0.085), { fontWeight: 800 }),
+        text('Artist', 'static', 'Artist', pad, top + Math.round(footer * 0.24), W - 2 * pad, Math.round(footer * 0.14), Math.round(W * 0.06), { color: '#51607A' }),
+        ...player(pad, top + Math.round(footer * 0.45), W - 2 * pad, Math.round(W * 0.12))
+      ];
+    }
+  },
+  {
+    id: 'pocket-album',
+    name: 'Album card',
+    description: 'Playlist Edition: one big photo, album title, song and artist',
+    kinds: ['photo'],
+    sizeMm: POCKET_CARD,
+    orientation: 'portrait',
+    build: (W, H, safe) => {
+      const pad = Math.max(safe, Math.round(W * 0.05));
+      const side = W - 2 * pad;
+      const y = pad + side + Math.round(H * 0.02);
+      const left = { align: 'left' as const };
+      return [
+        photo(1, pad, pad, side, side),
+        text('Label', 'static', 'ALBUM', pad, y, side, Math.round(H * 0.03), Math.round(W * 0.03), { ...left, letterSpacing: 4, color: '#51607A' }),
+        text('Album title', 'static', 'Album title', pad, y + Math.round(H * 0.035), side, Math.round(H * 0.06), Math.round(W * 0.075), { ...left, fontWeight: 800 }),
+        text('Song and artist', 'static', 'Song title · Artist', pad, y + Math.round(H * 0.1), side, Math.round(H * 0.04), Math.round(W * 0.042), { ...left, color: '#51607A' }),
+        text('Date', 'date', '', pad, y + Math.round(H * 0.145), side, Math.round(H * 0.03), Math.round(W * 0.03), { ...left, letterSpacing: 1, color: '#51607A' }),
+        ...player(pad, y + Math.round(H * 0.2), side, Math.round(W * 0.06))
+      ];
+    }
+  },
+  {
+    id: 'pocket-mixtape',
+    name: 'Mixtape card',
+    description: 'Playlist Edition: cover photo, playlist title and 3 songs',
+    kinds: ['photo'],
+    sizeMm: POCKET_CARD,
+    orientation: 'portrait',
+    build: (W, H, safe) => {
+      const pad = Math.max(safe, Math.round(W * 0.05));
+      const side = W - 2 * pad;
+      const coverH = Math.round(H * 0.42);
+      const y = pad + coverH + Math.round(H * 0.02);
+      const left = { align: 'left' as const };
+      const row = Math.round(H * 0.075);
+      const songs: Layer[] = [1, 2, 3].flatMap((n) => [
+        text(`Song ${n}`, 'static', `${n}  Song title`, pad, y + Math.round(H * 0.1) + (n - 1) * row, side, Math.round(row * 0.5), Math.round(W * 0.042), { ...left, fontWeight: 700 }),
+        text(`Artist ${n}`, 'static', '    Artist', pad, y + Math.round(H * 0.1) + (n - 1) * row + Math.round(row * 0.5), side, Math.round(row * 0.4), Math.round(W * 0.032), { ...left, color: '#51607A' })
+      ]);
+      return [
+        photo(1, pad, pad, side, coverH),
+        text('Label', 'static', 'PLAYLIST', pad, y, side, Math.round(H * 0.03), Math.round(W * 0.03), { ...left, letterSpacing: 4, color: '#51607A' }),
+        text('Playlist title', 'static', 'Playlist title', pad, y + Math.round(H * 0.035), side, Math.round(H * 0.06), Math.round(W * 0.07), { ...left, fontWeight: 800 }),
+        ...songs,
+        ...player(pad, H - pad - Math.round(W * 0.14), side, Math.round(W * 0.06))
+      ];
+    }
+  },
   {
     id: 'blank',
     name: 'Blank',
@@ -159,7 +271,11 @@ export const STARTERS: Starter[] = [
 ];
 
 export function startersFor(format: PrintFormat): Starter[] {
-  return STARTERS.filter((s) => s.kinds.includes(format.kind));
+  const fits = (s: Starter) => !s.sizeMm || (Math.abs(format.widthMm - s.sizeMm[0]) < 0.5 && Math.abs(format.heightMm - s.sizeMm[1]) < 0.5);
+  const pocket = (s: Starter) => !!s.sizeMm;
+  const list = STARTERS.filter((s) => s.kinds.includes(format.kind) && fits(s));
+  // A Pocket Memories size shows its own layouts first.
+  return [...list.filter(pocket), ...list.filter((s) => !pocket(s))];
 }
 
 /** Canvas dimensions for a format in an orientation. */

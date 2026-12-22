@@ -57,11 +57,13 @@ describe('print formats', () => {
   it('seeds only the confirmed sizes, enabled, at 300 dpi', () => {
     const c = testContainer();
     const fs = c.templates.listFormats();
-    expect(fs.map((f) => f.kind).sort()).toEqual(['photo', 'strip']);
+    // 2x6 strip and 4R, plus the Pocket Memories mini strip and card the owner added on 2026-12-23.
+    expect(fs.map((f) => `${f.kind} ${f.widthMm}x${f.heightMm}`).sort()).toEqual(['photo 101.6x152.4', 'photo 48x72', 'strip 24x72', 'strip 50.8x152.4']);
     expect(fs.every((f) => f.enabled)).toBe(true);
-    const strip = fs.find((f) => f.kind === 'strip')!;
+    const strip = fs.find((f) => f.kind === 'strip' && f.widthMm > 50)!;
     expect([strip.widthPx, strip.heightPx]).toEqual([600, 1800]);
-    const r4 = fs.find((f) => f.kind === 'photo')!;
+    expect(fs.find((f) => f.widthMm === 24)!.widthPx).toBe(283);
+    const r4 = fs.find((f) => f.kind === 'photo' && f.widthMm > 100)!;
     expect([r4.widthPx, r4.heightPx]).toEqual([1200, 1800]);
     expect(mmToPx(3, 300)).toBe(35);
     expect(formatPixels({ widthMm: 50.8, heightMm: 152.4, dpi: 300, bleedMm: 0, safeMm: 3 }).safePx).toBe(35);
@@ -252,5 +254,22 @@ describe('templates', () => {
 
   it('counts photo slots by distinct capture', () => {
     expect(photoSlotCount({ layers: [] })).toBe(0);
+  });
+});
+
+describe('Pocket Memories starting layouts', () => {
+  it('offers the app layouts on the Pocket Memories sizes only, with layers inside the canvas', async () => {
+    const { startersFor, buildLayout } = await import('../../src/renderer/admin/templates/starters');
+    const c = testContainer();
+    const fs = c.templates.listFormats();
+    const mini = fs.find((f) => f.widthMm === 24)!, card = fs.find((f) => f.widthMm === 48)!, strip = fs.find((f) => f.widthMm > 50 && f.kind === 'strip')!;
+    expect(startersFor(mini).map((s) => s.id).slice(0, 5)).toEqual(['pocket-1', 'pocket-2', 'pocket-3', 'pocket-4', 'pocket-music']);
+    expect(startersFor(card).map((s) => s.id).slice(0, 2)).toEqual(['pocket-album', 'pocket-mixtape']);
+    expect(startersFor(strip).some((s) => s.id.startsWith('pocket-'))).toBe(false);
+    for (const f of [mini, card]) for (const s of startersFor(f)) {
+      const l = buildLayout(f, s);
+      for (const layer of l.layers) { expect(layer.x).toBeGreaterThanOrEqual(0); expect(layer.y).toBeGreaterThanOrEqual(0); expect(layer.x + layer.w).toBeLessThanOrEqual(l.widthPx); expect(layer.y + layer.h).toBeLessThanOrEqual(l.heightPx); }
+    }
+    expect(buildLayout(mini, startersFor(mini)[2]!).layers.filter((l) => l.type === 'photo')).toHaveLength(3);
   });
 });

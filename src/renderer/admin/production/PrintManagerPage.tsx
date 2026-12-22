@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PRINTER_MODEL_LABEL, PRINTER_MODELS, type PrintJob, type PrintProfile, type Printer, type ProfileFit } from '@shared/schemas/printing';
+import { PRINTER_MODEL_LABEL, PRINTER_MODELS, type PerSheet, type PrintJob, type PrintProfile, type Printer, type ProfileFit } from '@shared/schemas/printing';
 import { formatManilaDateTime } from '@shared/util/time';
 import { Alert, Badge, Button, Card, EmptyState, Modal, SelectField, Spinner, TextField, Toggle, useToast, type Tone } from '../../design-system/components';
 import { Icon } from '../../design-system/Icon';
@@ -172,7 +172,7 @@ function PrinterCard({ p, canEdit, onChange }: { p: Printer; canEdit: boolean; o
               <td>
                 {pr.paperWidthMm}×{pr.paperHeightMm} mm{pr.borderless ? ' · borderless' : ''}
               </td>
-              <td>{pr.perSheet === 2 ? '2 (cut in half)' : '1'}</td>
+              <td>{pr.perSheet === 2 ? '2 (cut in half)' : pr.perSheet === 8 ? '8 (4 across, 2 down)' : pr.perSheet === 4 ? '4 (2 × 2)' : '1'}</td>
               <td>
                 {FIT_LABEL[pr.fit]}
                 {(pr.offsetXMm || pr.offsetYMm || pr.scalePct !== 100) && (
@@ -245,7 +245,7 @@ function ProfileModal({
     formatId: profile?.formatId ?? formats[0]?.id ?? '',
     w: String(profile?.paperWidthMm ?? 101.6),
     h: String(profile?.paperHeightMm ?? 152.4),
-    perSheet: (profile?.perSheet ?? 1) as 1 | 2,
+    perSheet: (profile?.perSheet ?? 1) as PerSheet,
     fit: profile?.fit ?? ('exact' as ProfileFit),
     borderless: profile?.borderless ?? true,
     dx: String(profile?.offsetXMm ?? 0),
@@ -290,10 +290,12 @@ function ProfileModal({
         <SelectField
           label="Prints per sheet"
           value={String(f.perSheet)}
-          onChange={(e) => setF({ ...f, perSheet: Number(e.target.value) as 1 | 2 })}
+          onChange={(e) => setF({ ...f, perSheet: Number(e.target.value) as PerSheet })}
           options={[
             { value: '1', label: '1' },
-            { value: '2', label: '2 side by side (cut in half)' }
+            { value: '2', label: '2 side by side (cut in half)' },
+            { value: '4', label: '4 in a 2 × 2 grid (Pocket Memories cards)' },
+            { value: '8', label: '8, 4 across and 2 down (Pocket Memories mini strips)' }
           ]}
         />
         <TextField label="Paper width (mm)" inputMode="decimal" value={f.w} onChange={(e) => setF({ ...f, w: e.target.value })} hint="4R = 101.6, SELPHY postcard = 100" />
