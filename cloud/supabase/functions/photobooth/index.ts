@@ -26,7 +26,8 @@
 //                                 customer's Session Pass is linked to their account.
 //
 // Own-photo print orders from the customer app (printed at the booth):
-//   POST /photobooth/print-orders         Booth key. Open orders (received, confirmed, printing, ready), oldest first: order number,
+//   POST /photobooth/print-orders         Booth key. Open strip orders the booth can print (product format booth = true;
+//                                         received, confirmed, printing, ready), oldest first: order number,
 //                                         customer name, product, sheets, status, paid. No phone or email.
 //   POST /photobooth/print-orders/file    Booth key. Body { id }. The order's single strip image (base64) for printing.
 //   POST /photobooth/print-orders/status  Booth key. Body { id, status: printing | ready }.
@@ -560,7 +561,12 @@ const MAX_STRIP_BYTES = 15 * 1024 * 1024;
 async function printOrders(req: Request): Promise<Response> {
   if (!(await boothFromKey(req))) return fail(401, 'booth_not_connected', 'This booth is not connected. Connect it again from the booth.');
   const rows = await sql`select id, order_no, product_name, qty, status, customer_name, total, paid, created_at, strip_path is not null as has_strip
-    from public.sqc_print_orders where status in ('received','confirmed','printing','ready') order by created_at limit 100`;
+    from public.sqc_print_orders
+    where status in ('received','confirmed','printing','ready')
+      -- Only prints the booth can make (its strip route): products whose format says booth = true. Other products are
+      -- printed from SiquiCrafts Studio, so the booth never prints a mini or a 4R as a strip.
+      and product_id in (select id from public.sqc_print_products where coalesce((format->>'booth')::boolean, false))
+    order by created_at limit 100`;
   return json({
     orders: rows.map((r) => ({
       id: r.id as string,
