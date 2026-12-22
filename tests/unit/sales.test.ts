@@ -156,4 +156,36 @@ describe('Paying booth sessions with SiquiCrafts credits', () => {
     cloud.state.passes[0]!.userId = null;
     expect(await c.credits.balance(id)).toMatchObject({ state: 'no_account' });
   });
+
+  it('pays with the personal pay QR from the app, once, without a Session Pass', async () => {
+    const { c, cloud, tplId } = await withPass();
+    const { createHash } = await import('node:crypto');
+    const code = 'K7Q2MX9P';
+    cloud.state.payCodes.push({ codeHash: createHash('sha256').update(code).digest('hex'), userId: 'user-1', expiresAt: new Date(Date.now() + 300e3).toISOString(), usedRef: null });
+    const s = c.sessions.start(tplId, null);
+    c.sessions.savePhoto(s.sessionId, 1, jpeg());
+    c.sessions.complete(s.sessionId, { customerName: '', personalMessage: '', showDate: true, color: null, filter: 'original' }, png(600, 1800));
+    c.db.run('UPDATE sessions SET price_centavos = ? WHERE id = ?', [18000, s.sessionId]);
+    expect(c.sessions.get(s.sessionId).hasPass).toBe(false);
+    // The QR text and the typed letters both work.
+    expect(await c.credits.balance(s.sessionId, 'SQCPAY-' + code)).toMatchObject({ state: 'ok', name: 'Rica', balance: 550, price: 180 });
+    await c.credits.pay(s.sessionId, actor, 'k7q2 mx9p');
+    expect(c.sessions.get(s.sessionId)).toMatchObject({ paymentMethod: 'credits' });
+    expect(cloud.state.credits.filter((x) => x.kind === 'spend')).toHaveLength(1);
+    // The same code can't pay another session.
+    const s2 = c.sessions.start(tplId, null);
+    c.sessions.savePhoto(s2.sessionId, 1, jpeg());
+    c.sessions.complete(s2.sessionId, { customerName: '', personalMessage: '', showDate: true, color: null, filter: 'original' }, png(600, 1800));
+    c.db.run('UPDATE sessions SET price_centavos = ? WHERE id = ?', [18000, s2.sessionId]);
+    expect(await c.credits.balance(s2.sessionId, code)).toMatchObject({ state: 'no_account' });
+    await expect(c.credits.pay(s2.sessionId, actor, code)).rejects.toThrow('already used');
+    await expect(c.credits.balance(s2.sessionId, 'HELLO')).rejects.toThrow('not a SiquiCrafts pay code');
+  });
+
+  it('an expired pay code is refused', async () => {
+    const { c, cloud, id } = await withPass();
+    const { createHash } = await import('node:crypto');
+    cloud.state.payCodes.push({ codeHash: createHash('sha256').update('ABCDEFGH').digest('hex'), userId: 'user-1', expiresAt: new Date(Date.now() - 1000).toISOString(), usedRef: null });
+    expect(await c.credits.balance(id, 'ABCDEFGH')).toMatchObject({ state: 'no_account', message: expect.stringContaining('expired') });
+  });
 });

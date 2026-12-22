@@ -722,6 +722,20 @@ try {
       await toast('Marked not paid');
       assert.equal(cloud.state.credits.filter((x) => x.kind === 'refund').length, 1);
       step(`credits: session ${code3} paid from the guest's credits, then given back`);
+      // The guest's personal pay QR from the app (typed here, as the booth camera is fake in tests).
+      const { createHash } = await import('node:crypto');
+      cloud.state.payCodes.push({ codeHash: createHash('sha256').update('K7Q2MX9P').digest('hex'), userId: 'guest-user', expiresAt: new Date(Date.now() + 300e3).toISOString(), usedRef: null });
+      await creditsBox.getByTestId('scan-pay-qr').click();
+      const scan = dlgC.getByTestId('pay-qr-scan');
+      await scan.getByLabel('Or type the code').fill('k7q2-mx9p');
+      await scan.getByRole('button', { name: 'Use code' }).click();
+      await creditsBox.getByText('550 credits').waitFor();
+      await shot('56c-session-pay-qr');
+      await creditsBox.getByRole('button', { name: /^Pay \d+ credits$/ }).click();
+      await toast('Paid with credits');
+      await dlgC.getByText(/Paid · Credits/).waitFor();
+      assert.ok(cloud.state.payCodes[0].usedRef, 'pay code claimed for this session');
+      step(`credits: session ${code3} paid with the guest's pay QR code`);
     } else step(`credits: balance shown for session ${code3} (session has no price, so no pay button)`);
   } else throw new Error('credits box not shown for a Session Pass session');
   await dlgC.getByRole('button', { name: 'Close' }).click();

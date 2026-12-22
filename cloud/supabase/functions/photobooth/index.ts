@@ -20,6 +20,8 @@
 //   GET  /photobooth/me/passes    Signed-in customer (Authorization: Bearer <user JWT>). Their own passes and photos.
 //   (POST /pass with a signed-in customer's Authorization header saves the pass to their account.)
 //   POST /photobooth/me/passes/delete  Signed-in customer. Body { code }. Deletes their own pass that hasn't been used.
+//   POST /photobooth/me/paycode   Signed-in customer. A new pay code (8 letters, works 5 minutes, one at a time) for
+//                                 paying a booth session with credits. Only its SHA-256 hash is stored; no personal data.
 //
 // Booth sales (SiquiCrafts Studio):
 //   POST /photobooth/sales        Booth key. Body { sales: [...] } (1 to 100). Upserts one record per session: product,
@@ -633,12 +635,46 @@ async function passAccount(boothId: string, tokenHash: string): Promise<{ userId
   return { userId: p.user_id as string, name: first };
 }
 
+/* Personal pay QR: the customer app shows a short-lived pay code; the booth sends its hash. A code pays one session
+ * only (used_ref), and it stops working 5 minutes after it was made. */
+const PAY_CODE_MINUTES = 5;
+async function payCodeAccount(tokenHash: string, ref: string | null): Promise<{ userId: string; name: string | null } | Response> {
+  const [p] = await sql`select k.user_id, k.used_ref, k.expires_at > now() as live, c.name from photobooth.pay_codes k
+    left join public.sqc_customers c on c.user_id = k.user_id where k.code_hash = ${tokenHash}`;
+  if (!p) return fail(404, 'no_account', 'This pay code is not known. Ask the guest to open Pay at the booth again.');
+  if (p.used_ref && p.used_ref !== ref) return fail(409, 'code_used', 'This pay code was already used. Ask the guest for a new one.');
+  if (!p.live && !p.used_ref) return fail(410, 'code_expired', 'This pay code has expired. Ask the guest to tap Get a new code.');
+  const first = typeof p.name === 'string' && p.name.trim() ? p.name.trim().split(/\s+/)[0].slice(0, 40) : null;
+  return { userId: p.user_id as string, name: first };
+}
+
+/** The account to take credits from: the guest's Session Pass, or their personal pay code. */
+async function creditAccount(boothId: string, body: { passTokenHash?: unknown; payCodeHash?: unknown } | null, ref: string | null) {
+  if (isHash(body?.payCodeHash)) return await payCodeAccount(body!.payCodeHash as string, ref);
+  if (isHash(body?.passTokenHash)) return await passAccount(boothId, body!.passTokenHash as string);
+  return fail(400, 'invalid', 'Unknown Session Pass or pay code.');
+}
+
+async function myPayCode(req: Request): Promise<Response> {
+  const userId = await userFromAuth(req);
+  if (!userId) return fail(401, 'sign_in_required', 'Please sign in again.');
+  const b = new Uint8Array(8);
+  crypto.getRandomValues(b);
+  const code = [...b].map((v) => CODE_ALPHABET[v % CODE_ALPHABET.length]).join('');
+  const rows = await sql.begin(async (tx) => {
+    // One live code per customer; old unused and expired codes are removed (a used code is kept for the record).
+    await tx`delete from photobooth.pay_codes where (user_id = ${userId} and used_ref is null) or expires_at < now() - interval '1 day'`;
+    return await tx`insert into photobooth.pay_codes (code_hash, user_id, expires_at)
+      values (${await sha256Hex(code)}, ${userId}, now() + make_interval(mins => ${PAY_CODE_MINUTES})) returning expires_at`;
+  });
+  return json({ code, expiresAt: rows[0].expires_at });
+}
+
 async function creditBalance(req: Request): Promise<Response> {
   const booth = await boothFromKey(req);
   if (!booth) return fail(401, 'booth_not_connected', 'This booth is not connected. Connect it again from the booth.');
-  const body = (await req.json().catch(() => null)) as { passTokenHash?: unknown } | null;
-  if (!isHash(body?.passTokenHash)) return fail(400, 'invalid', 'Unknown Session Pass.');
-  const acc = await passAccount(booth.id, body!.passTokenHash as string);
+  const body = (await req.json().catch(() => null)) as { passTokenHash?: unknown; payCodeHash?: unknown } | null;
+  const acc = await creditAccount(booth.id, body, null);
   if (acc instanceof Response) return acc;
   const [b] = await sql`select coalesce(sum(amount), 0) as bal from public.sqc_credit_ledger where user_id = ${acc.userId}`;
   return json({ balance: Number(b.bal), name: acc.name });
@@ -647,15 +683,15 @@ async function creditBalance(req: Request): Promise<Response> {
 async function creditSpend(req: Request): Promise<Response> {
   const booth = await boothFromKey(req);
   if (!booth) return fail(401, 'booth_not_connected', 'This booth is not connected. Connect it again from the booth.');
-  const body = (await req.json().catch(() => null)) as { passTokenHash?: unknown; sessionId?: unknown; shortCode?: unknown; amountCentavos?: unknown } | null;
-  if (!isHash(body?.passTokenHash)) return fail(400, 'invalid', 'Unknown Session Pass.');
+  const body = (await req.json().catch(() => null)) as { passTokenHash?: unknown; payCodeHash?: unknown; sessionId?: unknown; shortCode?: unknown; amountCentavos?: unknown } | null;
   if (typeof body!.sessionId !== 'string' || !SESSION_ID.test(body!.sessionId)) return fail(400, 'invalid', 'Unknown session.');
   const cents = body!.amountCentavos;
   if (typeof cents !== 'number' || !Number.isInteger(cents) || cents <= 0 || cents > 10_000_000) return fail(400, 'invalid', 'The session has no valid price.');
   const amount = cents / 100;
-  const acc = await passAccount(booth.id, body!.passTokenHash as string);
-  if (acc instanceof Response) return acc;
   const ref = `${booth.id}:${body!.sessionId}`;
+  const acc = await creditAccount(booth.id, body, ref);
+  if (acc instanceof Response) return acc;
+  const payHash = isHash(body!.payCodeHash) ? (body!.payCodeHash as string) : null;
   const code = optText(body!.shortCode, 20);
   const out = await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtext(${'sqc_credits:' + acc.userId}))`;
@@ -664,10 +700,17 @@ async function creditSpend(req: Request): Promise<Response> {
     const [b] = await tx`select coalesce(sum(amount), 0) as bal from public.sqc_credit_ledger where user_id = ${acc.userId}`;
     if (Number(done.net) < 0) return { balance: Number(b.bal), charged: -Number(done.net) };
     if (Number(b.bal) < amount) return { short: Number(b.bal) };
+    if (payHash) {
+      // Claim the pay code for this session; a code another session already used, or one that expired, is refused.
+      const claimed = await tx`update photobooth.pay_codes set used_ref = ${ref} where code_hash = ${payHash}
+        and (used_ref = ${ref} or (used_ref is null and expires_at > now())) returning 1`;
+      if (!claimed.length) return { codeGone: true };
+    }
     await tx`insert into public.sqc_credit_ledger (user_id, kind, amount, ref_type, ref_id, note, created_by)
       values (${acc.userId}, 'spend', ${-amount}, 'booth_session', ${ref}, ${'Photo booth session' + (code ? ' ' + code : '')}, null)`;
     return { balance: Number(b.bal) - amount, charged: amount };
   });
+  if ('codeGone' in out) return fail(409, 'code_used', 'This pay code was used or has expired. Ask the guest for a new one.');
   if ('short' in out) return fail(409, 'not_enough', `Not enough credits: ${out.short} left, this session is ${amount}.`);
   return json(out);
 }
@@ -726,6 +769,7 @@ Deno.serve(async (req) => {
     if (req.method === 'POST' && route === '/pass/claim') return await claimPass(req);
     if (req.method === 'GET' && route === '/me/passes') return await myPasses(req);
     if (req.method === 'POST' && route === '/me/passes/delete') return await deleteMyPass(req);
+    if (req.method === 'POST' && route === '/me/paycode') return await myPayCode(req);
     if (req.method === 'POST' && route === '/sales') return await sales(req);
     if (req.method === 'POST' && route === '/print-orders') return await printOrders(req);
     if (req.method === 'POST' && route === '/print-orders/file') return await printOrderFile(req);

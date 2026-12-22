@@ -68,6 +68,7 @@ const ch =
 
 const none = z.object({}).strict().optional();
 const byId = z.object({ id: idSchema });
+const creditPayInput = z.object({ id: idSchema, payCode: z.string().min(1).max(40).optional() });
 
 /** Settings values are validated per section by SettingsService using SETTINGS_SCHEMAS. */
 const settingsUpdateSchema = z.object({
@@ -152,8 +153,9 @@ export const IPC = {
   'sessions:deletePhotos': ch<SessionDetail>()(byId, 'admin', 'sessions.delete'),
   /** Staff mark a finished session paid (cash, GCash, other) or not paid; sent to SiquiCrafts Studio as a booth sale. */
   'sessions:markPaid': ch<SessionDetail>()(markPaidSchema, 'admin', 'booth.launch'),
-  'sessions:creditBalance': ch<CreditInfo>()(byId, 'admin', 'booth.launch'),
-  'sessions:payWithCredits': ch<SessionDetail>()(byId, 'admin', 'booth.launch'),
+  /** payCode: the guest's personal pay QR from the app (else the session's Session Pass is used). */
+  'sessions:creditBalance': ch<CreditInfo>()(creditPayInput, 'admin', 'booth.launch'),
+  'sessions:payWithCredits': ch<SessionDetail>()(creditPayInput, 'admin', 'booth.launch'),
 
   // Products and prices (entered by SiquiCrafts).
   // Uploaded sticker packs (SiquiCrafts' own or licensed artwork).
