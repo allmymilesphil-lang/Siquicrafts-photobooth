@@ -174,6 +174,48 @@ describe('templates', () => {
     expect(() => c.templates.save(d.id, saveInput(c), actor)).toThrow(/Restore/);
   });
 
+  it('renames a template and refuses a name another template already uses', () => {
+    const c = testContainer();
+    const t = c.templates.save(null, saveInput(c), actor);
+    const other = c.templates.save(null, saveInput(c, { meta: { ...saveInput(c).meta, name: 'DEMO Other' } }), actor);
+    expect(c.templates.rename(t.id, '  Paliton Sunset  ', actor).name).toBe('Paliton Sunset');
+    expect(c.templates.get(t.id).currentVersion).toBe(1);
+    expect(() => c.templates.rename(other.id, 'paliton sunset', actor)).toThrow(/already has this name/);
+    expect(() => c.templates.rename(t.id, 'x', actor)).toThrow(/check the name/);
+  });
+
+  it('deletes a template everywhere but keeps it for past sessions', () => {
+    const c = testContainer();
+    const t = c.templates.save(null, saveInput(c), actor);
+    c.templates.setStatus(t.id, 'enabled', actor);
+    const ev = c.events.create(eventInput(c), actor);
+    c.templates.setEventTemplates(ev.id, [t.id], actor);
+    const collId = t.collectionId!;
+    const before = c.templates.listCollections().find((x) => x.id === collId)!.templateCount;
+
+    c.templates.delete(t.id, actor);
+    expect(c.templates.list({ collectionId: 'all', status: 'all', search: '' }).map((x) => x.id)).not.toContain(t.id);
+    expect(c.templates.available({ mode: 'tourist', eventId: null })).toHaveLength(0);
+    expect(c.templates.eventTemplateIds(ev.id)).toEqual([]);
+    expect(c.templates.listCollections().find((x) => x.id === collId)!.templateCount).toBe(before - 1);
+    // Past sessions still load the version they used.
+    expect(c.templates.get(t.id, t.versionId).name).toBe(t.name);
+    expect(() => c.templates.setStatus(t.id, 'enabled', actor)).toThrow(/not found/);
+    expect(() => c.templates.delete(t.id, actor)).toThrow(/not found/);
+    // Its name is free again.
+    expect(c.templates.save(null, saveInput(c), actor).name).toBe(t.name);
+  });
+
+  it('deletes a collection and moves its templates to No collection', () => {
+    const c = testContainer();
+    const t = c.templates.save(null, saveInput(c), actor);
+    const r = c.templates.deleteCollection(t.collectionId!, actor);
+    expect(r.movedTemplates).toBe(1);
+    expect(c.templates.listCollections(true).map((x) => x.id)).not.toContain(t.collectionId);
+    expect(c.templates.get(t.id).collectionId).toBeNull();
+    expect(c.templates.list({ collectionId: 'none', status: 'current', search: '' }).map((x) => x.id)).toContain(t.id);
+  });
+
   it('exports and re-imports a template file with its images', () => {
     const c = testContainer();
     const img = c.assets.importBuffer(Buffer.from(PNG_1x1, 'base64'), 'frame.png', 'template_overlay', actor);

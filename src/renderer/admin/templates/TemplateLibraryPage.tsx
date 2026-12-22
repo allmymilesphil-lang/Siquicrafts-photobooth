@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PRINT_FORMAT_KINDS, type PrintFormat, type PrintFormatInput } from '@shared/schemas/printFormat';
 import { DEFAULT_PERMISSIONS, type TemplateCollection, type TemplateStatus, type TemplateSummary } from '@shared/schemas/template';
@@ -68,6 +68,10 @@ function TemplatesTab() {
   const collections = useApi('collections:list', { includeArchived: false });
   const list = useApi('templates:list', { collectionId, status, search });
   const [creating, setCreating] = useState(false);
+  const [editingColl, setEditingColl] = useState<TemplateCollection | null>(null);
+  const [deletingColl, setDeletingColl] = useState<TemplateCollection | null>(null);
+  const [renaming, setRenaming] = useState<TemplateSummary | null>(null);
+  const [deleting, setDeleting] = useState<TemplateSummary | null>(null);
 
   /** Runs an action; a result of `false` means the user cancelled (no toast). */
   const act = async (fn: () => Promise<unknown>, ok: string) => {
@@ -87,10 +91,22 @@ function TemplatesTab() {
           <span className="coll-dot" style={{ background: 'var(--sqc-navy)' }} /> All templates
         </button>
         {collections.data?.map((c) => (
-          <button key={c.id} type="button" className={`coll-item${collectionId === c.id ? ' is-active' : ''}`} onClick={() => setCollectionId(c.id)}>
-            <span className="coll-dot" style={{ background: c.accentColor }} /> <span className="coll-item__name">{c.name}</span>
-            <span className="coll-item__count">{c.templateCount}</span>
-          </button>
+          <div key={c.id} className={`coll-row${collectionId === c.id ? ' is-active' : ''}`}>
+            <button type="button" className={`coll-item${collectionId === c.id ? ' is-active' : ''}`} onClick={() => setCollectionId(c.id)}>
+              <span className="coll-dot" style={{ background: c.accentColor }} /> <span className="coll-item__name">{c.name}</span>
+              <span className="coll-item__count">{c.templateCount}</span>
+            </button>
+            {canManage && (
+              <span className="coll-row__tools">
+                <button type="button" className="icon-btn" aria-label={`Rename ${c.name}`} title="Rename" onClick={() => setEditingColl(c)}>
+                  <Icon name="edit" size={15} />
+                </button>
+                <button type="button" className="icon-btn icon-btn--danger" aria-label={`Delete ${c.name}`} title="Delete" onClick={() => setDeletingColl(c)}>
+                  <Icon name="trash" size={15} />
+                </button>
+              </span>
+            )}
+          </div>
         ))}
         <button type="button" className={`coll-item${collectionId === 'none' ? ' is-active' : ''}`} onClick={() => setCollectionId('none')}>
           <span className="coll-dot" style={{ background: 'var(--color-border-strong)' }} /> No collection
@@ -153,11 +169,76 @@ function TemplatesTab() {
         ) : (
           <div className="tpl-grid">
             {list.data.map((t) => (
-              <TemplateCard key={t.id} t={t} canManage={canManage} act={act} onOpen={() => nav(`/template-editor/${t.id}`)} />
+              <TemplateCard
+                key={t.id}
+                t={t}
+                canManage={canManage}
+                act={act}
+                onOpen={() => nav(`/template-editor/${t.id}`)}
+                onRename={() => setRenaming(t)}
+                onDelete={() => setDeleting(t)}
+              />
             ))}
           </div>
         )}
       </div>
+      {renaming && (
+        <RenameModal
+          title="Rename template"
+          label="Template name"
+          initial={renaming.name}
+          onClose={() => setRenaming(null)}
+          onSave={async (name) => {
+            await api('templates:rename', { id: renaming.id, name });
+            toast('Template renamed');
+            setRenaming(null);
+            await list.reload();
+          }}
+        />
+      )}
+      {deleting && (
+        <ConfirmDeleteModal
+          title={`Delete "${deleting.name}"?`}
+          confirmLabel="Delete template"
+          onClose={() => setDeleting(null)}
+          onConfirm={async () => {
+            await api('templates:delete', { id: deleting.id });
+            toast('Template deleted');
+            setDeleting(null);
+            await Promise.all([list.reload(), collections.reload()]);
+          }}
+        >
+          <p>It disappears from the library, the booth screen, events and the customer app. This can't be undone here.</p>
+          <p className="field__hint">Photos and reprints from past sessions that used it keep working. To hide it for a while instead, use Archive.</p>
+        </ConfirmDeleteModal>
+      )}
+      {editingColl && (
+        <CollectionModal
+          collection={editingColl}
+          nextOrder={editingColl.sortOrder}
+          onClose={() => setEditingColl(null)}
+          onSaved={async () => {
+            setEditingColl(null);
+            await Promise.all([collections.reload(), list.reload()]);
+          }}
+        />
+      )}
+      {deletingColl && (
+        <ConfirmDeleteModal
+          title={`Delete the "${deletingColl.name}" collection?`}
+          confirmLabel="Delete collection"
+          onClose={() => setDeletingColl(null)}
+          onConfirm={async () => {
+            const r = await api('collections:delete', { id: deletingColl.id });
+            toast(r.movedTemplates ? `Collection deleted. ${r.movedTemplates} template${r.movedTemplates === 1 ? '' : 's'} moved to No collection` : 'Collection deleted');
+            if (collectionId === deletingColl.id) setCollectionId('all');
+            setDeletingColl(null);
+            await Promise.all([collections.reload(), list.reload()]);
+          }}
+        >
+          <DeleteCollectionText c={deletingColl} />
+        </ConfirmDeleteModal>
+      )}
       {creating && collections.data && (
         <NewTemplateModal
           collections={collections.data}
@@ -174,12 +255,16 @@ function TemplateCard({
   t,
   canManage,
   act,
-  onOpen
+  onOpen,
+  onRename,
+  onDelete
 }: {
   t: TemplateSummary;
   canManage: boolean;
   act: (fn: () => Promise<unknown>, ok: string) => Promise<void>;
   onOpen: () => void;
+  onRename: () => void;
+  onDelete: () => void;
 }) {
   return (
     <div className="tpl-card">
@@ -188,7 +273,14 @@ function TemplateCard({
       </button>
       <div className="tpl-card__body">
         <div className="row row--between">
-          <strong className="tpl-card__name">{t.name}</strong>
+          <span className="tpl-card__title">
+            <strong className="tpl-card__name">{t.name}</strong>
+            {canManage && (
+              <button type="button" className="icon-btn" aria-label={`Rename ${t.name}`} title="Rename" onClick={onRename}>
+                <Icon name="edit" size={15} />
+              </button>
+            )}
+          </span>
           <TemplateStatusBadge status={t.status} />
         </div>
         <span className="field__hint">
@@ -230,6 +322,9 @@ function TemplateCard({
                 Archive
               </Button>
             )}
+            <Button size="sm" variant="ghost" icon="trash" className="btn--danger-text" aria-label={`Delete ${t.name}`} onClick={onDelete}>
+              Delete
+            </Button>
           </div>
         )}
       </div>
@@ -352,8 +447,24 @@ function CollectionsTab() {
   const canManage = useCan('templates.manage');
   const list = useApi('collections:list', { includeArchived: true });
   const [editing, setEditing] = useState<TemplateCollection | 'new' | null>(null);
+  const [deletingColl, setDeletingColl] = useState<TemplateCollection | null>(null);
   return (
     <>
+      {deletingColl && (
+        <ConfirmDeleteModal
+          title={`Delete the "${deletingColl.name}" collection?`}
+          confirmLabel="Delete collection"
+          onClose={() => setDeletingColl(null)}
+          onConfirm={async () => {
+            const r = await api('collections:delete', { id: deletingColl.id });
+            toast(r.movedTemplates ? `Collection deleted. ${r.movedTemplates} template${r.movedTemplates === 1 ? '' : 's'} moved to No collection` : 'Collection deleted');
+            setDeletingColl(null);
+            await list.reload();
+          }}
+        >
+          <DeleteCollectionText c={deletingColl} />
+        </ConfirmDeleteModal>
+      )}
       <div className="toolbar">
         <p className="page-sub">Add as many collections as you like. Archiving a collection hides it, but keeps its templates.</p>
         {canManage && (
@@ -396,6 +507,9 @@ function CollectionsTab() {
                     >
                       {c.status === 'archived' ? 'Restore' : 'Archive'}
                     </Button>
+                    <Button size="sm" variant="ghost" icon="trash" className="btn--danger-text" aria-label={`Delete ${c.name}`} onClick={() => setDeletingColl(c)}>
+                      Delete
+                    </Button>
                   </div>
                 )}
               </div>
@@ -415,6 +529,105 @@ function CollectionsTab() {
         />
       )}
     </>
+  );
+}
+
+function DeleteCollectionText({ c }: { c: TemplateCollection }) {
+  return (
+    <p>
+      {c.templateCount > 0
+        ? `Its ${c.templateCount} template${c.templateCount === 1 ? '' : 's'} won't be deleted. They move to "No collection".`
+        : 'It has no templates.'}
+    </p>
+  );
+}
+
+function RenameModal({ title, label, initial, onClose, onSave }: { title: string; label: string; initial: string; onClose: () => void; onSave: (name: string) => Promise<void> }) {
+  const toast = useToast();
+  const [name, setName] = useState(initial);
+  const [error, setError] = useState<string | undefined>();
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await onSave(name.trim());
+    } catch (e) {
+      if (e instanceof ApiError) {
+        setError(e.fields.name ?? e.message);
+        toast(e.message, 'error');
+      } else toast(String(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title={title}
+      onClose={onClose}
+      actions={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" loading={busy} disabled={!name.trim() || name.trim() === initial} onClick={() => void save()}>
+            Save name
+          </Button>
+        </>
+      }
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (name.trim() && name.trim() !== initial) void save();
+        }}
+      >
+        <TextField label={label} value={name} onChange={(e) => setName(e.target.value)} error={error} autoFocus maxLength={80} />
+      </form>
+    </Modal>
+  );
+}
+
+function ConfirmDeleteModal({
+  title,
+  confirmLabel,
+  children,
+  onClose,
+  onConfirm
+}: {
+  title: string;
+  confirmLabel: string;
+  children: ReactNode;
+  onClose: () => void;
+  onConfirm: () => Promise<void>;
+}) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal
+      title={title}
+      onClose={onClose}
+      actions={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button
+            variant="danger"
+            icon="trash"
+            loading={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await onConfirm();
+              } catch (e) {
+                toast(e instanceof ApiError ? e.message : String(e), 'error');
+                setBusy(false);
+              }
+            }}
+          >
+            {confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      <div className="stack">{children}</div>
+    </Modal>
   );
 }
 
