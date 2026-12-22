@@ -225,6 +225,45 @@ describe('print sheet', () => {
   });
 });
 
+describe('Pocket Memories sizes', () => {
+  it('adds the two sizes, suggests real-size grids on the SELPHY and lays out 8 or 4 per sheet', async () => {
+    const { c } = setup();
+    const fs = c.templates.listFormats();
+    const mini = fs.find((f) => f.widthMm === 24 && f.heightMm === 72)!;
+    const card = fs.find((f) => f.widthMm === 48 && f.heightMm === 72)!;
+    expect(mini).toMatchObject({ kind: 'strip', enabled: true });
+    expect(card).toMatchObject({ kind: 'photo', enabled: true });
+    const all = await c.printing.addPrinter('Canon_SELPHY_CP1500', actor);
+    const selphy = all.find((p) => p.model === 'canon-selphy-cp1500')!;
+    expect(selphy.profiles.find((p) => p.formatId === mini.id)).toMatchObject({ paperWidthMm: 100, paperHeightMm: 148, perSheet: 8, fit: 'exact', confirmedAt: null });
+    expect(selphy.profiles.find((p) => p.formatId === card.id)).toMatchObject({ perSheet: 4, fit: 'exact' });
+    const prof = selphy.profiles.find((p) => p.formatId === mini.id)!;
+    await expect(c.printing.saveProfile({ ...prof, fit: 'scale' }, actor)).rejects.toThrow(/real size/);
+    await expect(c.printing.saveProfile({ ...prof, paperWidthMm: 90 }, actor)).rejects.toThrow(/does not fit/);
+    const html = sheetHtml({ printerSystemName: 'x', paperWidthMm: 100, paperHeightMm: 148, perSheet: 8, fit: 'exact', itemWidthMm: 24, itemHeightMm: 72, copies: 1, imagePath: '' }, 'data:image/png;base64,AAAA');
+    expect(html.match(/<img /g)).toHaveLength(8);
+    expect(html).toContain('.slot { width: 25mm; height: 74mm;');
+    expect(html).toContain('width:24mm;height:72mm;');
+    const cards = sheetHtml({ printerSystemName: 'x', paperWidthMm: 100, paperHeightMm: 148, perSheet: 4, fit: 'exact', itemWidthMm: 48, itemHeightMm: 72, copies: 1, imagePath: '' }, 'data:image/png;base64,AAAA');
+    expect(cards.match(/<img /g)).toHaveLength(4);
+    expect(cards).toContain('.slot { width: 50mm; height: 74mm;');
+  });
+
+  it('gives printers added earlier the new paper setups without touching their own', async () => {
+    const { c, strip } = setup();
+    const [p] = await c.printing.addPrinter('Canon_SELPHY_CP1500', actor);
+    const mini = c.templates.listFormats().find((f) => f.widthMm === 24)!;
+    const miniProfile = p!.profiles.find((x) => x.formatId === mini.id)!;
+    c.printing.deleteProfile(miniProfile.id, actor);
+    const stripProfile = p!.profiles.find((x) => x.formatId === strip.id)!;
+    await c.printing.saveProfile({ ...stripProfile, offsetXMm: 1, scalePct: 102 }, actor);
+    c.printing.addMissingSuggestions();
+    const after = (await c.printing.listPrinters())[0]!;
+    expect(after.profiles.find((x) => x.formatId === mini.id)).toMatchObject({ perSheet: 8 });
+    expect(after.profiles.find((x) => x.formatId === strip.id)).toMatchObject({ offsetXMm: 1, scalePct: 102 });
+  });
+});
+
 describe('print fine-tuning', () => {
   it('shifts and enlarges the printed page only when set', async () => {
     const { sheetHtml } = await import('../../src/main/printing/sheet');

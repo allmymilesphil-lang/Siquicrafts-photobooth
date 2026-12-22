@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import {
   profileInputSchema,
+  sheetGrid,
+  type PerSheet,
   type PrintJob,
   type PrintProfile,
   type PrintRoute,
@@ -13,7 +15,7 @@ import {
 import type { PrintFormat } from '@shared/schemas/printFormat';
 import { sessionConfigSchema } from '@shared/schemas/sessionConfig';
 import { AppError } from '@shared/util/result';
-import type { JobRow, ProfileRow } from '../db/repositories/printingRepo';
+import { perSheetOf, type JobRow, type ProfileRow } from '../db/repositories/printingRepo';
 import type { Actor, Repos } from './context';
 import type { SessionService } from './sessionService';
 import { zodFields } from './settingsService';
@@ -39,16 +41,24 @@ export function detectModel(name: string): PrinterModel {
  * - Canon SELPHY CP1500: postcard paper is 100×148 mm, a little smaller than 4R (101.6×152.4 mm), so 4R is
  *   cropped to fill and two strips per sheet are scaled down to fit.
  */
-function suggestedProfiles(model: PrinterModel, formats: PrintFormat[]) {
-  const strip = formats.find((f) => f.kind === 'strip' && Math.abs(f.widthMm - 50.8) < 0.5 && Math.abs(f.heightMm - 152.4) < 0.5);
-  const r4 = formats.find((f) => f.kind === 'photo' && Math.abs(f.widthMm - 101.6) < 0.5 && Math.abs(f.heightMm - 152.4) < 0.5);
-  const out: Array<{ formatId: string; w: number; h: number; perSheet: 1 | 2; fit: 'exact' | 'scale' | 'crop' }> = [];
+export function suggestedProfiles(model: PrinterModel, formats: PrintFormat[]) {
+  const size = (w: number, h: number) => (f: PrintFormat) => Math.abs(f.widthMm - w) < 0.5 && Math.abs(f.heightMm - h) < 0.5;
+  const strip = formats.find((f) => f.kind === 'strip' && size(50.8, 152.4)(f));
+  const r4 = formats.find((f) => f.kind === 'photo' && size(101.6, 152.4)(f));
+  // Pocket Memories: real size, several per sheet (both fit on 4R and on SELPHY postcard paper at exact size).
+  const mini = formats.find(size(24, 72));
+  const card = formats.find(size(48, 72));
+  const out: Array<{ formatId: string; w: number; h: number; perSheet: PerSheet; fit: 'exact' | 'scale' | 'crop' }> = [];
   if (model === 'epson-l8050') {
     if (strip) out.push({ formatId: strip.id, w: 101.6, h: 152.4, perSheet: 2, fit: 'exact' });
     if (r4) out.push({ formatId: r4.id, w: 101.6, h: 152.4, perSheet: 1, fit: 'exact' });
+    if (mini) out.push({ formatId: mini.id, w: 101.6, h: 152.4, perSheet: 8, fit: 'exact' });
+    if (card) out.push({ formatId: card.id, w: 101.6, h: 152.4, perSheet: 4, fit: 'exact' });
   } else if (model === 'canon-selphy-cp1500') {
     if (strip) out.push({ formatId: strip.id, w: 100, h: 148, perSheet: 2, fit: 'scale' });
     if (r4) out.push({ formatId: r4.id, w: 100, h: 148, perSheet: 1, fit: 'crop' });
+    if (mini) out.push({ formatId: mini.id, w: 100, h: 148, perSheet: 8, fit: 'exact' });
+    if (card) out.push({ formatId: card.id, w: 100, h: 148, perSheet: 4, fit: 'exact' });
   }
   return out;
 }
@@ -61,6 +71,20 @@ export class PrintService {
 
   constructor(private repos: Repos, private sessions: SessionService) {
     this.repos.printing.failStuck(new Date().toISOString());
+    this.addMissingSuggestions();
+  }
+
+  /** Printers added before a print size existed (e.g. Pocket Memories) get its suggested paper setup, unconfirmed.
+   *  Existing paper setups are never changed. */
+  addMissingSuggestions(): void {
+    const formats = this.repos.templates.listFormats();
+    const at = new Date().toISOString();
+    for (const p of this.repos.printing.printers()) {
+      for (const s of suggestedProfiles(p.model as PrinterModel, formats)) {
+        if (this.repos.printing.profileFor(p.id, s.formatId)) continue;
+        this.repos.printing.upsertProfile({ id: randomUUID(), printerId: p.id, formatId: s.formatId, w: s.w, h: s.h, perSheet: s.perSheet, fit: s.fit, borderless: true, at });
+      }
+    }
   }
 
   attach(backend: PrintBackend, onChange: () => void) {
@@ -139,8 +163,10 @@ export class PrintService {
     const p = parsed.data;
     const f = this.repos.templates.getFormat(p.formatId);
     if (!f || !this.repos.printing.printer(p.printerId)) throw new AppError('NOT_FOUND', 'Printer or print size not found');
-    const itemW = p.perSheet === 2 ? f.widthMm * 2 : f.widthMm;
-    if (p.fit === 'exact' && (itemW > p.paperWidthMm + 0.2 || f.heightMm > p.paperHeightMm + 0.2)) {
+    const g = sheetGrid(p.perSheet);
+    const itemW = f.widthMm * g.cols, itemH = f.heightMm * g.rows;
+    if (p.perSheet > 2 && p.fit !== 'exact') throw new AppError('VALIDATION', 'Several pieces per sheet print at their real size. Choose "Exact size".', { fit: 'Use exact size' });
+    if (p.fit === 'exact' && (itemW > p.paperWidthMm + 0.2 || itemH > p.paperHeightMm + 0.2)) {
       throw new AppError('VALIDATION', 'The print does not fit on this paper at full size. Choose "Scale to fit" or "Crop to fill".', { fit: 'Does not fit at exact size' });
     }
     this.repos.printing.upsertProfile({ id: randomUUID(), printerId: p.printerId, formatId: p.formatId, w: p.paperWidthMm, h: p.paperHeightMm, perSheet: p.perSheet, fit: p.fit, borderless: p.borderless, dx: p.offsetXMm, dy: p.offsetYMm, scale: p.scalePct, at: new Date().toISOString() });
@@ -231,7 +257,7 @@ export class PrintService {
     const product = s.product_id ? this.repos.products.get(s.product_id) : undefined;
     const config = sessionConfigSchema.parse(JSON.parse(s.session_config_json));
     const copies = copiesOverride ?? (product ? Number(product.copies) : Math.max(1, config.printQuantity));
-    const perSheet = Number(route.profile.per_sheet);
+    const perSheet = perSheetOf(route.profile);
     const id = randomUUID();
     this.repos.db.transaction(() => {
       this.repos.printing.insertJob({
@@ -265,7 +291,7 @@ export class PrintService {
     const route = this.stripRoute();
     if (!route) throw new AppError('NOT_AVAILABLE', 'No printer is chosen for 2×6 strips in Tourist Mode. Choose one in Print Manager.');
     const id = randomUUID();
-    const perSheet = Number(route.profile.per_sheet);
+    const perSheet = perSheetOf(route.profile);
     this.repos.db.transaction(() => {
       this.repos.printing.insertJob({
         id,
@@ -355,7 +381,7 @@ export class PrintService {
       printerSystemName: printer.system_name,
       paperWidthMm: Number(profile.paper_width_mm),
       paperHeightMm: Number(profile.paper_height_mm),
-      perSheet: Number(profile.per_sheet) as 1 | 2,
+      perSheet: perSheetOf(profile) as PerSheet,
       fit: profile.fit as SheetSpec['fit'],
       itemWidthMm: f.widthMm + 2 * f.bleedMm,
       itemHeightMm: f.heightMm + 2 * f.bleedMm,
@@ -381,7 +407,7 @@ function toProfile(r: ProfileRow): PrintProfile {
     formatName: r.format_name,
     paperWidthMm: Number(r.paper_width_mm),
     paperHeightMm: Number(r.paper_height_mm),
-    perSheet: Number(r.per_sheet) as 1 | 2,
+    perSheet: perSheetOf(r) as PerSheet,
     fit: r.fit as PrintProfile['fit'],
     borderless: !!Number(r.borderless),
     offsetXMm: Number(r.offset_x_mm ?? 0),

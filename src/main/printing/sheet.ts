@@ -1,4 +1,4 @@
-import type { SheetSpec } from '@shared/schemas/printing';
+import { sheetGrid, type SheetSpec } from '@shared/schemas/printing';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
@@ -9,7 +9,10 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 export function sheetHtml(spec: SheetSpec, imageDataUrl: string | null): string {
   const W = spec.paperWidthMm;
   const H = spec.paperHeightMm;
-  const slotW = W / spec.perSheet;
+  // 1 or 2 prints side by side, or a grid of small pieces (4 = 2 x 2, 8 = 4 across and 2 down).
+  const g = sheetGrid(spec.perSheet);
+  const slotW = W / g.cols;
+  const slotH = H / g.rows;
   const dx = spec.offsetXMm ?? 0;
   const dy = spec.offsetYMm ?? 0;
   const k = (spec.scalePct ?? 100) / 100;
@@ -25,7 +28,7 @@ export function sheetHtml(spec: SheetSpec, imageDataUrl: string | null): string 
       const boxW = spec.fit === 'exact' ? `${spec.itemWidthMm}mm` : '100%';
       const boxH = spec.fit === 'exact' ? `${spec.itemHeightMm}mm` : '100%';
       return `<div class="slot"><div class="test" style="width:${boxW};height:${boxH}">
-        <b>SiquiCrafts test print</b><span>Paper ${W}×${H} mm</span><span>Print ${spec.itemWidthMm.toFixed(1)}×${spec.itemHeightMm.toFixed(1)} mm · ${esc(spec.fit)}</span><span>${i + 1} of ${spec.perSheet} on sheet</span>
+        <b>SiquiCrafts test print</b><span>Paper ${W}×${H} mm</span><span>Print ${spec.itemWidthMm.toFixed(1)}×${spec.itemHeightMm.toFixed(1)} mm · ${esc(spec.fit)}</span><span>${i + 1} of ${spec.perSheet}</span>
         <i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i></div></div>`;
     }
     return `<div class="slot"><img src="${imageDataUrl}" style="${imgStyle}" alt=""></div>`;
@@ -35,11 +38,12 @@ export function sheetHtml(spec: SheetSpec, imageDataUrl: string | null): string 
 <style>
 @page { size: ${W}mm ${H}mm; margin: 0; }
 html, body { margin: 0; padding: 0; width: ${W}mm; height: ${H}mm; overflow: hidden; background: #fff; }
-.sheet { display: flex; width: ${W}mm; height: ${H}mm; ${adjust} }
-.slot { width: ${slotW}mm; height: ${H}mm; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.sheet { display: flex; flex-wrap: wrap; align-content: flex-start; width: ${W}mm; height: ${H}mm; ${adjust} }
+.slot { width: ${slotW}mm; height: ${slotH}mm; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 img { display: block; }
 .test { position: relative; box-sizing: border-box; border: 0.3mm dashed #00265C; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5mm; font: 2.6mm sans-serif; color: #00265C; text-align: center; }
 .test b { font-size: 3.2mm; }
+${spec.perSheet > 2 ? '.test { font-size: 1.5mm; gap: 0.8mm; padding: 1mm; } .test b { font-size: 1.9mm; } .c { width: 2.5mm; height: 2.5mm; }' : ''}
 .c { position: absolute; width: 5mm; height: 5mm; border: 0 solid #EC3F7C; }
 .tl { top: 0; left: 0; border-top-width: 0.6mm; border-left-width: 0.6mm; }
 .tr { top: 0; right: 0; border-top-width: 0.6mm; border-right-width: 0.6mm; }
