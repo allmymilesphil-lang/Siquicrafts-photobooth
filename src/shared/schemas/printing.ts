@@ -103,6 +103,8 @@ export interface SheetSpec {
   itemHeightMm: number;
   copies: number;
   imagePath: string;
+  /** The design is on its side compared with its print size (e.g. 4R landscape): turn it 90° to match the paper. */
+  rotate?: boolean;
   /** Test sheets draw an outline of the print area instead of a photo. */
   test?: boolean;
   /** Fine-tuning from the paper setup (defaults 0, 0, 100). */

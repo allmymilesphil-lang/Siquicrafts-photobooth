@@ -1,3 +1,4 @@
+import { EVENT_LAYOUT_GROUPS, EVENT_LAYOUTS, fitEventBox, type EventLayout } from '@shared/eventLayouts';
 import type { PrintFormat } from '@shared/schemas/printFormat';
 import { formatPixels } from '@shared/schemas/printFormat';
 import { LAYOUT_SCHEMA_ID, type Layer, type PhotoLayer, type ShapeLayer, type TemplateLayout, type TextLayer } from '@shared/schemas/template';
@@ -16,6 +17,8 @@ export interface Starter {
   /** Only for print sizes of exactly this finished size (mm), e.g. the Pocket Memories sizes. */
   sizeMm?: [number, number];
   orientation: Orientation;
+  /** Event Photo Booth layouts are listed under this heading; their templates start as event-only. */
+  eventGroup?: string;
   build: (W: number, H: number, safe: number) => Layer[];
 }
 
@@ -98,6 +101,34 @@ function column(count: number, W: number, H: number, safe: number, footer: numbe
   const layers: Layer[] = [];
   for (let i = 0; i < count; i++) layers.push(photo(i + 1, pad, pad + i * (h + gap), w, h));
   return layers;
+}
+
+/** An Event Photo Booth layout as a starting layout: photo spots, plus the event name and date in the details area. */
+function eventStarter(e: EventLayout): Starter {
+  const g = EVENT_LAYOUT_GROUPS[e.group];
+  return {
+    id: e.id,
+    name: e.name,
+    description: e.description,
+    kinds: ['strip', 'photo'],
+    sizeMm: g.sizeMm,
+    orientation: e.group === 'landscape' ? 'landscape' : 'portrait',
+    eventGroup: g.label,
+    build: (W, H, safe) => {
+      const [x, y, w, h] = fitEventBox(e.group, e.details, W, H, safe);
+      // A tall details panel keeps its upper half free for a logo or decoration.
+      const panel = h > w;
+      const top = panel ? y + Math.round(h * 0.5) : y;
+      const nameH = Math.round((panel ? h * 0.3 : h * 0.62));
+      const dateH = Math.round((panel ? h * 0.08 : h * 0.3));
+      const nameSize = Math.round(panel ? w * 0.13 : e.group === 'strip' ? nameH * 0.4 : nameH * 0.7);
+      return [
+        ...e.photos.map((b, i) => photo(i + 1, ...fitEventBox(e.group, b, W, H, safe))),
+        text('Event name', 'eventName', 'Event name', x, top, w, nameH, nameSize, { fontFamily: 'Fraunces Variable' }),
+        text('Date', 'date', '', x, top + nameH, w, dateH, Math.round(panel ? w * 0.06 : dateH * 0.7), { letterSpacing: 2, color: '#51607A' })
+      ];
+    }
+  };
 }
 
 export const STARTERS: Starter[] = [
@@ -267,12 +298,13 @@ export const STARTERS: Starter[] = [
     kinds: ['strip', 'photo', 'postcard', 'square', 'custom', 'badge', 'magnet'],
     orientation: 'portrait',
     build: () => []
-  }
+  },
+  ...EVENT_LAYOUTS.map(eventStarter)
 ];
 
 export function startersFor(format: PrintFormat): Starter[] {
   const fits = (s: Starter) => !s.sizeMm || (Math.abs(format.widthMm - s.sizeMm[0]) < 0.5 && Math.abs(format.heightMm - s.sizeMm[1]) < 0.5);
-  const pocket = (s: Starter) => !!s.sizeMm;
+  const pocket = (s: Starter) => !!s.sizeMm && !s.eventGroup;
   const list = STARTERS.filter((s) => s.kinds.includes(format.kind) && fits(s));
   // A Pocket Memories size shows its own layouts first.
   return [...list.filter(pocket), ...list.filter((s) => !pocket(s))];

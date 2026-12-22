@@ -180,3 +180,20 @@ Future expansion.
 - "Make it yours": all photos shown with their spot number. Drag a photo on the strip onto another spot to swap them; tap a spot then a photo (or a photo then a spot) to put a spare photo in.
 - Originals are stored by photo number (1 = first taken); `customization.arrangement` records which photo is in each spot (checked by the booth: one different photo per spot). No database migration.
 - Not tested yet on the real touchscreen.
+
+## Event Photo Booth Collection — in progress (booth software only)
+
+Plan (approved 2026-12-23): 1 layouts and landscape printing, 2 categories and themes, 3 event setup and personalization,
+4 booth flow and printing for events, 5 event dashboard. Never published to the customer app or website.
+
+### Stage 1: layouts and landscape printing — 2026-12-23
+
+- 19 event layouts in `src/shared/eventLayouts.ts` (8 landscape 4R, 7 portrait 4R, 4 strip): photo spots and a details area only,
+  no artwork. Template Library → New template lists them under "Event layouts"; templates made from them start **private**,
+  so guests see them only at events they are assigned to, and they cannot be published to the customer app.
+- 4R landscape prints are turned to match the paper (`SheetSpec.rotate`, detected from the saved print). Before this they were
+  cropped (SELPHY) or squeezed (exact size).
+- No database migration.
+
+Known limitations: landscape printing is not yet tested on the real SELPHY. Events still take the "Photos to take" number (extra
+shots) and still show the "ARRIVED" passport stamp when it is on in Settings; both get event settings in stage 4.

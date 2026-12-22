@@ -1,7 +1,7 @@
 // End-to-end test for Phase 2: template library, editor, rendering, versions, import/export, event assignment.
 // Native file dialogs are replaced by SQC_E2E_* environment variables (see src/main/main.ts).
 import { _electron as electron, chromium } from 'playwright-core';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -842,6 +842,66 @@ try {
     await kclosed4;
     step(`customer app: guest created their own design (pass ${ownCode}), booth printed it as session ${code4}`);
   }
+
+  // Event layouts: a 4R landscape design from the library, used only at its event, photographed and printed turned to the paper
+  await navTo('Template Library');
+  await page.getByRole('tab', { name: 'Templates' }).click();
+  await page.getByRole('button', { name: 'New template' }).first().click();
+  await page.getByLabel('Template name').fill('DEMO Landscape Event');
+  await page.getByLabel('Print size').selectOption({ label: '4R photo (4×6 in)' });
+  await page.getByRole('heading', { name: 'Event layouts · 4R Landscape' }).waitFor();
+  await page.getByRole('heading', { name: 'Event layouts · 4R Portrait' }).waitFor();
+  await page.getByRole('radio', { name: /Hero \+ Three/ }).click();
+  await page.getByText('Private: guests see these only at events you add them to').first().waitFor();
+  await page.waitForTimeout(1500);
+  await page.getByRole('heading', { name: 'Event layouts · 4R Landscape' }).scrollIntoViewIfNeeded();
+  await shot('61-event-layouts');
+  await page.getByRole('button', { name: 'Create and open editor' }).click();
+  await page.getByRole('heading', { name: 'DEMO Landscape Event' }).waitFor();
+  await page.waitForTimeout(500);
+  await shot('62-event-layout-editor');
+  const call = async (channel, input) => {
+    const r = await page.evaluate(([c, i]) => window.siquicrafts.invoke(c, i), [channel, input]);
+    assert.ok(r.ok, `${channel}: ${JSON.stringify(r)}`);
+    return r.data;
+  };
+  const landscape = (await call('templates:list', { collectionId: 'all', status: 'current', search: 'DEMO Landscape Event' }))[0];
+  assert.deepEqual([landscape.visibility, landscape.orientation, landscape.photoSlots], ['private', 'landscape', 4]);
+  await call('templates:setStatus', { id: landscape.id, status: 'enabled' });
+  assert.ok(!(await call('templates:available')).some((t) => t.id === landscape.id), 'event layout is not offered in Tourist Mode');
+  const inApp = (await call('customerApp:status')).templates.find((t) => t.id === landscape.id);
+  assert.equal(inApp.eligible, false, 'event layout cannot go to the customer app');
+
+  const { id: _id, status: _s, createdAt: _c, updatedAt: _u, archivedAt: _a, ...draft } = await call('events:defaults');
+  const wedding = await call('events:create', { ...draft, name: 'DEMO Santos Reyes Wedding' });
+  await call('events:setTemplates', { id: wedding.id, templateIds: [landscape.id] });
+  const r4product = (await call('products:list', { includeArchived: false })).find((p) => p.name === 'DEMO 4R photo');
+  await call('events:setProducts', { id: wedding.id, productIds: [r4product.id] });
+  const testPrinter = (await call('printers:list'))[0];
+  await call('printers:setRoutes', { scope: wedding.id, routes: [{ formatId: landscape.formatId, printerId: testPrinter.id }] });
+  await call('events:setStatus', { id: wedding.id, status: 'active' });
+  await call('mode:set', { mode: 'event', eventId: wedding.id });
+  await navTo('Launch Photo Booth');
+  const kp5 = app.waitForEvent('window');
+  await page.getByRole('button', { name: 'Launch Photo Booth' }).click();
+  const kiosk5 = await kp5;
+  await kiosk5.getByRole('button', { name: /Start photo session/i }).click();
+  await kiosk5.getByRole('button', { name: 'Start', exact: true }).click();
+  await kiosk5.getByRole('heading', { name: 'Make it yours' }).waitFor({ timeout: 90_000 });
+  await kiosk5.waitForTimeout(500);
+  await kiosk5.screenshot({ path: join(shots, '63-kiosk-landscape.png') });
+  await kiosk5.getByRole('button', { name: 'Finish' }).click();
+  await kiosk5.getByRole('heading', { name: 'All done!' }).waitFor({ timeout: 60_000 });
+  const done5 = (await call('sessions:list', { status: 'completed', eventId: wedding.id, search: '', withPhotos: true, limit: 5, offset: 0 })).items[0];
+  const isLandscapeJob = (j) => !j.test && j.rotate;
+  assert.ok(!printLogs().some(isLandscapeJob), 'nothing printed on its side before');
+  await call('print:session', { sessionId: done5.id, reprint: true, copies: 1 });
+  for (let i = 0; i < 50 && !printLogs().some(isLandscapeJob); i++) await page.waitForTimeout(200);
+  const landscapeJob = printLogs().find(isLandscapeJob);
+  assert.ok(landscapeJob, 'landscape print is turned to match the paper');
+  assert.deepEqual(pngSize(landscapeJob.imagePath), [1800, 1200]);
+  copyFileSync(landscapeJob.imagePath, join(shots, '64-landscape-print.png'));
+  step('event layouts: 4R landscape design private to its event, photographed and printed turned to the paper');
 
   await app.close();
   await cloud.close();

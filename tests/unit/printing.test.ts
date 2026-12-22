@@ -273,3 +273,40 @@ describe('print fine-tuning', () => {
     expect(html).toContain('translate(-1.5mm, 0mm) scale(1.02)');
   });
 });
+
+describe('4R landscape designs', () => {
+  const base: SheetSpec = { printerSystemName: 'x', paperWidthMm: 100, paperHeightMm: 148, perSheet: 1, fit: 'crop', itemWidthMm: 101.6, itemHeightMm: 152.4, copies: 1, imagePath: '' };
+  it('turns the picture inside the paper without changing its proportions', () => {
+    const html = sheetHtml({ ...base, rotate: true }, 'data:image/png;base64,AAAA');
+    expect(html).toContain('rotate(90deg)');
+    expect(html).toContain('width:148mm;height:100mm;object-fit:cover;');
+    const exact = sheetHtml({ ...base, paperWidthMm: 101.6, paperHeightMm: 152.4, fit: 'exact', rotate: true }, 'data:image/png;base64,AAAA');
+    expect(exact).toContain('width:152.4mm;height:101.6mm;');
+    expect(sheetHtml(base, 'data:image/png;base64,AAAA')).not.toContain('rotate(');
+  });
+
+  it('is detected from the saved print, and portrait prints are left alone', async () => {
+    const { c, printed, session, strip } = setup();
+    const r4 = c.templates.listFormats().find((f) => f.widthMm === 101.6)!;
+    const selphy = (await c.printing.addPrinter('Canon_SELPHY_CP1500', actor)).find((p) => p.model === 'canon-selphy-cp1500')!;
+    c.printing.setRoutes('tourist', [strip, r4].map((f) => ({ formatId: f.id, printerId: selphy.id })), actor);
+    const make = (orientation: 'portrait' | 'landscape') => {
+      const [w, h] = orientation === 'portrait' ? [1200, 1800] : [1800, 1200];
+      const layout: TemplateLayout = {
+        schema: 'sqc-template@1', orientation, widthPx: w, heightPx: h, dpi: 300, bleedPx: 0, safePx: r4.safePx, background: '#FFFFFF',
+        layers: [{ id: 'p1', name: 'Photo 1', type: 'photo', x: 48, y: 48, w: 900, h: 900, rotation: 0, opacity: 1, visible: true, locked: false, captureIndex: 1, mask: 'rect', cornerRadius: 0, fit: 'cover', placeholderColor: '#E3F6F3' }]
+      };
+      const t = c.templates.save(null, { meta: { name: `DEMO ${orientation}`, description: '', collectionId: null, visibility: 'public' }, formatId: r4.id, layout, permissions: DEFAULT_PERMISSIONS, note: '', previewPng: `data:image/png;base64,${PNG_1x1}` }, actor);
+      c.templates.setStatus(t.id, 'enabled', actor);
+      const s = c.sessions.start(t.id, null);
+      c.sessions.savePhoto(s.sessionId, 1, jpeg());
+      c.sessions.complete(s.sessionId, { customerName: '', personalMessage: '', showDate: true, color: null, filter: 'original' }, png(w, h));
+      return s.sessionId;
+    };
+    for (const id of [make('landscape'), make('portrait'), session().sessionId]) {
+      c.printing.printSession(id, 'reprint', actor);
+      for (let i = 0; i < 5; i++) await flush();
+    }
+    expect(printed.map((s) => !!s.rotate)).toEqual([true, false, false]);
+  });
+});
