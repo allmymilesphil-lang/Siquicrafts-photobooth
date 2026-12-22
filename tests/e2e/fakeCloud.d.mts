@@ -9,6 +9,9 @@ export interface FakeCloud {
     offline: boolean;
     requests: string[];
     sales: Map<string, Record<string, unknown> & { sessionId: string; boothId: string; userId: string | null }>;
+    passes: Array<{ tokenHash: string; code: string; design: unknown; expiresAt: string; usedAt: string | null; boothId: string | null; sessionId: string | null; userId?: string | null }>;
+    credits: Array<{ userId: string; kind: string; amount: number; ref?: string }>;
+    customerNames: Map<string, string>;
     printOrders: Array<{ id: string; orderNo: number; productName: string; qty: number; status: string; customerName: string | null; total: number | null; paid: number; createdAt: string; strip?: string }>;
   };
   close(): Promise<void>;

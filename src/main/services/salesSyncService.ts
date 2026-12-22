@@ -73,7 +73,7 @@ export function toRecord(r: SessionRow): SaleRecord {
     startedAt: r.started_at,
     completedAt: r.completed_at,
     paidAt: r.paid_at ?? null,
-    paymentMethod: r.payment_method ?? null,
+    paymentMethod: r.credits_centavos != null && r.paid_at ? 'credits' : r.payment_method ?? null,
     passTokenHash: r.pass_token_hash ?? null
   };
 }

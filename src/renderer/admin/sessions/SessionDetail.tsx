@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PAYMENT_METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod, type SessionDetail, type SessionStatus, type SessionSummary } from '@shared/schemas/session';
+import { PAYMENT_METHOD_LABEL, PAYMENT_METHODS, type CreditInfo, type PaymentMethod, type SessionDetail, type SessionStatus, type SessionSummary } from '@shared/schemas/session';
 import { PHOTO_FILTER_LABEL } from '@shared/schemas/template';
 import { formatManilaDateTime } from '@shared/util/time';
 import { Badge, Button, Modal, Spinner, useToast, type Tone } from '../../design-system/components';
@@ -248,10 +248,11 @@ function SessionDelivery({ sessionId }: { sessionId: string }) {
   );
 }
 
-/** Paid with cash, GCash or other, or not paid yet. Sent to SiquiCrafts Studio as a booth sale. */
+/** Paid with cash, GCash, other or the guest's SiquiCrafts credits, or not paid yet. Sent to SiquiCrafts Studio as a booth sale. */
 function PaymentControl({ session: s, onChange }: { session: SessionDetail; onChange: (s: SessionDetail) => void }) {
   const toast = useToast();
   const [busy, setBusy] = useState<PaymentMethod | 'none' | null>(null);
+  const isCredits = s.paymentMethod === 'credits';
   const set = async (method: PaymentMethod | null) => {
     setBusy(method ?? 'none');
     try {
@@ -276,19 +277,84 @@ function PaymentControl({ session: s, onChange }: { session: SessionDetail; onCh
       </div>
       <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
         {PAYMENT_METHODS.map((m) => (
-          <Button key={m} size="sm" variant={s.paymentMethod === m ? 'primary' : undefined} loading={busy === m} onClick={() => void set(m)}>
+          <Button key={m} size="sm" variant={s.paymentMethod === m ? 'primary' : undefined} disabled={isCredits} loading={busy === m} onClick={() => void set(m)}>
             {PAYMENT_METHOD_LABEL[m]}
           </Button>
         ))}
         {s.paidAt && (
           <Button size="sm" variant="ghost" loading={busy === 'none'} onClick={() => void set(null)}>
-            Not paid
+            {isCredits ? 'Give credits back' : 'Not paid'}
           </Button>
         )}
       </div>
+      {s.hasPass && !isCredits && <CreditsPay session={s} onChange={onChange} />}
+      {isCredits && <span className="field__hint">Paid from the guest's SiquiCrafts credits. To change it, give the credits back first.</span>}
       <span className="field__hint">
         {s.saleSync === 'sent' ? 'Sent to SiquiCrafts Studio.' : 'Waiting to be sent to SiquiCrafts Studio (needs the booth connected to the cloud).'}
       </span>
+    </div>
+  );
+}
+
+/** Pay with the SiquiCrafts credits on the account behind the guest's Session Pass. Staff confirm with the guest first. */
+function CreditsPay({ session: s, onChange }: { session: SessionDetail; onChange: (s: SessionDetail) => void }) {
+  const toast = useToast();
+  const [info, setInfo] = useState<CreditInfo | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const check = async () => {
+    setChecking(true);
+    try {
+      setInfo(await api('sessions:creditBalance', { id: s.id }));
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : String(e), 'error');
+    } finally {
+      setChecking(false);
+    }
+  };
+  const pay = async () => {
+    setPaying(true);
+    try {
+      onChange(await api('sessions:payWithCredits', { id: s.id }));
+      toast('Paid with credits');
+      setInfo(null);
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : String(e), 'error');
+    } finally {
+      setPaying(false);
+    }
+  };
+  const enough = info?.state === 'ok' && info.balance != null && info.price != null && info.price > 0 && info.balance >= info.price;
+  return (
+    <div className="stack" style={{ gap: 6 }} data-testid="credits-pay">
+      {!info ? (
+        <div className="row" style={{ gap: 6 }}>
+          <Button size="sm" icon="customers" loading={checking} onClick={() => void check()}>
+            Check guest's credits
+          </Button>
+          <span className="field__hint">The guest used a Session Pass, so they can pay with SiquiCrafts credits.</span>
+        </div>
+      ) : info.state !== 'ok' ? (
+        <span className="field__hint">{info.message}</span>
+      ) : (
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span>
+            {info.name ? `${info.name} has ` : 'The guest has '}
+            <b>{info.balance} credits</b>
+            {info.price != null ? ` · this session is ${info.price}` : ''}
+          </span>
+          {enough ? (
+            <Button size="sm" variant="primary" loading={paying} onClick={() => void pay()}>
+              Pay {info.price} credits
+            </Button>
+          ) : (
+            <span className="field__hint">{info.price ? 'Not enough credits for this session.' : 'This session has no price.'}</span>
+          )}
+          <Button size="sm" variant="ghost" onClick={() => setInfo(null)}>
+            Close
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

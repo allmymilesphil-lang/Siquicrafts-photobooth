@@ -26,6 +26,7 @@ export interface SessionRow {
   /** Booth sales (migration 010). */
   paid_at?: string | null;
   payment_method?: 'cash' | 'gcash' | 'other' | null;
+  credits_centavos?: number | null;
   paid_by?: string | null;
   sale_version?: number;
   sale_synced_version?: number;
@@ -136,12 +137,12 @@ export class SessionsRepo {
 
   /* ---------- Booth sales ---------- */
 
-  setPaid(id: string, paid: { at: string; method: 'cash' | 'gcash' | 'other'; by: string | null } | null): void {
+  setPaid(id: string, paid: { at: string; method: 'cash' | 'gcash' | 'other'; by: string | null; creditsCentavos?: number | null } | null): void {
     this.db.run(
-      `UPDATE sessions SET paid_at = ?, payment_method = ?, paid_by = ?,
+      `UPDATE sessions SET paid_at = ?, payment_method = ?, paid_by = ?, credits_centavos = ?,
          sale_version = sale_version + CASE WHEN is_demo = 0 THEN 1 ELSE 0 END, sale_next_attempt_at = NULL, sale_attempts = 0
        WHERE id = ?`,
-      [paid?.at ?? null, paid?.method ?? null, paid?.by ?? null, id]
+      [paid?.at ?? null, paid?.method ?? null, paid?.by ?? null, paid?.creditsCentavos ?? null, id]
     );
   }
 

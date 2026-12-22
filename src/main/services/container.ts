@@ -21,6 +21,7 @@ import { randomUUID } from 'node:crypto';
 import { DeliveryService, type SecretBox } from './deliveryService';
 import { SalesSyncService } from './salesSyncService';
 import { PrintOrderService } from './printOrderService';
+import { BoothCreditsService } from './boothCreditsService';
 import type { FetchFn } from '../cloud/cloudClient';
 
 export interface ContainerOptions {
@@ -65,6 +66,7 @@ export function createContainer(opts: ContainerOptions) {
   const sales = new SalesSyncService(repos, delivery);
   sessions.onSaleChanged(() => void sales.kick());
   const printOrders = new PrintOrderService(repos, delivery, printing, join(opts.dataDir, 'print-orders'));
+  const credits = new BoothCreditsService(repos, delivery, sessions);
   const customerApp = new CustomerAppService(repos, settings, templates, stickers, assets, kiosk, delivery);
   return {
     db,
@@ -84,6 +86,7 @@ export function createContainer(opts: ContainerOptions) {
     delivery,
     sales,
     printOrders,
+    credits,
     assets,
     templates,
     stickers,

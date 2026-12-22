@@ -107,3 +107,53 @@ describe('Booth sales for SiquiCrafts Studio', () => {
     expect(() => c.sessions.markPaid(s.sessionId, 'cash', actor)).toThrow('Only finished sessions');
   });
 });
+
+describe('Paying booth sessions with SiquiCrafts credits', () => {
+  const hash = 'a'.repeat(64);
+  async function withPass(price = 18000) {
+    const t = await setup();
+    await t.connect();
+    t.cloud.state.passes.push({ tokenHash: hash, code: 'ABCDEF', design: null, expiresAt: new Date(Date.now() + 864e5).toISOString(), usedAt: null, boothId: null, sessionId: null, userId: 'user-1' });
+    t.cloud.state.customerNames.set('user-1', 'Rica');
+    t.cloud.state.credits.push({ userId: 'user-1', kind: 'topup', amount: 550 });
+    const s = t.c.sessions.start(t.tplId, null, hash);
+    t.c.sessions.savePhoto(s.sessionId, 1, jpeg());
+    t.c.sessions.complete(s.sessionId, { customerName: '', personalMessage: '', showDate: true, color: null, filter: 'original' }, png(600, 1800));
+    t.c.db.run('UPDATE sessions SET price_centavos = ? WHERE id = ?', [price, s.sessionId]);
+    return { ...t, id: s.sessionId };
+  }
+
+  it('shows the balance, pays once, syncs as credits and gives credits back', async () => {
+    const { c, cloud, id } = await withPass();
+    expect(c.sessions.get(id).hasPass).toBe(true);
+    expect(await c.credits.balance(id)).toMatchObject({ state: 'ok', name: 'Rica', balance: 550, price: 180 });
+    await c.credits.pay(id, actor);
+    await c.credits.pay(id, actor); // repeat is harmless
+    expect(c.sessions.get(id)).toMatchObject({ paymentMethod: 'credits' });
+    expect(cloud.state.credits.filter((x) => x.kind === 'spend')).toHaveLength(1);
+    expect((await c.credits.balance(id)).balance).toBe(370);
+    await c.sales.kick();
+    expect([...cloud.state.sales.values()][0]).toMatchObject({ paymentMethod: 'credits', userId: 'user-1' });
+    // Changing to cash gives the credits back first.
+    await c.credits.markPaid(id, 'cash', actor);
+    expect(c.sessions.get(id)).toMatchObject({ paymentMethod: 'cash' });
+    expect((await c.credits.balance(id)).balance).toBe(550);
+    await c.sales.kick();
+    expect([...cloud.state.sales.values()][0]).toMatchObject({ paymentMethod: 'cash' });
+  });
+
+  it('refuses when there are not enough credits, or no pass', async () => {
+    const { c, id, tplId } = await withPass(60000);
+    await expect(c.credits.pay(id, actor)).rejects.toThrow('Not enough credits');
+    expect(c.sessions.get(id).paidAt).toBeNull();
+    const s = c.sessions.start(tplId, null);
+    expect(c.sessions.get(s.sessionId).hasPass).toBe(false);
+    expect(await c.credits.balance(s.sessionId)).toMatchObject({ state: 'no_pass' });
+  });
+
+  it('a pass made without signing in has no account', async () => {
+    const { c, cloud, id } = await withPass();
+    cloud.state.passes[0]!.userId = null;
+    expect(await c.credits.balance(id)).toMatchObject({ state: 'no_account' });
+  });
+});

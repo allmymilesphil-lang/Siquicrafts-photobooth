@@ -132,7 +132,19 @@ export type SessionListFilter = z.infer<typeof sessionListSchema>;
 /** How a booth session was paid. Staff mark it at the booth; Studio shows it as a booth sale. */
 export const PAYMENT_METHODS = ['cash', 'gcash', 'other'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
-export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = { cash: 'Cash', gcash: 'GCash', other: 'Other' };
+/** How a session was actually paid, including SiquiCrafts credits from the guest's account (Session Pass). */
+export type SalePaymentMethod = PaymentMethod | 'credits';
+export const PAYMENT_METHOD_LABEL: Record<SalePaymentMethod, string> = { cash: 'Cash', gcash: 'GCash', other: 'Other', credits: 'Credits' };
+/** The credits on the account behind a session's Session Pass. */
+export interface CreditInfo {
+  state: 'ok' | 'no_pass' | 'no_account' | 'not_connected' | 'offline' | 'error';
+  message: string | null;
+  /** Customer's first name, if they gave one. */
+  name: string | null;
+  balance: number | null;
+  /** Credits this session costs (its price in pesos). */
+  price: number | null;
+}
 export const markPaidSchema = z.object({ id: idSchema, method: z.enum(PAYMENT_METHODS).nullable() });
 
 export interface SessionSummary {
@@ -155,7 +167,9 @@ export interface SessionSummary {
   printStatus: string;
   /** Set when staff marked the session paid. */
   paidAt: string | null;
-  paymentMethod: PaymentMethod | null;
+  paymentMethod: SalePaymentMethod | null;
+  /** The guest scanned a Session Pass, so the session can be paid with their SiquiCrafts credits. */
+  hasPass: boolean;
   /** Sales record for SiquiCrafts Studio: 'none' (not a sale: demo or unfinished), 'waiting' or 'sent'. */
   saleSync: 'none' | 'waiting' | 'sent';
 }

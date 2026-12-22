@@ -31,7 +31,7 @@ export interface SaleRecord {
   startedAt: string;
   completedAt: string | null;
   paidAt: string | null;
-  paymentMethod: 'cash' | 'gcash' | 'other' | null;
+  paymentMethod: 'cash' | 'gcash' | 'other' | 'credits' | null;
   /** Hash of the Session Pass token, so the cloud can link the sale to the customer's account. */
   passTokenHash: string | null;
 }
@@ -154,6 +154,21 @@ export class CloudClient {
 
   setPrintOrderStatus(t: CloudTarget, key: string, id: string, status: 'printing' | 'ready'): Promise<{ status: string }> {
     return this.call(this.fn(t, '/print-orders/status'), { method: 'POST', headers: this.booth(t, key), body: { id, status } });
+  }
+
+  /* ---------- SiquiCrafts credits (account behind a Session Pass) ---------- */
+  creditBalance(t: CloudTarget, key: string, passTokenHash: string): Promise<{ balance: number; name: string | null }> {
+    return this.call(this.fn(t, '/credits/balance'), { method: 'POST', headers: this.booth(t, key), body: { passTokenHash } });
+  }
+
+  /** Takes a session's price from the guest's credits. Safe to repeat: the cloud charges a session only once. */
+  spendCredits(t: CloudTarget, key: string, body: { passTokenHash: string; sessionId: string; shortCode: string; amountCentavos: number }): Promise<{ balance: number; charged: number }> {
+    return this.call(this.fn(t, '/credits/spend'), { method: 'POST', headers: this.booth(t, key), body });
+  }
+
+  /** Gives back the credits taken for a session (when staff change how it was paid). */
+  refundCredits(t: CloudTarget, key: string, sessionId: string): Promise<{ balance: number | null; refunded: number }> {
+    return this.call(this.fn(t, '/credits/refund'), { method: 'POST', headers: this.booth(t, key), body: { sessionId } });
   }
 
   claimPass(t: CloudTarget, key: string, body: { token: string } | { code: string }): Promise<{ tokenHash: string; design: unknown }> {
