@@ -71,7 +71,8 @@ export class SessionService {
     const captureOrder = [...new Set(t.layout.layers.filter((l): l is PhotoLayer => l.type === 'photo').map((l) => l.captureIndex))].sort((a, b) => a - b);
     if (captureOrder.length === 0) throw new AppError('VALIDATION', 'This design has no photo slots');
 
-    const config: SessionConfig = { ...cfg.sessionConfig, photosPerSession: captureOrder.length };
+    // The camera takes at least one photo per spot; extra photos let the guest pick their favourites.
+    const config: SessionConfig = { ...cfg.sessionConfig, photosPerSession: captureOrder.length, shotsToTake: Math.max(captureOrder.length, cfg.sessionConfig.shotsToTake) };
     const id = randomUUID();
     let shortCode = '';
     do shortCode = Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
@@ -88,7 +89,7 @@ export class SessionService {
         configJson: JSON.stringify(config),
         templateId: t.id,
         templateVersionId: t.versionId,
-        photoCount: captureOrder.length,
+        photoCount: config.shotsToTake,
         productId: product?.id ?? null,
         priceCentavos: product?.priceCentavos ?? null,
         passTokenHash,
@@ -115,15 +116,14 @@ export class SessionService {
     };
   }
 
-  /** Stores (or, for a retake, replaces) one original photo. */
+  /** Stores (or, for a retake, replaces) one original photo. `captureIndex` = photo number, 1 = first photo taken. */
   savePhoto(sessionId: string, captureIndex: number, data: string): { retakesUsed: number } {
     const s = this.inProgress(sessionId);
-    const order = this.captureOrder(s);
-    if (!order.includes(captureIndex)) throw new AppError('VALIDATION', 'This design has no photo slot with that number');
+    const config = sessionConfigSchema.parse(JSON.parse(s.session_config_json));
+    if (captureIndex > this.shotCount(s)) throw new AppError('VALIDATION', 'This session has no photo with that number');
     const buf = decode(data);
     const info = sniffImage(buf);
     if (!info || info.mime !== 'image/jpeg') throw new AppError('VALIDATION', 'Photos must be JPEG images');
-    const config = sessionConfigSchema.parse(JSON.parse(s.session_config_json));
 
     const existing = this.repos.sessions.fileAt(sessionId, 'original', captureIndex);
     // A retake is a second photo for a slot that was already taken.
@@ -143,8 +143,9 @@ export class SessionService {
   complete(sessionId: string, rawCustomization: unknown, finalPng: string): { shortCode: string } {
     const s = this.inProgress(sessionId);
     const order = this.captureOrder(s);
-    const have = new Set(this.repos.sessions.files(sessionId).filter((f) => f.kind === 'original').map((f) => f.capture_index));
-    if (!order.every((i) => have.has(i))) throw new AppError('VALIDATION', 'Some photos are missing');
+    const shots = this.shotCount(s);
+    const have = new Set(this.repos.sessions.files(sessionId).filter((f) => f.kind === 'original').map((f) => Number(f.capture_index)));
+    if (!Array.from({ length: shots }, (_, i) => i + 1).every((i) => have.has(i))) throw new AppError('VALIDATION', 'Some photos are missing');
 
     const t = this.templates.get(s.template_id!, s.template_version_id!);
     const customization = checkCustomization(
@@ -153,6 +154,10 @@ export class SessionService {
       { ...this.settings.get('kiosk'), ownDesigns: !!s.pass_token_hash },
       this.repos.stickers.enabledStickerIds()
     );
+    const arr = customization.arrangement;
+    if (arr && (arr.length !== order.length || arr.some((n) => n > shots) || new Set(arr).size !== arr.length)) {
+      throw new AppError('VALIDATION', 'Each photo spot needs a different photo from this session');
+    }
     const buf = decode(finalPng);
     const info = sniffImage(buf);
     if (!info || info.mime !== 'image/png') throw new AppError('VALIDATION', 'The final print must be a PNG image');
@@ -267,6 +272,14 @@ export class SessionService {
     if (!s) throw new AppError('NOT_FOUND', 'Session not found');
     if (s.status !== 'in_progress') throw new AppError('CONFLICT', 'This session has already ended');
     return s;
+  }
+
+  /** Photos the camera takes in this session (at least one per photo spot). */
+  private shotCount(s: SessionRow): number {
+    const order = this.captureOrder(s);
+    const raw = JSON.parse(s.session_config_json) as { shotsToTake?: unknown };
+    const n = typeof raw.shotsToTake === 'number' ? raw.shotsToTake : order.length;
+    return Math.max(order.length, Math.min(8, n));
   }
 
   private captureOrder(s: SessionRow): number[] {
@@ -419,6 +432,6 @@ export function checkCustomization(
       throw new AppError('VALIDATION', 'That sticker is not available');
     }
   }
-  if (own) return { customerName: '', personalMessage: '', showDate: false, color: null, filter: c.filter, stickers: c.stickers, own };
-  return { customerName: name, personalMessage: message, showDate, color, filter: c.filter, stickers: c.stickers, own: null };
+  if (own) return { customerName: '', personalMessage: '', showDate: false, color: null, filter: c.filter, stickers: c.stickers, own, arrangement: c.arrangement };
+  return { customerName: name, personalMessage: message, showDate, color, filter: c.filter, stickers: c.stickers, own: null, arrangement: c.arrangement };
 }

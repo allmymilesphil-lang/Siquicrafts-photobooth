@@ -27,7 +27,8 @@ import { formatCalendarDate, manilaDate } from '@shared/util/time';
 import { MAX_STICKERS, STAMP_ID, STICKERS, stickerDataUrl } from '@shared/stickers';
 import type { PlacedSticker } from '@shared/schemas/session';
 import { useStickerGestures } from '../../rendering/useStickerGestures';
-import { defaultStamp, drawStickers, fitSticker, loadStickerImages, type StampInfo, type StickerImages } from '../../rendering/stickers';
+import { defaultStamp, drawStickers, fitSticker, hitSticker, loadStickerImages, type StampInfo, type StickerImages } from '../../rendering/stickers';
+import type { PhotoLayer, TemplateLayout } from '@shared/schemas/template';
 
 type Step =
   | { kind: 'product' }
@@ -95,8 +96,31 @@ function fromPass(pass: KioskPass, fresh: Customization, p: StartedSession['temp
     color: p.colors === 'presets' && d.color && p.colorPresets.some((c) => c.toLowerCase() === d.color!.toLowerCase()) ? d.color : fresh.color,
     filter: p.filters.includes(d.filter) ? d.filter : fresh.filter,
     stickers: [...stickers.filter((s) => s.id === STAMP_ID), ...nonStamp],
-    own: d.own ?? null
+    own: d.own ?? null,
+    arrangement: null
   };
+}
+
+/** Photos the camera takes: the booth's setting, but never fewer than the design's photo spots. */
+function shotCount(s: StartedSession): number {
+  return Math.min(8, Math.max(s.template.captureOrder.length, s.config.shotsToTake ?? s.template.captureOrder.length));
+}
+
+/** Photo spot (capture index of the design) → photo number, from the guest's arrangement. */
+function slotPhotos(s: StartedSession, arrangement: number[]): Map<number, number> {
+  const m = new Map<number, number>();
+  s.template.captureOrder.forEach((spot, j) => m.set(spot, arrangement[j] ?? j + 1));
+  return m;
+}
+
+/** The photo spot (capture index) under a point in template pixels, or null. Topmost layer wins. */
+function spotAt(layout: TemplateLayout, x: number, y: number): number | null {
+  const photos = layout.layers.filter((l): l is PhotoLayer => l.type === 'photo' && l.visible !== false);
+  for (let i = photos.length - 1; i >= 0; i--) {
+    const l = photos[i]!;
+    if (x >= l.x && x <= l.x + l.w && y >= l.y && y <= l.y + l.h) return l.captureIndex;
+  }
+  return null;
 }
 
 /** Scales a capture down for the on-screen preview (full-size photos are used for the print). */
@@ -139,7 +163,7 @@ export function SessionFlow({
   const [flash, setFlash] = useState(false);
   const [justTaken, setJustTaken] = useState<string | null>(null);
   const [shotLabel, setShotLabel] = useState('');
-  const [custom, setCustom] = useState<Customization>({ customerName: '', personalMessage: '', showDate: true, color: null, filter: 'original', stickers: [], own: null });
+  const [custom, setCustom] = useState<Customization>({ customerName: '', personalMessage: '', showDate: true, color: null, filter: 'original', stickers: [], own: null, arrangement: null });
   const [stickerImgs, setStickerImgs] = useState<StickerImages>(new Map());
   const [selected, setSelected] = useState<number | null>(null);
   const [pack, setPack] = useState<string>('island');
@@ -231,6 +255,8 @@ export function SessionFlow({
       setSession(started);
       setPhotos(new Map());
       setRetakesUsed(0);
+      setPickedSpot(null);
+      setPickedShot(null);
       const fresh: Customization = {
         customerName: '',
         personalMessage: '',
@@ -238,7 +264,8 @@ export function SessionFlow({
         color: p.colors === 'presets' ? (p.colorPresets[0] ?? null) : null,
         filter: p.defaultFilter,
         stickers: cfg.current.passportStamp ? [defaultStamp(started.template.layout)] : [],
-        own: null
+        own: null,
+        arrangement: null
       };
       setCustom(pass && pass.design.templateId === started.template.id ? fromPass(pass, fresh, p, cfg.current) : fresh);
       setStep({ kind: 'ready' });
@@ -321,14 +348,15 @@ export function SessionFlow({
     for (let i = 0; i < 50 && video.current && (video.current.readyState < 2 || !video.current.videoWidth); i++) await sleep(100);
   };
 
+  /** `indices`: photo numbers to take (1 = first photo). */
   const shoot = async (indices: number[], isRetake: boolean) => {
     if (!session) return;
     setStep({ kind: 'shooting' });
-    const order = session.template.captureOrder;
+    const total = shotCount(session);
     await waitForVideo();
     for (let k = 0; k < indices.length; k++) {
       const idx = indices[k]!;
-      setShotLabel(isRetake ? 'Retake' : `Photo ${order.indexOf(idx) + 1} of ${order.length}`);
+      setShotLabel(isRetake ? 'Retake' : `Photo ${idx} of ${total}`);
       for (let n = session.config.countdownSeconds; n > 0; n--) {
         setCount(n);
         keepAlive();
@@ -400,6 +428,53 @@ export function SessionFlow({
     await sleep(700);
   };
 
+  /* ---------- Choose and arrange photos ---------- */
+  const arrangement = useMemo(() => (session ? (custom.arrangement ?? session.template.captureOrder.map((_, j) => j + 1)) : []), [session, custom.arrangement]);
+  const [pickedSpot, setPickedSpot] = useState<number | null>(null);
+  const [pickedShot, setPickedShot] = useState<number | null>(null);
+  /** Puts photo `shot` in spot position `j`; if that photo was already in another spot, the two swap. */
+  const place = (shot: number, j: number) => {
+    const arr = [...arrangement];
+    const k = arr.indexOf(shot);
+    if (k === j) return;
+    if (k >= 0) arr[k] = arr[j]!;
+    arr[j] = shot;
+    setCustom((c) => ({ ...c, arrangement: arr }));
+    keepAlive();
+  };
+  const swapSpots = (a: number, b: number) => {
+    if (!session) return;
+    const order = session.template.captureOrder;
+    const i = order.indexOf(a);
+    const k = order.indexOf(b);
+    if (i < 0 || k < 0 || i === k) return;
+    const arr = [...arrangement];
+    [arr[i], arr[k]] = [arr[k]!, arr[i]!];
+    setCustom((c) => ({ ...c, arrangement: arr }));
+    keepAlive();
+  };
+  const tapSpot = (spot: number) => {
+    if (!session) return;
+    const j = session.template.captureOrder.indexOf(spot);
+    setSelected(null);
+    if (pickedShot !== null) {
+      place(pickedShot, j);
+      setPickedShot(null);
+      setPickedSpot(null);
+    } else if (pickedSpot !== null && pickedSpot !== spot) {
+      swapSpots(pickedSpot, spot);
+      setPickedSpot(null);
+    } else setPickedSpot(pickedSpot === spot ? null : spot);
+  };
+  const tapShot = (shot: number) => {
+    if (!session) return;
+    if (pickedSpot !== null) {
+      place(shot, session.template.captureOrder.indexOf(pickedSpot));
+      setPickedSpot(null);
+      setPickedShot(null);
+    } else setPickedShot(pickedShot === shot ? null : shot);
+  };
+
   /* ---------- Finish ---------- */
   const values = useMemo<RenderValues>(() => {
     if (!session) return {};
@@ -460,7 +535,10 @@ export function SessionFlow({
     try {
       await sleep(30); // let the "creating your print" screen paint
       const full = new Map<number, Drawable>();
-      for (const [i, c] of photos) full.set(i, applyFilter(c, custom.filter));
+      for (const [spot, shot] of slotPhotos(session, arrangement)) {
+        const c = photos.get(shot);
+        if (c) full.set(spot, applyFilter(c, custom.filter));
+      }
       const canvas = renderToCanvas(session.template.layout, { scale: 1, includeBleed: true, images, photos: full, values });
       drawStickers(canvas.getContext('2d')!, session.template.layout, custom.stickers, { scale: 1, includeBleed: true, images: stickerImgs, stamp });
       // A smaller JPEG copy for QR download; the full PNG stays on the booth for printing.
@@ -473,7 +551,7 @@ export function SessionFlow({
           clipGif = null; // the clip is a bonus; never lose the print over it
         }
       }
-      const r = await api('kiosk:completeSession', { sessionId: session.sessionId, customization: custom, finalPng: await canvasToPngBase64(canvas), shareJpeg, clipGif });
+      const r = await api('kiosk:completeSession', { sessionId: session.sessionId, customization: { ...custom, arrangement }, finalPng: await canvasToPngBase64(canvas), shareJpeg, clipGif });
       live.current.done = true;
       clipFrames.current = null;
       setStep({ kind: 'done', printing: r.printing, delivery: r.delivery, shortCode: r.shortCode, previewUrl: previewCopy(canvas, 1400).toDataURL('image/jpeg', 0.9), clip: !!clipGif });
@@ -603,18 +681,20 @@ export function SessionFlow({
 
   if (!session) return null;
   const order = session.template.captureOrder;
+  const shots = Array.from({ length: shotCount(session) }, (_, i) => i + 1);
+  const extra = shots.length > order.length;
 
   if (step.kind === 'ready' || step.kind === 'shooting') {
     return (
       <div className="ks ks--camera" style={theme}>
         {cameraView}
         <div className="ks__overlay-top">
-          {step.kind === 'ready' ? <span className="pill">{order.length} photos{config.movingClip ? ' + a moving clip' : ''} · get ready!</span> : <span className="pill">{shotLabel}</span>}
+          {step.kind === 'ready' ? <span className="pill">{shots.length} photos{config.movingClip ? ' + a moving clip' : ''} · get ready!{extra ? ' You pick the best ones after.' : ''}</span> : <span className="pill">{shotLabel}</span>}
         </div>
         <div className="ks__thumbs" aria-label="Photos taken">
-          {order.map((i) => (
+          {shots.map((i) => (
             <span key={i} className={`ks__thumb${photos.has(i) ? ' is-done' : ''}`}>
-              {photos.has(i) ? <Icon name="check" size={22} /> : order.indexOf(i) + 1}
+              {photos.has(i) ? <Icon name="check" size={22} /> : i}
             </span>
           ))}
         </div>
@@ -628,7 +708,7 @@ export function SessionFlow({
             >
               <Icon name="back" size={34} />
             </button>
-            <button type="button" className="kbtn kbtn--primary kbtn--huge" onClick={() => void shoot(order, false)}>
+            <button type="button" className="kbtn kbtn--primary kbtn--huge" onClick={() => void shoot(shots, false)}>
               <Icon name="camera" size={36} /> Start
             </button>
           </div>
@@ -696,6 +776,13 @@ export function SessionFlow({
             session={session}
             images={images}
             photos={photos}
+            arrangement={arrangement}
+            pickedSpot={pickedSpot}
+            onSpotTap={tapSpot}
+            onSpotSwap={(a, b) => {
+              swapSpots(a, b);
+              setPickedSpot(null);
+            }}
             filter={custom.filter}
             values={values}
             stickers={custom.stickers}
@@ -713,18 +800,39 @@ export function SessionFlow({
           <h1 className="ks__title">Make it yours</h1>
 
           <section>
-            <h2 className="review__label">Your photos {retakesLeft > 0 && <span>· {retakesLeft} retake{retakesLeft === 1 ? '' : 's'} left</span>}</h2>
-            <div className="review__photos">
-              {order.map((i) => (
-                <div key={i} className="review__photo">
-                  <PhotoThumb canvas={photos.get(i)} filter={custom.filter} />
-                  {retakesLeft > 0 && (
-                    <button type="button" className="chip" onClick={() => void shoot([i], true)}>
-                      <Icon name="restore" size={20} /> Retake
+            <h2 className="review__label">
+              Your photos {retakesLeft > 0 && <span>· {retakesLeft} retake{retakesLeft === 1 ? '' : 's'} left</span>}
+            </h2>
+            <p className="review__note review__hint" aria-live="polite">
+              {pickedSpot !== null
+                ? `Now tap the photo you want in spot ${order.indexOf(pickedSpot) + 1}, or another spot on your strip to swap.`
+                : pickedShot !== null
+                  ? 'Now tap the spot on your strip where this photo goes.'
+                  : `Drag photos on your strip to swap them.${extra ? ' To use another photo, tap it here, then tap a spot on your strip.' : ''}`}
+            </p>
+            <div className="review__photos" role="group" aria-label="Your photos">
+              {shots.map((i) => {
+                const pos = arrangement.indexOf(i);
+                return (
+                  <div key={i} className="review__photo">
+                    <button
+                      type="button"
+                      className={`review__pick${pos >= 0 ? ' is-used' : ''}${pickedShot === i ? ' is-picked' : ''}`}
+                      aria-label={pos >= 0 ? `Photo ${i}, in spot ${pos + 1}` : `Photo ${i}, not used`}
+                      aria-pressed={pickedShot === i}
+                      onClick={() => tapShot(i)}
+                    >
+                      <PhotoThumb canvas={photos.get(i)} filter={custom.filter} />
+                      {pos >= 0 && <span className="review__badge">{pos + 1}</span>}
                     </button>
-                  )}
-                </div>
-              ))}
+                    {retakesLeft > 0 && (
+                      <button type="button" className="chip" onClick={() => void shoot([i], true)}>
+                        <Icon name="restore" size={20} /> Retake
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </section>
 
@@ -908,6 +1016,10 @@ function LivePreview({
   session,
   images,
   photos,
+  arrangement,
+  pickedSpot,
+  onSpotTap,
+  onSpotSwap,
   filter,
   values,
   stickers,
@@ -920,6 +1032,10 @@ function LivePreview({
   session: StartedSession;
   images: Map<string, Drawable>;
   photos: Map<number, HTMLCanvasElement>;
+  arrangement: number[];
+  pickedSpot: number | null;
+  onSpotTap: (spot: number) => void;
+  onSpotSwap: (from: number, to: number) => void;
   filter: PhotoFilter;
   values: RenderValues;
   stickers: PlacedSticker[];
@@ -932,11 +1048,22 @@ function LivePreview({
   const fitRef = useRef(1);
   const box = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLCanvasElement>(null);
-  const small = useMemo(() => {
+  const filtered = useMemo(() => {
     const m = new Map<number, Drawable>();
     for (const [i, c] of photos) m.set(i, applyFilter(previewCopy(c), filter));
     return m;
   }, [photos, filter]);
+  const small = useMemo(() => {
+    const m = new Map<number, Drawable>();
+    for (const [spot, shot] of slotPhotos(session, arrangement)) {
+      const d = filtered.get(shot);
+      if (d) m.set(spot, d);
+    }
+    return m;
+  }, [session, arrangement, filtered]);
+  // Dragging a photo on the strip to swap it with another spot.
+  const drag = useRef<{ id: number; from: number; x: number; y: number; moved: boolean } | null>(null);
+  const [dragOver, setDragOver] = useState<{ from: number; to: number | null } | null>(null);
   const [boxSize, setBoxSize] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
     const el = box.current;
@@ -960,24 +1087,98 @@ function LivePreview({
     fitRef.current = fit;
     const ctx = c.getContext('2d')!;
     drawLayout(ctx, layout, { scale: fit * dpr, includeBleed: false, images, photos: small, values });
+    // Outline the picked spot, and while dragging the photo being moved and where it would go.
+    const outline = (spot: number, color: string, dashed: boolean) => {
+      for (const l of layout.layers) {
+        if (l.type !== 'photo' || l.captureIndex !== spot) continue;
+        const k = fit * dpr;
+        ctx.save();
+        ctx.lineWidth = Math.max(3, 5 * dpr);
+        ctx.strokeStyle = color;
+        if (dashed) ctx.setLineDash([12 * dpr, 8 * dpr]);
+        ctx.strokeRect(l.x * k, l.y * k, l.w * k, l.h * k);
+        ctx.restore();
+      }
+    };
+    if (dragOver) {
+      outline(dragOver.from, '#ec2a6f', true);
+      if (dragOver.to !== null && dragOver.to !== dragOver.from) outline(dragOver.to, '#0a9c98', false);
+    } else if (pickedSpot !== null) outline(pickedSpot, '#ec2a6f', false);
     drawStickers(ctx, layout, stickers, { scale: fit * dpr, includeBleed: false, images: stickerImages, stamp, selected });
-  }, [session, images, small, values, boxSize, stickers, stickerImages, stamp, selected]);
+  }, [session, images, small, values, boxSize, stickers, stickerImages, stamp, selected, pickedSpot, dragOver]);
 
   const g = useStickerGestures({ canvas: ref, fit: fitRef, layout: session.template.layout, stickers, selected, onSelect, onChange });
+  const toTemplate = (e: { clientX: number; clientY: number }) => {
+    const r = ref.current!.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / fitRef.current, y: (e.clientY - r.top) / fitRef.current };
+  };
+  const down = (e: React.PointerEvent<HTMLDivElement>) => {
+    // Stickers come first: a selected sticker, a sticker under the finger, or a second finger (pinch).
+    if (ref.current && e.isPrimary && selected === null && !drag.current) {
+      const p = toTemplate(e);
+      const spot = hitSticker(stickers, p.x, p.y) < 0 ? spotAt(session.template.layout, p.x, p.y) : null;
+      if (spot !== null) {
+        drag.current = { id: e.pointerId, from: spot, x: e.clientX, y: e.clientY, moved: false };
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // ignore: the tap still works without capture
+        }
+        return;
+      }
+    }
+    if (drag.current) return;
+    g.onPointerDown(e);
+  };
+  const move = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d) return g.onPointerMove(e);
+    if (d.id !== e.pointerId) return;
+    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12) d.moved = true;
+    if (d.moved) {
+      const p = toTemplate(e);
+      const to = spotAt(session.template.layout, p.x, p.y);
+      setDragOver((o) => (o && o.to === to ? o : { from: d.from, to }));
+    }
+  };
+  const up = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d) return g.onPointerUp(e);
+    if (d.id !== e.pointerId) return;
+    drag.current = null;
+    setDragOver(null);
+    const p = toTemplate(e);
+    const to = spotAt(session.template.layout, p.x, p.y);
+    if (!d.moved) onSpotTap(d.from);
+    else if (to !== null && to !== d.from) onSpotSwap(d.from, to);
+  };
   return (
     <div
       ref={box}
       className="livepreview"
       style={{ touchAction: 'none' }}
-      onPointerDown={g.onPointerDown}
-      onPointerMove={g.onPointerMove}
-      onPointerUp={g.onPointerUp}
-      onPointerCancel={g.onPointerUp}
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={up}
+      onPointerCancel={(e) => {
+        if (drag.current) {
+          drag.current = null;
+          setDragOver(null);
+        } else g.onPointerUp(e);
+      }}
       onWheel={g.onWheel}
     >
       <canvas
         ref={ref}
         aria-label="Preview of your print"
+        data-arrangement={arrangement.join(',')}
+        data-spots={JSON.stringify(
+          session.template.captureOrder.map((spot) => {
+            const l = session.template.layout.layers.find((x): x is PhotoLayer => x.type === 'photo' && x.captureIndex === spot)!;
+            const L = session.template.layout;
+            return { spot, cx: (l.x + l.w / 2) / L.widthPx, cy: (l.y + l.h / 2) / L.heightPx };
+          })
+        )}
         data-sticker-count={stickers.length}
         data-selected-sticker={selected !== null && stickers[selected] ? JSON.stringify({ ...stickers[selected], fit: fitRef.current }) : undefined}
       />

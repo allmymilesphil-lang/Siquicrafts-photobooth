@@ -9,7 +9,7 @@ import { PageHeader } from '../AdminLayout';
 
 export function SessionSummary({ c }: { c: SessionConfig }) {
   const rows: Array<[string, string]> = [
-    ['Photos per session', 'Set by each design'],
+    ['Photos taken', `${c.shotsToTake} (guests pick the best for the design)`],
     ['Countdown', `${c.countdownSeconds} s`],
     ['Between photos', `${c.captureIntervalSeconds} s`],
     ['Retakes', c.retakesAllowed ? `Up to ${c.maxRetakes}` : 'Off'],
