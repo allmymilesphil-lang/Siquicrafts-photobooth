@@ -1,12 +1,10 @@
 import { z } from 'zod';
 import { calendarDateSchema, hexColorSchema, idSchema, optionalText, timeOfDaySchema, trimmed } from './common';
+import { categoryIdSchema } from './eventTheme';
 import { qrDeliverySchema, retentionSchema, sessionConfigSchema } from './sessionConfig';
 
 export const EVENT_STATUSES = ['draft', 'active', 'archived'] as const;
 export type EventStatus = (typeof EVENT_STATUSES)[number];
-
-export const EVENT_TYPES = ['wedding', 'birthday', 'corporate', 'festival', 'private', 'other'] as const;
-export type EventType = (typeof EVENT_TYPES)[number];
 
 export const eventBrandingSchema = z.object({
   primaryColor: hexColorSchema,
@@ -27,7 +25,8 @@ export type ScheduleSlot = z.infer<typeof scheduleSlotSchema>;
 
 export const eventInputSchema = z.object({
   name: trimmed(2, 120, 'Event name'),
-  eventType: z.enum(EVENT_TYPES),
+  /** Id of the event's category (see event_categories). */
+  eventType: categoryIdSchema,
   eventDate: calendarDateSchema,
   location: optionalText(160, 'Location'),
   organizerName: optionalText(120, 'Organizer'),
@@ -52,7 +51,7 @@ export interface BoothEvent extends EventInput {
 export interface EventListItem {
   id: string;
   name: string;
-  eventType: EventType;
+  eventType: string;
   eventDate: string;
   location: string;
   organizerName: string;

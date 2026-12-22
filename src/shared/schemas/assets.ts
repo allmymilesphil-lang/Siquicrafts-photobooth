@@ -7,7 +7,8 @@ export const ASSET_KINDS = [
   'template_logo',
   'template_decoration',
   'template_preview',
-  'sticker'
+  'sticker',
+  'event_theme_cover'
 ] as const;
 export type AssetKind = (typeof ASSET_KINDS)[number];
 

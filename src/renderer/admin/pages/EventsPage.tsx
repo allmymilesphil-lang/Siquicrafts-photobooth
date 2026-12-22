@@ -7,7 +7,6 @@ import { Icon } from '../../design-system/Icon';
 import { api, ApiError, useApi } from '../../lib/api';
 import { useCan } from '../auth';
 import { PageHeader } from '../AdminLayout';
-import { EVENT_TYPE_LABEL } from './eventLabels';
 
 type Filter = EventStatus | 'all';
 
@@ -24,6 +23,7 @@ export function EventsPage() {
   const canManage = useCan('events.manage');
   const [status, setStatus] = useState<Filter>('all');
   const [search, setSearch] = useState('');
+  const categories = useApi('eventCategories:list');
   const list = useApi('events:list', { status, search });
   const [confirm, setConfirm] = useState<{ ev: EventListItem; to: EventStatus } | null>(null);
 
@@ -114,7 +114,7 @@ export function EventsPage() {
                       {ev.name}
                     </Link>
                     <div className="field__hint">
-                      {EVENT_TYPE_LABEL[ev.eventType]}
+                      {categories.data?.find((c) => c.id === ev.eventType)?.name}
                       {ev.location && ` · ${ev.location}`}
                       {ev.organizerName && ` · ${ev.organizerName}`}
                     </div>

@@ -13,6 +13,8 @@ import { SettingsPage } from './pages/SettingsPage';
 import { PlannedPage } from './pages/PlannedPage';
 import { TemplateLibraryPage } from './templates/TemplateLibraryPage';
 import { TemplateEditorPage } from './templates/TemplateEditorPage';
+import { ThemesPage } from './themes/ThemesPage';
+import { ThemeEditorPage } from './themes/ThemeEditorPage';
 import { DevicesPage } from './devices/DevicesPage';
 import { ProductsPage } from './production/ProductsPage';
 import { StickersPage } from './stickers/StickersPage';
@@ -88,6 +90,9 @@ export function AdminLayout() {
             <Route path="/events" element={<EventsPage />} />
             <Route path="/events/new" element={<EventEditorPage />} />
             <Route path="/events/:id" element={<EventEditorPage />} />
+            <Route path="/themes" element={<ThemesPage />} />
+            <Route path="/themes/new" element={<ThemeEditorPage />} />
+            <Route path="/themes/:id" element={<ThemeEditorPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/templates" element={<TemplateLibraryPage />} />
             <Route path="/template-editor" element={<TemplateEditorPage />} />

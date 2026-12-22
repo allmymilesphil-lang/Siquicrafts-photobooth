@@ -197,3 +197,16 @@ Plan (approved 2026-12-23): 1 layouts and landscape printing, 2 categories and t
 
 Known limitations: landscape printing is not yet tested on the real SELPHY. Events still take the "Photos to take" number (extra
 shots) and still show the "ARRIVED" passport stamp when it is on in Settings; both get event settings in stage 4.
+
+### Stage 2: categories and themes — 2026-12-23
+
+- Event Themes page (`src/renderer/admin/themes/`): 12 starting categories (add, rename, remove; events and themes of a removed one
+  move to "Other Celebrations") and themes. Migration 015. `events.event_type` now holds a category id.
+- A theme = cover image, paper and text color, font, and uploaded background, overlay and decoration per print format, or for one
+  layout only. It holds no photo spots. `applyTheme.ts` puts it on an event layout; photo spots never move.
+- Overlays and decorations must be transparent PNGs, and an overlay must have the shape of its format. Backgrounds of another shape
+  are trimmed, never stretched. Uploads show in the preview before saving.
+- Template Library → New template can use a theme with an event layout. No artwork is included; everything is uploaded.
+- Booth only: themes are not part of the customer app catalog.
+
+Known limitations: one decoration per format or layout; four built-in fonts. Event names and logos are filled in by stage 3.

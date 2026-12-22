@@ -25,6 +25,9 @@ import { api, ApiError, useApi } from '../../lib/api';
 import { renderToPng } from '../../rendering/renderTemplate';
 import { useCan } from '../auth';
 import { PageHeader } from '../AdminLayout';
+import { EVENT_LAYOUT_GROUPS } from '@shared/eventLayouts';
+import type { EventTheme } from '@shared/schemas/eventTheme';
+import { applyTheme } from '../themes/applyTheme';
 import { buildLayout, startersFor, type Orientation, type Starter } from './starters';
 
 export function TemplateStatusBadge({ status }: { status: TemplateStatus }) {
@@ -332,15 +335,16 @@ function TemplateCard({
   );
 }
 
-function StarterThumb({ format, starter, orientation }: { format: PrintFormat; starter: Starter; orientation: Orientation }) {
+function StarterThumb({ format, starter, orientation, theme }: { format: PrintFormat; starter: Starter; orientation: Orientation; theme?: EventTheme | null }) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
-    void renderToPng(buildLayout(format, starter, orientation), {}, { scale: 1, maxSide: 180, includeBleed: false, labelPlaceholders: true }).then((s) => alive && setSrc(s));
+    const layout = buildLayout(format, starter, orientation);
+    void renderToPng(theme && starter.eventGroup ? applyTheme(layout, starter.id, theme) : layout, theme?.assetUrls ?? {}, { scale: 1, maxSide: 180, includeBleed: false, labelPlaceholders: true }).then((s) => alive && setSrc(s));
     return () => {
       alive = false;
     };
-  }, [format, starter, orientation]);
+  }, [format, starter, orientation, theme]);
   return src ? <img src={src} alt="" /> : <span className="spinner" />;
 }
 
@@ -357,6 +361,8 @@ function NewTemplateModal({
 }) {
   const toast = useToast();
   const formats = useApi('formats:list');
+  const themes = useApi('eventThemes:list');
+  const [themeId, setThemeId] = useState('');
   const approved = useMemo(() => formats.data?.filter((f) => f.enabled) ?? [], [formats.data]);
   const [name, setName] = useState('');
   const [collectionId, setCollectionId] = useState<string>(defaultCollectionId ?? '');
@@ -368,7 +374,11 @@ function NewTemplateModal({
     if (!formatId && approved[0]) setFormatId(approved[0].id);
   }, [approved, formatId]);
   const format = approved.find((f) => f.id === formatId);
-  const starters = format ? startersFor(format) : [];
+  const theme = themes.data?.find((t) => t.id === themeId) ?? null;
+  const allStarters = format ? startersFor(format) : [];
+  const hasEventLayouts = allStarters.some((s) => s.eventGroup);
+  // A chosen theme keeps only the event layouts of the formats it has artwork for.
+  const starters = allStarters.filter((s) => !s.eventGroup || !theme || theme.groups.some((g) => EVENT_LAYOUT_GROUPS[g].label === s.eventGroup));
   const starter = starters.find((s) => s.id === starterId) ?? starters[0];
   const starterGroups = [...new Set(starters.map((s) => s.eventGroup ?? ''))];
 
@@ -377,11 +387,13 @@ function NewTemplateModal({
     setBusy(true);
     setErrors({});
     try {
-      const layout = buildLayout(format, starter);
-      const previewPng = await renderToPng(layout, {}, { scale: 1, maxSide: 640, includeBleed: false, labelPlaceholders: true });
+      const plain = buildLayout(format, starter);
+      const used = starter.eventGroup ? theme : null;
+      const layout = used ? applyTheme(plain, starter.id, used) : plain;
+      const previewPng = await renderToPng(layout, used?.assetUrls ?? {}, { scale: 1, maxSide: 640, includeBleed: false, labelPlaceholders: true });
       const t = await api('templates:save', {
         id: null,
-        input: { meta: { name, description: '', collectionId: collectionId || null, visibility: starter.eventGroup ? 'private' : 'public' }, formatId: format.id, layout, permissions: DEFAULT_PERMISSIONS, note: `Created from "${starter.name}" layout`, previewPng }
+        input: { meta: { name, description: '', collectionId: collectionId || null, visibility: starter.eventGroup ? 'private' : 'public' }, formatId: format.id, layout, permissions: DEFAULT_PERMISSIONS, note: `Created from "${starter.name}" layout${used ? ` with "${used.name}" theme` : ''}`.slice(0, 200), previewPng }
       });
       toast('Template created as a draft');
       onCreated(t.id);
@@ -419,6 +431,15 @@ function NewTemplateModal({
             <SelectField label="Collection" value={collectionId} onChange={(e) => setCollectionId(e.target.value)} options={[{ value: '', label: 'No collection' }, ...collections.map((c) => ({ value: c.id, label: c.name }))]} />
             <SelectField label="Print size" value={formatId} onChange={(e) => { setFormatId(e.target.value); setStarterId(''); }} options={approved.map((f) => ({ value: f.id, label: f.name }))} />
           </div>
+          {hasEventLayouts && !!themes.data?.some((t) => t.enabled) && (
+            <SelectField
+              label="Event theme (optional)"
+              hint={theme && !starters.some((s) => s.eventGroup) ? 'This theme has no artwork for this print size. Choose another size or theme.' : 'For event layouts only: adds the theme’s artwork, colors and font.'}
+              value={themeId}
+              onChange={(e) => setThemeId(e.target.value)}
+              options={[{ value: '', label: 'No theme' }, ...themes.data.filter((t) => t.enabled).map((t) => ({ value: t.id, label: t.name }))]}
+            />
+          )}
           {format && (
             <div className="field">
               <span className="field__label">Starting layout</span>
@@ -437,7 +458,7 @@ function NewTemplateModal({
                         .map((s) => (
                           <button key={s.id} type="button" role="radio" aria-checked={s.id === starter?.id} className={`starter${s.id === starter?.id ? ' is-on' : ''}`} onClick={() => setStarterId(s.id)}>
                             <span className="starter__thumb">
-                              <StarterThumb format={format} starter={s} orientation={s.orientation} />
+                              <StarterThumb format={format} starter={s} orientation={s.orientation} theme={theme} />
                             </span>
                             <strong>{s.name}</strong>
                             <span className="field__hint">{s.description}</span>
