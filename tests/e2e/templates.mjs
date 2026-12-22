@@ -83,7 +83,7 @@ try {
 
   // Library: seeded collections and print sizes
   await navTo('Template Library');
-  for (const c of ['Paliton Beach', 'Salagdoong Beach', 'Cambugahay Falls', 'Mystic Siquijor']) await page.getByRole('button', { name: c }).waitFor();
+  for (const c of ['Paliton Beach', 'Salagdoong Beach', 'Cambugahay Falls', 'Mystic Siquijor']) await page.locator('.coll-item', { hasText: c }).waitFor();
   await page.getByRole('tab', { name: 'Print sizes' }).click();
   await page.locator('td strong', { hasText: '2×6 in photo strip' }).waitFor();
   await page.locator('td strong', { hasText: '4R photo (4×6 in)' }).waitFor();
@@ -193,6 +193,33 @@ try {
   await page.waitForTimeout(500);
   await shot('26-library');
   step('export and re-import template file');
+
+  // Rename and delete a template, then rename and delete a collection
+  await page.getByRole('button', { name: 'Rename DEMO Paliton Sunset Strip (2)' }).click();
+  await page.getByLabel('Template name').fill('DEMO Imported Copy');
+  await page.getByRole('button', { name: 'Save name' }).click();
+  await toast('Template renamed');
+  await page.locator('.tpl-card__name', { hasText: 'DEMO Imported Copy' }).waitFor();
+  await page.getByRole('button', { name: 'Delete DEMO Imported Copy' }).click();
+  await page.getByRole('dialog').getByText('Photos and reprints from past sessions').waitFor();
+  await shot('26b-delete-template');
+  await page.getByRole('button', { name: 'Delete template' }).click();
+  await toast('Template deleted');
+  await page.locator('.tpl-card__name', { hasText: 'DEMO Imported Copy' }).waitFor({ state: 'detached' });
+  await page.locator('.coll-row', { hasText: 'Salagdoong Beach' }).hover();
+  await page.waitForTimeout(200);
+  await shot('26c-collection-tools');
+  await page.getByRole('button', { name: 'Rename Salagdoong Beach' }).click();
+  await page.getByLabel('Collection name').fill('Salagdoong Beach Maria');
+  await page.getByRole('button', { name: 'Save collection' }).click();
+  await toast('Collection saved');
+  await page.locator('.coll-item', { hasText: 'Salagdoong Beach Maria' }).waitFor();
+  await page.locator('.coll-row', { hasText: 'Salagdoong Beach Maria' }).hover();
+  await page.getByRole('button', { name: 'Delete Salagdoong Beach Maria' }).click();
+  await page.getByRole('button', { name: 'Delete collection' }).click();
+  await toast('Collection deleted');
+  await page.locator('.coll-item', { hasText: 'Salagdoong Beach' }).waitFor({ state: 'detached' });
+  step('rename and delete templates and collections');
 
   // Versions: restore version 1 on the original
   await page.getByRole('button', { name: 'Open DEMO Paliton Sunset Strip', exact: true }).click();
@@ -716,13 +743,14 @@ try {
     if (sessId) {
       cloud.state.credits.push({ userId: 'guest-user', kind: 'spend', amount: -180, ref: `${boothIdC}:${sessId}` });
       await dlgC.getByRole('button', { name: 'Close' }).click();
-      for (let i = 0; i < 40; i++) {
+      for (let i = 0; i < 75; i++) {
         await page.waitForTimeout(2000); // the booth checks the cloud every minute
         await page.getByRole('button', { name: code3 }).click();
-        if (await page.getByRole('dialog', { name: `Session ${code3}` }).getByText(/Paid · Credits/).isVisible().catch(() => false)) break;
+        if (await page.getByRole('dialog', { name: `Session ${code3}` }).locator('.badge', { hasText: 'Paid · Credits' }).isVisible().catch(() => false)) break;
         await page.getByRole('dialog', { name: `Session ${code3}` }).getByRole('button', { name: 'Close' }).click();
       }
-      await dlgC.getByText(/Paid · Credits/).waitFor();
+      // The badge, not the hint text that also mentions "Paid · Credits".
+      await dlgC.locator('.badge', { hasText: 'Paid · Credits' }).waitFor();
       assert.equal(cloud.state.credits.filter((x) => x.kind === 'spend').length, 1);
       await dlgC.getByRole('button', { name: 'Give credits back' }).click();
       await toast('Marked not paid');
@@ -739,7 +767,8 @@ try {
       await shot('56c-session-pay-qr');
       await creditsBox.getByRole('button', { name: /^Pay \d+ credits$/ }).click();
       await toast('Paid with credits');
-      await dlgC.getByText(/Paid · Credits/).waitFor();
+      // The badge, not the hint text that also mentions "Paid · Credits".
+      await dlgC.locator('.badge', { hasText: 'Paid · Credits' }).waitFor();
       assert.ok(cloud.state.payCodes[0].usedRef, 'pay code claimed for this session');
       step(`credits: session ${code3} paid with the guest's pay QR code`);
     } else step(`credits: balance shown for session ${code3} (session has no price, so no pay button)`);

@@ -139,3 +139,17 @@
 .preview-modal { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: var(--space-8); align-items: start; }
 .preview-modal__image { display: grid; place-items: center; background: repeating-conic-gradient(var(--sqc-sand-2) 0% 25%, #fff 0% 50%) 50% / 20px 20px; border-radius: var(--radius-md); padding: var(--space-5); min-height: 400px; }
 .preview-modal__image img { max-width: 100%; max-height: 70vh; box-shadow: 0 12px 32px rgba(0, 38, 92, 0.25); }
+
+/* Rename / delete tools in the collection list and on template cards */
+.coll-row { position: relative; display: flex; align-items: center; }
+.coll-row .coll-item { flex: 1; min-width: 0; }
+.coll-row__tools { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: flex; gap: 2px; padding-left: 4px; border-radius: var(--radius-md); background: inherit; opacity: 0; pointer-events: none; transition: opacity 0.12s; }
+.coll-row:hover .coll-row__tools, .coll-row:focus-within .coll-row__tools { pointer-events: auto; }
+.coll-row:hover .coll-row__tools, .coll-row:focus-within .coll-row__tools { opacity: 1; background: var(--sqc-sand-2); }
+.coll-row.is-active:hover .coll-row__tools, .coll-row.is-active:focus-within .coll-row__tools { background: #fff; }
+.coll-row:hover .coll-item__count, .coll-row:focus-within .coll-item__count { visibility: hidden; }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: var(--radius-sm, 6px); background: none; color: var(--color-text-subtle); cursor: pointer; }
+.icon-btn:hover { background: var(--sqc-sand-2); color: var(--color-text); }
+.icon-btn--danger:hover { background: var(--color-danger-soft); color: var(--color-danger); }
+.tpl-card__title { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+.btn--danger-text { color: var(--color-danger); }

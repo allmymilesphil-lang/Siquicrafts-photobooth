@@ -8,6 +8,7 @@ import {
   photoSlotCount,
   TEMPLATE_FILE_SCHEMA_ID,
   templateFileSchema,
+  templateMetaSchema,
   templateSaveSchema,
   type CollectionInput,
   type TemplateCollection,
@@ -150,6 +151,19 @@ export class TemplateService {
   }
 
   /* ---------------- Templates ---------------- */
+  /** Deletes a collection. Its templates are kept and move to "No collection". */
+  deleteCollection(id: string, actor: Actor): { id: string; movedTemplates: number } {
+    const c = this.repos.templates.getCollection(id);
+    if (!c) throw new AppError('NOT_FOUND', 'Collection not found');
+    const moved = this.repos.templates.listTemplates({ collectionId: id, status: 'all', search: '' }).length;
+    this.repos.db.transaction(() => {
+      this.repos.templates.deleteCollection(id, new Date().toISOString());
+      this.repos.audit.record({ actorUserId: actor.userId, action: 'collections.delete', entityType: 'collection', entityId: id, details: { name: c.name, movedTemplates: moved } });
+      this.repos.outbox.enqueue('collection', id, 'delete');
+    });
+    return { id, movedTemplates: moved };
+  }
+
   list(filter: TemplateListFilter): TemplateSummary[] {
     return this.repos.templates.listTemplates(filter).map((r) => this.toSummary(r));
   }
@@ -287,6 +301,7 @@ export class TemplateService {
 
   setStatus(id: string, status: TemplateStatus, actor: Actor): TemplateSummary {
     const t = this.get(id);
+    if (this.repos.templates.isDeleted(id)) throw new AppError('NOT_FOUND', 'Template not found');
     if (status === 'enabled') {
       if (!t.formatEnabled) throw new AppError('CONFLICT', `Approve the print size "${t.formatName}" before enabling this template`);
       if (t.photoSlots === 0) throw new AppError('CONFLICT', 'Add at least one photo placeholder before enabling this template');
@@ -295,6 +310,30 @@ export class TemplateService {
     this.repos.audit.record({ actorUserId: actor.userId, action: `templates.status.${status}`, entityType: 'template', entityId: id });
     this.repos.outbox.enqueue('template', id, 'upsert');
     return this.toSummary(this.repos.templates.getTemplate(id)!);
+  }
+
+  rename(id: string, name: unknown, actor: Actor): TemplateSummary {
+    const parsed = templateMetaSchema.shape.name.safeParse(name);
+    if (!parsed.success) throw new AppError('VALIDATION', 'Please check the name', { name: parsed.error.issues[0]?.message ?? 'Check the name' });
+    const row = this.repos.templates.getTemplate(id);
+    if (!row || this.repos.templates.isDeleted(id)) throw new AppError('NOT_FOUND', 'Template not found');
+    if (this.repos.templates.nameTaken(parsed.data, id)) throw new AppError('CONFLICT', 'Another template already has this name', { name: 'Already used' });
+    this.repos.templates.renameTemplate(id, parsed.data, new Date().toISOString());
+    this.repos.audit.record({ actorUserId: actor.userId, action: 'templates.rename', entityType: 'template', entityId: id, details: { from: row.name, to: parsed.data } });
+    this.repos.outbox.enqueue('template', id, 'upsert');
+    return this.toSummary(this.repos.templates.getTemplate(id)!);
+  }
+
+  /** Removes a template from the library, the kiosk, events and the customer app. Past sessions keep working. */
+  delete(id: string, actor: Actor): { id: string } {
+    const row = this.repos.templates.getTemplate(id);
+    if (!row || this.repos.templates.isDeleted(id)) throw new AppError('NOT_FOUND', 'Template not found');
+    this.repos.db.transaction(() => {
+      this.repos.templates.softDeleteTemplate(id, new Date().toISOString());
+      this.repos.audit.record({ actorUserId: actor.userId, action: 'templates.delete', entityType: 'template', entityId: id, details: { name: row.name } });
+      this.repos.outbox.enqueue('template', id, 'delete');
+    });
+    return { id };
   }
 
   /* ---------------- Events ---------------- */

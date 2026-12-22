@@ -69,12 +69,15 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
     'formats:setEnabled': (i: In<'formats:setEnabled'>) => changed(c.templates.setFormatEnabled(i.id, i.enabled, actor())),
     'collections:list': (i: In<'collections:list'>) => c.templates.listCollections(i.includeArchived),
     'collections:save': (i: In<'collections:save'>) => changed(c.templates.saveCollection(i.id, i.input, actor())),
+    'collections:delete': (i: In<'collections:delete'>) => changed(c.templates.deleteCollection(i.id, actor())),
     'collections:setStatus': (i: In<'collections:setStatus'>) => changed(c.templates.setCollectionStatus(i.id, i.status, actor())),
     'templates:list': (i: In<'templates:list'>) => c.templates.list(i),
     'templates:get': (i: In<'templates:get'>) => c.templates.get(i.id, i.versionId),
     'templates:save': (i: In<'templates:save'>) => changed(c.templates.save(i.id, i.input, actor())),
     'templates:duplicate': (i: In<'templates:duplicate'>) => changed(c.templates.duplicate(i.id, actor())),
     'templates:restoreVersion': (i: In<'templates:restoreVersion'>) => changed(c.templates.restoreVersion(i.id, i.versionId, actor())),
+    'templates:rename': (i: In<'templates:rename'>) => changed(c.templates.rename(i.id, i.name, actor())),
+    'templates:delete': (i: In<'templates:delete'>) => changed(c.templates.delete(i.id, actor())),
     'templates:setStatus': (i: In<'templates:setStatus'>) => changed(c.templates.setStatus(i.id, i.status, actor())),
     'templates:available': () => {
       const m = c.mode.get();

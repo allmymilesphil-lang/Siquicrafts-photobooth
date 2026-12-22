@@ -101,7 +101,7 @@ export class TemplatesRepo {
   listFormats(): PrintFormat[] {
     return this.db
       .all<FormatRow>(
-        `SELECT f.*, (SELECT COUNT(*) FROM templates t WHERE t.format_id = f.id AND t.status != 'archived') AS template_count
+        `SELECT f.*, (SELECT COUNT(*) FROM templates t WHERE t.format_id = f.id AND t.status != 'archived' AND t.deleted_at IS NULL) AS template_count
          FROM print_formats f ORDER BY f.enabled DESC, f.name`
       )
       .map(toFormat);
@@ -148,7 +148,7 @@ export class TemplatesRepo {
         updated_at: string;
         template_count: number;
       }>(
-        `SELECT c.*, (SELECT COUNT(*) FROM templates t WHERE t.collection_id = c.id AND t.status != 'archived') AS template_count
+        `SELECT c.*, (SELECT COUNT(*) FROM templates t WHERE t.collection_id = c.id AND t.status != 'archived' AND t.deleted_at IS NULL) AS template_count
          FROM template_collections c ${includeArchived ? '' : "WHERE c.status = 'active'"} ORDER BY c.status, c.sort_order, c.name`
       )
       .map((r) => ({
@@ -185,13 +185,18 @@ export class TemplatesRepo {
   setCollectionStatus(id: string, status: 'active' | 'archived', at: string): void {
     this.db.run(`UPDATE template_collections SET status=?, updated_at=?, sync_state='pending' WHERE id=?`, [status, at, id]);
   }
+  /** Deletes a collection; its templates move to "No collection". */
+  deleteCollection(id: string, at: string): void {
+    this.db.run(`UPDATE templates SET collection_id = NULL, updated_at = ?, sync_state = 'pending' WHERE collection_id = ?`, [at, id]);
+    this.db.run('DELETE FROM template_collections WHERE id = ?', [id]);
+  }
   collectionNameTaken(name: string, exceptId?: string): boolean {
     return !!this.db.get('SELECT 1 FROM template_collections WHERE name = ? COLLATE NOCASE AND id != ?', [name, exceptId ?? '']);
   }
 
   /* ---- templates ---- */
   listTemplates(f: TemplateListFilter): TemplateRow[] {
-    const where: string[] = [];
+    const where: string[] = ['t.deleted_at IS NULL'];
     const p: Record<string, string> = {};
     if (f.collectionId === 'none') where.push('t.collection_id IS NULL');
     else if (f.collectionId !== 'all') {
@@ -215,8 +220,22 @@ export class TemplatesRepo {
   getTemplate(id: string): TemplateRow | undefined {
     return this.db.get<TemplateRow>(`${TEMPLATE_SELECT} WHERE t.id = ?`, [id]);
   }
-  nameTaken(name: string): boolean {
-    return !!this.db.get('SELECT 1 FROM templates WHERE name = ? COLLATE NOCASE', [name]);
+  nameTaken(name: string, exceptId?: string): boolean {
+    return !!this.db.get('SELECT 1 FROM templates WHERE name = ? COLLATE NOCASE AND id != ? AND deleted_at IS NULL', [name, exceptId ?? '']);
+  }
+  isDeleted(id: string): boolean {
+    return !!this.db.get('SELECT 1 FROM templates WHERE id = ? AND deleted_at IS NOT NULL', [id]);
+  }
+  renameTemplate(id: string, name: string, at: string): void {
+    this.db.run(`UPDATE templates SET name = ?, updated_at = ?, sync_state = 'pending' WHERE id = ?`, [name, at, id]);
+  }
+  /** Hides a template everywhere. The row and its versions stay so past sessions can still be shown and reprinted. */
+  softDeleteTemplate(id: string, at: string): void {
+    this.db.run(
+      `UPDATE templates SET deleted_at = ?, status = 'archived', archived_at = COALESCE(archived_at, ?), in_app = 0, updated_at = ?, sync_state = 'pending' WHERE id = ?`,
+      [at, at, at, id]
+    );
+    this.db.run('DELETE FROM event_templates WHERE template_id = ?', [id]);
   }
   insertTemplate(t: {
     id: string;
