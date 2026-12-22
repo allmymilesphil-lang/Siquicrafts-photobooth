@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { createContainer } from '../../src/main/services/container';
 import type { EventInput } from '../../src/shared/schemas/event';
 
-export function testContainer(opts: { kioskOpen?: boolean; secretBox?: Parameters<typeof createContainer>[0]['secretBox']; fetch?: Parameters<typeof createContainer>[0]['fetch'] } = {}) {
+export function testContainer(opts: { kioskOpen?: boolean; shotsToTake?: number; secretBox?: Parameters<typeof createContainer>[0]['secretBox']; fetch?: Parameters<typeof createContainer>[0]['fetch'] } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), 'sqc-test-'));
-  return createContainer({
+  const c = createContainer({
     databaseFile: ':memory:',
     dataDir,
     isKioskOpen: () => !!opts.kioskOpen,
@@ -14,6 +14,10 @@ export function testContainer(opts: { kioskOpen?: boolean; secretBox?: Parameter
     secretBox: opts.secretBox,
     fetch: opts.fetch
   });
+  // Most tests take one photo per spot; the extra-photos tests set shotsToTake themselves.
+  const tm = c.settings.get('touristMode');
+  c.settings.update('touristMode', { ...tm, sessionConfig: { ...tm.sessionConfig, shotsToTake: opts.shotsToTake ?? 1 } }, { userId: null });
+  return c;
 }
 
 export function setupOwner(c: ReturnType<typeof testContainer>) {

@@ -6,6 +6,11 @@ import { z } from 'zod';
  */
 export const sessionConfigSchema = z.object({
   photosPerSession: z.number().int().min(1).max(8),
+  /**
+   * Photos the camera takes. Guests then pick their favourites for the design's photo spots and arrange them.
+   * A design with more spots than this takes one photo per spot.
+   */
+  shotsToTake: z.number().int().min(1).max(8).default(6),
   countdownSeconds: z.number().int().min(1).max(15),
   captureIntervalSeconds: z.number().int().min(0).max(30),
   mirrorPreview: z.boolean(),
@@ -18,6 +23,7 @@ export type SessionConfig = z.infer<typeof sessionConfigSchema>;
 
 export const DEFAULT_SESSION_CONFIG: SessionConfig = {
   photosPerSession: 4,
+  shotsToTake: 6,
   countdownSeconds: 5,
   captureIntervalSeconds: 3,
   mirrorPreview: true,

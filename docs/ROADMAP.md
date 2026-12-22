@@ -173,3 +173,10 @@ Future expansion.
 - Booth migration 012 adds `sessions.credits_centavos`; the local payment_method stays `other`, the app shows and syncs it as `credits`. Cloud migration `20261222080000_photobooth_sales_credits.sql` lets `photobooth.sales` store `credits`.
 - "Give credits back" (or choosing another payment) refunds the credits first; needs the booth online.
 - Not tested yet with a real customer account and the live cloud.
+
+## Extra photos, pick and arrange — 2026-12-22
+
+- Session setting "Photos to take" (Tourist Mode and each event; default 6, max 8, never fewer than the design's photo spots).
+- "Make it yours": all photos shown with their spot number. Drag a photo on the strip onto another spot to swap them; tap a spot then a photo (or a photo then a spot) to put a spare photo in.
+- Originals are stored by photo number (1 = first taken); `customization.arrangement` records which photo is in each spot (checked by the booth: one different photo per spot). No database migration.
+- Not tested yet on the real touchscreen.

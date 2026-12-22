@@ -259,7 +259,7 @@ try {
   await kiosk.locator('.cam__count').waitFor();
   await kshot('30-kiosk-countdown');
   await kiosk.getByRole('heading', { name: 'Make it yours' }).waitFor({ timeout: 90_000 });
-  step('kiosk: 3 photos taken with countdown');
+  step('kiosk: 6 photos taken with countdown for a 3-photo strip');
 
   // All booth filters are offered for every design (Settings → Kiosk → Photo filters).
   for (const f of ['Original', 'Black and white', 'Warm vintage', 'Tropical warm', 'Soft film']) await kiosk.getByRole('group', { name: 'Look' }).getByRole('button', { name: f }).waitFor();
@@ -280,6 +280,30 @@ try {
   await kiosk.waitForTimeout(500);
   await kshot('32-kiosk-review');
   step('kiosk: look, message on the touch keyboard, retake');
+
+  // Extra photos: the guest drags photos on the strip to swap them, and picks an unused photo for a spot.
+  const arrPv = kiosk.getByLabel('Preview of your print');
+  assert.equal(await kiosk.getByRole('group', { name: 'Your photos' }).getByRole('button', { name: /^Photo \d/ }).count(), 6);
+  assert.equal(await arrPv.getAttribute('data-arrangement'), '1,2,3');
+  const arrSpots = JSON.parse(await arrPv.getAttribute('data-spots'));
+  const arrBox = await arrPv.boundingBox();
+  const spotPt = (s) => ({ x: arrBox.x + arrBox.width * s.cx, y: arrBox.y + arrBox.height * s.cy });
+  await kiosk.mouse.move(spotPt(arrSpots[0]).x, spotPt(arrSpots[0]).y);
+  await kiosk.mouse.down();
+  await kiosk.mouse.move(spotPt(arrSpots[1]).x, spotPt(arrSpots[1]).y, { steps: 8 });
+  await kiosk.mouse.up();
+  assert.equal(await arrPv.getAttribute('data-arrangement'), '2,1,3');
+  await kiosk.getByRole('button', { name: 'Photo 5, not used' }).click();
+  await kiosk.getByText('Now tap the spot on your strip').waitFor();
+  await kiosk.mouse.click(spotPt(arrSpots[2]).x, spotPt(arrSpots[2]).y);
+  assert.equal(await arrPv.getAttribute('data-arrangement'), '2,1,5');
+  await kiosk.mouse.click(spotPt(arrSpots[0]).x, spotPt(arrSpots[0]).y);
+  await kiosk.getByText(/Now tap the photo you want in spot 1/).waitFor();
+  await kiosk.waitForTimeout(300);
+  await kshot('32b-kiosk-arrange');
+  await kiosk.getByRole('button', { name: 'Photo 6, not used' }).click();
+  assert.equal(await arrPv.getAttribute('data-arrangement'), '6,1,5');
+  step('kiosk: photos swapped by dragging, unused photos 5 and 6 put on the strip');
 
   // Island stickers: the passport stamp is already on; add a sticker, resize, turn and drag it.
   await kiosk.getByRole('group', { name: 'Stickers' }).waitFor();

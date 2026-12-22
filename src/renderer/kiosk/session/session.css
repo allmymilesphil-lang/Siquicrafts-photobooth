@@ -52,6 +52,12 @@
 .review__label span { text-transform: none; letter-spacing: 0; font-weight: 600; }
 .review__photos { display: flex; gap: 1.6vw; flex-wrap: wrap; }
 .review__photo { display: flex; flex-direction: column; align-items: center; gap: 1vh; }
+.review__pick { position: relative; padding: 0; border: 0.5vh solid transparent; border-radius: 1.6vh; background: none; cursor: pointer; opacity: 0.6; transition: opacity 0.15s, border-color 0.15s, transform 0.15s; }
+.review__pick.is-used { opacity: 1; }
+.review__pick.is-picked { opacity: 1; border-color: #ec2a6f; transform: scale(1.04); }
+.review__pick .review__photo-img { display: block; }
+.review__badge { position: absolute; top: 0.6vh; left: 0.6vh; min-width: 3.4vh; height: 3.4vh; padding: 0 0.8vh; border-radius: 1.7vh; background: var(--k-primary, #0a9c98); color: #fff; font-weight: 800; font-size: 2vh; display: grid; place-items: center; box-shadow: 0 0.3vh 0.8vh rgba(0,0,0,.25); }
+.review__hint { margin: 0 0 1vh; }
 .review__photo-img { width: 17vh; height: auto; border-radius: 1.2vh; box-shadow: var(--shadow-sm); background: var(--sqc-sand-2); }
 .chips { display: flex; flex-wrap: wrap; gap: 1.2vh; }
 .chip { display: inline-flex; align-items: center; gap: 0.8vh; min-height: var(--touch-kiosk); padding: 0 2.6vh; border-radius: var(--radius-pill); border: 3px solid var(--color-border); background: #fff; font-family: var(--font-sans); font-weight: 800; font-size: 2.2vh; color: var(--sqc-navy); cursor: pointer; }

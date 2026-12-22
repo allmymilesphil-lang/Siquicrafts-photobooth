@@ -87,7 +87,7 @@ describe('photo sessions', () => {
     expect(c.sessions.savePhoto(s.sessionId, 2, jpeg()).retakesUsed).toBe(1);
     // Default config allows one retake.
     expect(() => c.sessions.savePhoto(s.sessionId, 1, jpeg())).toThrow(/No retakes left/);
-    expect(() => c.sessions.savePhoto(s.sessionId, 4, jpeg())).toThrow(/no photo slot/);
+    expect(() => c.sessions.savePhoto(s.sessionId, 4, jpeg())).toThrow(/no photo with that number/);
     expect(() => c.sessions.savePhoto(s.sessionId, 1, png(10, 10))).toThrow(/JPEG/);
 
     expect(() => c.sessions.complete(s.sessionId, custom, png(100, 100))).toThrow(/600×1800/);
@@ -102,6 +102,32 @@ describe('photo sessions', () => {
     expect(existsSync(c.sessions.finalFile(s.sessionId).path)).toBe(true);
     expect(() => c.sessions.savePhoto(s.sessionId, 1, jpeg())).toThrow(/already ended/);
     expect(c.overview.get().today.completedSessions).toBe(1);
+  });
+
+  it('takes extra photos so the guest can pick and arrange the best ones', () => {
+    const c = testContainer({ shotsToTake: 6 });
+    const t = enabledStrip(c);
+    const s = c.sessions.start(t.id);
+    expect(s.template.captureOrder).toEqual([1, 2, 3]);
+    expect(s.config.shotsToTake).toBe(6);
+    for (const i of [1, 2, 3, 4, 5]) c.sessions.savePhoto(s.sessionId, i, jpeg());
+    expect(() => c.sessions.savePhoto(s.sessionId, 7, jpeg())).toThrow(/no photo with that number/);
+    expect(() => c.sessions.complete(s.sessionId, custom, png(600, 1800))).toThrow(/missing/);
+    c.sessions.savePhoto(s.sessionId, 6, jpeg());
+    // Each spot needs its own photo from this session.
+    expect(() => c.sessions.complete(s.sessionId, { ...custom, arrangement: [6, 6, 1] }, png(600, 1800))).toThrow(/different photo/);
+    expect(() => c.sessions.complete(s.sessionId, { ...custom, arrangement: [6, 2] }, png(600, 1800))).toThrow(/different photo/);
+    c.sessions.complete(s.sessionId, { ...custom, arrangement: [6, 2, 4] }, png(600, 1800));
+    const d = c.sessions.get(s.sessionId);
+    expect(d.customization?.arrangement).toEqual([6, 2, 4]);
+    expect(d.originals.map((o) => o.captureIndex)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(d.photoCount).toBe(6);
+  });
+
+  it('never takes fewer photos than the design has spots', () => {
+    const c = testContainer({ shotsToTake: 2 });
+    const s = c.sessions.start(enabledStrip(c).id);
+    expect(s.config.shotsToTake).toBe(3);
   });
 
   it('only starts sessions for templates customers can see', () => {

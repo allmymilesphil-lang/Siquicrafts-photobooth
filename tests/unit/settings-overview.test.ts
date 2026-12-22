@@ -7,7 +7,7 @@ import { testContainer } from './helpers';
 
 describe('settings', () => {
   it('returns defaults and validates updates', () => {
-    const c = testContainer();
+    const c = testContainer({ shotsToTake: DEFAULT_SETTINGS.touristMode.sessionConfig.shotsToTake });
     expect(c.settings.getAll()).toEqual(DEFAULT_SETTINGS);
     c.settings.update('kiosk', { ...DEFAULT_SETTINGS.kiosk, inactivityTimeoutSeconds: 90 }, { userId: null });
     expect(c.settings.get('kiosk').inactivityTimeoutSeconds).toBe(90);

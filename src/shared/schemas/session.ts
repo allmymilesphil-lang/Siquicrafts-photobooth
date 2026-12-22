@@ -48,7 +48,12 @@ export const customizationSchema = z.object({
   filter: z.enum(PHOTO_FILTERS).default('original'),
   stickers: z.array(placedStickerSchema).max(MAX_STICKERS + 1).default([]),
   /** Set when the guest made their own design in the customer app (replaces the design's artwork). */
-  own: ownDesignSchema.nullable().default(null)
+  own: ownDesignSchema.nullable().default(null),
+  /**
+   * Which photo goes in each photo spot: one photo number (1 = first photo taken) per spot, in the design's
+   * capture order. Null = photos in the order they were taken.
+   */
+  arrangement: z.array(z.number().int().min(1).max(8)).max(8).nullable().default(null)
 });
 export type Customization = z.infer<typeof customizationSchema>;
 

@@ -10,7 +10,7 @@ import type { PhotoFilter, TemplateLayout, TemplatePermissions } from './templat
  */
 
 /** A pass design: the same choices as the booth's "Make it yours" screen, plus the chosen template. */
-export const passDesignSchema = customizationSchema.extend({ templateId: idSchema });
+export const passDesignSchema = customizationSchema.omit({ arrangement: true }).extend({ templateId: idSchema });
 export type PassDesign = z.infer<typeof passDesignSchema>;
 
 /** Pass secrets: 24 url-safe characters in the QR. A 6-character code can be typed at the booth instead. */
