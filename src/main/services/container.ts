@@ -65,6 +65,14 @@ export function createContainer(opts: ContainerOptions) {
   sessions.onPhotosDeleted((id) => delivery.photosDeleted(id));
   const sales = new SalesSyncService(repos, delivery);
   sessions.onSaleChanged(() => void sales.kick());
+  // A guest who paid their session with credits in the app: show it as Paid · Credits at the booth (system, no staff user).
+  sales.onCreditPaid = (sessionId, centavos) => {
+    try {
+      sessions.markPaid(sessionId, 'other', { userId: null }, { centavos });
+    } catch {
+      // Session changed meanwhile (e.g. photos deleted): leave it.
+    }
+  };
   const printOrders = new PrintOrderService(repos, delivery, printing, join(opts.dataDir, 'print-orders'));
   const credits = new BoothCreditsService(repos, delivery, sessions);
   const customerApp = new CustomerAppService(repos, settings, templates, stickers, assets, kiosk, delivery);

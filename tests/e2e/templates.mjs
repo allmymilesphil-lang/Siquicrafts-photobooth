@@ -708,20 +708,26 @@ try {
   const dlgC = page.getByRole('dialog', { name: `Session ${code3}` });
   const creditsBox = dlgC.getByTestId('credits-pay');
   if (await creditsBox.waitFor({ timeout: 10_000 }).then(() => true, async () => (await page.screenshot({ path: join(shots, 'failure-credits.png') }), false))) {
-    await creditsBox.getByRole('button', { name: "Check guest's credits" }).click();
-    await creditsBox.getByText('550 credits').waitFor();
-    await page.waitForTimeout(300);
+    await creditsBox.getByTestId('credits-hint').waitFor();
     await shot('56b-session-credits');
-    const payBtn = creditsBox.getByRole('button', { name: /^Pay \d+ credits$/ });
-    if (await payBtn.isVisible().catch(() => false)) {
-      await payBtn.click();
-      await toast('Paid with credits');
+    // Staff no longer charge a Session Pass guest: the guest pays in the app, and the booth picks it up by itself.
+    const boothIdC = cloud.state.booths[0].id;
+    const sessId = [...cloud.state.sales.values()].find((x) => x.sessionId === pass.sessionId && Number(x.priceCentavos ?? 0) > 0)?.sessionId;
+    if (sessId) {
+      cloud.state.credits.push({ userId: 'guest-user', kind: 'spend', amount: -180, ref: `${boothIdC}:${sessId}` });
+      await dlgC.getByRole('button', { name: 'Close' }).click();
+      for (let i = 0; i < 40; i++) {
+        await page.waitForTimeout(2000); // the booth checks the cloud every minute
+        await page.getByRole('button', { name: code3 }).click();
+        if (await page.getByRole('dialog', { name: `Session ${code3}` }).getByText(/Paid · Credits/).isVisible().catch(() => false)) break;
+        await page.getByRole('dialog', { name: `Session ${code3}` }).getByRole('button', { name: 'Close' }).click();
+      }
       await dlgC.getByText(/Paid · Credits/).waitFor();
       assert.equal(cloud.state.credits.filter((x) => x.kind === 'spend').length, 1);
       await dlgC.getByRole('button', { name: 'Give credits back' }).click();
       await toast('Marked not paid');
       assert.equal(cloud.state.credits.filter((x) => x.kind === 'refund').length, 1);
-      step(`credits: session ${code3} paid from the guest's credits, then given back`);
+      step(`credits: guest paid session ${code3} in the app, booth showed Paid · Credits by itself, then given back`);
       // The guest's personal pay QR from the app (typed here, as the booth camera is fake in tests).
       const { createHash } = await import('node:crypto');
       cloud.state.payCodes.push({ codeHash: createHash('sha256').update('K7Q2MX9P').digest('hex'), userId: 'guest-user', expiresAt: new Date(Date.now() + 300e3).toISOString(), usedRef: null });

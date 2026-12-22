@@ -14,6 +14,9 @@ export class SalesSyncService {
   private current: Promise<void> | null = null;
   private next: Promise<void> | null = null;
 
+  /** Called for a session the guest paid with credits in the SiquiCrafts app (amount in centavos). */
+  onCreditPaid: ((sessionId: string, centavos: number) => void) | null = null;
+
   constructor(
     private repos: Repos,
     private delivery: DeliveryService,
@@ -37,6 +40,26 @@ export class SalesSyncService {
   }
 
   private async run(): Promise<void> {
+    await this.upload();
+    await this.pullCreditPayments();
+  }
+
+  /** Guests can pay their own session with credits in the app; mark those sessions paid here too (no staff tap). */
+  private async pullCreditPayments(): Promise<void> {
+    const access = this.delivery.access();
+    if (!access || !this.onCreditPaid) return;
+    const since = new Date(this.now().getTime() - 14 * 86_400_000).toISOString();
+    const ids = this.repos.sessions.unpaidPassSessions(since, 100).map((r) => r.id);
+    if (!ids.length) return;
+    try {
+      const { paid } = await this.delivery.cloud.creditsPaid(access.target, access.key, ids);
+      for (const p of paid) if (ids.includes(p.sessionId) && p.centavos > 0) this.onCreditPaid(p.sessionId, p.centavos);
+    } catch {
+      // Offline or cloud busy: try again on the next round.
+    }
+  }
+
+  private async upload(): Promise<void> {
     for (let round = 0; round < 20; round++) {
       const access = this.delivery.access();
       if (!access) return;

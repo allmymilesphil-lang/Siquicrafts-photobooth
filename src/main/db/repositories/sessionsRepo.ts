@@ -170,6 +170,15 @@ export class SessionsRepo {
     }
   }
 
+  /** Finished sessions with a Session Pass, not marked paid yet: the guest may have paid them in the app. */
+  unpaidPassSessions(since: string, limit: number): { id: string }[] {
+    return this.db.all<{ id: string }>(
+      `SELECT id FROM sessions WHERE status = 'completed' AND is_demo = 0 AND pass_token_hash IS NOT NULL AND paid_at IS NULL
+         AND completed_at >= ? ORDER BY completed_at DESC LIMIT ?`,
+      [since, limit]
+    );
+  }
+
   salesWaiting(): number {
     return Number(
       this.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE status = 'completed' AND is_demo = 0 AND sale_version > sale_synced_version")?.n ?? 0

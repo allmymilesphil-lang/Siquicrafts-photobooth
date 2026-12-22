@@ -353,17 +353,13 @@ function CreditsPay({ session: s, onChange }: { session: SessionDetail; onChange
     <div className="stack" style={{ gap: 6 }} data-testid="credits-pay">
       {!info ? (
         <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-          {s.hasPass && (
-            <Button size="sm" icon="customers" loading={checking && !payCode} onClick={() => void check()}>
-              Check guest's credits
-            </Button>
-          )}
           <Button size="sm" loading={checking && !!payCode} onClick={() => setScanning(true)} data-testid="scan-pay-qr">
             Scan pay QR
           </Button>
-          <span className="field__hint">
-            {s.hasPass ? 'The guest used a Session Pass, so they can pay with SiquiCrafts credits. ' : ''}
-            To pay with credits, the guest opens Profile &gt; Pay at the booth in the SiquiCrafts app.
+          <span className="field__hint" data-testid="credits-hint">
+            {s.hasPass
+              ? 'The guest used a Session Pass: they can pay this session with credits in the SiquiCrafts app (My Session Passes > Pay with credits). It shows here as Paid · Credits by itself within a minute. If their pass was made without signing in, scan their pay QR instead.'
+              : 'To pay with credits, the guest opens Profile > Pay at the booth in the SiquiCrafts app and you scan it.'}
           </span>
         </div>
       ) : info.state !== 'ok' ? (
