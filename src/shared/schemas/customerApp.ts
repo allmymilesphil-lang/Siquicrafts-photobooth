@@ -29,6 +29,13 @@ export function parsePassInput(text: string): { token: string } | { code: string
   return null;
 }
 
+/** Personal pay code from the app's "Pay at the booth" screen: QR text SQCPAY-XXXXXXXX, or the 8 letters typed. */
+export const PAY_CODE_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/;
+export function parsePayCode(text: string): string | null {
+  const c = text.trim().toUpperCase().replace(/^SQCPAY[-:]?/, '').replace(/[\s-]/g, '');
+  return PAY_CODE_RE.test(c) ? c : null;
+}
+
 export const claimPassSchema = z.union([z.object({ token: z.string().regex(PASS_TOKEN_RE) }), z.object({ code: z.string().regex(PASS_CODE_RE) })]);
 
 /** What the booth gets back when a pass is scanned. */

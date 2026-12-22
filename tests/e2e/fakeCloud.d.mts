@@ -12,6 +12,7 @@ export interface FakeCloud {
     passes: Array<{ tokenHash: string; code: string; design: unknown; expiresAt: string; usedAt: string | null; boothId: string | null; sessionId: string | null; userId?: string | null }>;
     credits: Array<{ userId: string; kind: string; amount: number; ref?: string }>;
     customerNames: Map<string, string>;
+    payCodes: { codeHash: string; userId: string; expiresAt: string; usedRef: string | null }[];
     printOrders: Array<{ id: string; orderNo: number; productName: string; qty: number; status: string; customerName: string | null; total: number | null; paid: number; createdAt: string; strip?: string }>;
   };
   close(): Promise<void>;

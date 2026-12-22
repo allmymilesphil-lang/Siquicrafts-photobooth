@@ -1,8 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import jsQR from 'jsqr';
+import { parsePayCode } from '@shared/schemas/customerApp';
+import { openCamera, stopStream } from '../../camera/camera';
 import { PAYMENT_METHOD_LABEL, PAYMENT_METHODS, type CreditInfo, type PaymentMethod, type SessionDetail, type SessionStatus, type SessionSummary } from '@shared/schemas/session';
 import { PHOTO_FILTER_LABEL } from '@shared/schemas/template';
 import { formatManilaDateTime } from '@shared/util/time';
-import { Badge, Button, Modal, Spinner, useToast, type Tone } from '../../design-system/components';
+import { Badge, Button, Modal, Spinner, TextField, useToast, type Tone } from '../../design-system/components';
 import { api, ApiError, useApi } from '../../lib/api';
 import { useCan } from '../auth';
 import { JobsTable } from '../production/PrintManagerPage';
@@ -287,7 +290,7 @@ function PaymentControl({ session: s, onChange }: { session: SessionDetail; onCh
           </Button>
         )}
       </div>
-      {s.hasPass && !isCredits && <CreditsPay session={s} onChange={onChange} />}
+      {!isCredits && <CreditsPay session={s} onChange={onChange} />}
       {isCredits && <span className="field__hint">Paid from the guest's SiquiCrafts credits. To change it, give the credits back first.</span>}
       <span className="field__hint">
         {s.saleSync === 'sent' ? 'Sent to SiquiCrafts Studio.' : 'Waiting to be sent to SiquiCrafts Studio (needs the booth connected to the cloud).'}
@@ -296,16 +299,22 @@ function PaymentControl({ session: s, onChange }: { session: SessionDetail; onCh
   );
 }
 
-/** Pay with the SiquiCrafts credits on the account behind the guest's Session Pass. Staff confirm with the guest first. */
+/**
+ * Pay with SiquiCrafts credits: from the account behind the guest's Session Pass, or by scanning the personal pay QR
+ * the guest opens in the app (Profile > Pay at the booth). Staff confirm the amount with the guest first.
+ */
 function CreditsPay({ session: s, onChange }: { session: SessionDetail; onChange: (s: SessionDetail) => void }) {
   const toast = useToast();
   const [info, setInfo] = useState<CreditInfo | null>(null);
+  const [payCode, setPayCode] = useState<string | undefined>(undefined);
+  const [scanning, setScanning] = useState(false);
   const [checking, setChecking] = useState(false);
   const [paying, setPaying] = useState(false);
-  const check = async () => {
+  const check = async (code?: string) => {
     setChecking(true);
+    setPayCode(code);
     try {
-      setInfo(await api('sessions:creditBalance', { id: s.id }));
+      setInfo(await api('sessions:creditBalance', code ? { id: s.id, payCode: code } : { id: s.id }));
     } catch (e) {
       toast(e instanceof ApiError ? e.message : String(e), 'error');
     } finally {
@@ -315,27 +324,55 @@ function CreditsPay({ session: s, onChange }: { session: SessionDetail; onChange
   const pay = async () => {
     setPaying(true);
     try {
-      onChange(await api('sessions:payWithCredits', { id: s.id }));
+      onChange(await api('sessions:payWithCredits', payCode ? { id: s.id, payCode } : { id: s.id }));
       toast('Paid with credits');
       setInfo(null);
+      setPayCode(undefined);
     } catch (e) {
       toast(e instanceof ApiError ? e.message : String(e), 'error');
     } finally {
       setPaying(false);
     }
   };
+  const close = () => {
+    setInfo(null);
+    setPayCode(undefined);
+  };
   const enough = info?.state === 'ok' && info.balance != null && info.price != null && info.price > 0 && info.balance >= info.price;
+  if (scanning)
+    return (
+      <PayQrScan
+        onCode={(c) => {
+          setScanning(false);
+          void check(c);
+        }}
+        onCancel={() => setScanning(false)}
+      />
+    );
   return (
     <div className="stack" style={{ gap: 6 }} data-testid="credits-pay">
       {!info ? (
-        <div className="row" style={{ gap: 6 }}>
-          <Button size="sm" icon="customers" loading={checking} onClick={() => void check()}>
-            Check guest's credits
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          {s.hasPass && (
+            <Button size="sm" icon="customers" loading={checking && !payCode} onClick={() => void check()}>
+              Check guest's credits
+            </Button>
+          )}
+          <Button size="sm" loading={checking && !!payCode} onClick={() => setScanning(true)} data-testid="scan-pay-qr">
+            Scan pay QR
           </Button>
-          <span className="field__hint">The guest used a Session Pass, so they can pay with SiquiCrafts credits.</span>
+          <span className="field__hint">
+            {s.hasPass ? 'The guest used a Session Pass, so they can pay with SiquiCrafts credits. ' : ''}
+            To pay with credits, the guest opens Profile &gt; Pay at the booth in the SiquiCrafts app.
+          </span>
         </div>
       ) : info.state !== 'ok' ? (
-        <span className="field__hint">{info.message}</span>
+        <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+          <span className="field__hint">{info.message}</span>
+          <Button size="sm" variant="ghost" onClick={close}>
+            Close
+          </Button>
+        </div>
       ) : (
         <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
           <span>
@@ -350,11 +387,90 @@ function CreditsPay({ session: s, onChange }: { session: SessionDetail; onChange
           ) : (
             <span className="field__hint">{info.price ? 'Not enough credits for this session.' : 'This session has no price.'}</span>
           )}
-          <Button size="sm" variant="ghost" onClick={() => setInfo(null)}>
+          <Button size="sm" variant="ghost" onClick={close}>
             Close
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Reads the guest's pay QR with the booth camera, or takes the 8 letters typed. Nothing is saved. */
+function PayQrScan({ onCode, onCancel }: { onCode: (code: string) => void; onCancel: () => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [camError, setCamError] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const done = useRef(false);
+  const found = (text: string) => {
+    const c = parsePayCode(text);
+    if (!c) {
+      setError('That is not a SiquiCrafts pay code.');
+      return;
+    }
+    if (done.current) return;
+    done.current = true;
+    onCode(c);
+  };
+  useEffect(() => {
+    let stream: MediaStream | null = null;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    let alive = true;
+    const canvas = document.createElement('canvas');
+    void openCamera({ deviceId: '', width: 1280, height: 720 })
+      .then((st) => {
+        if (!alive) return stopStream(st);
+        stream = st;
+        const v = video.current;
+        if (!v) return;
+        v.srcObject = st;
+        void v.play().catch(() => {});
+        timer = setInterval(() => {
+          if (done.current || !v.videoWidth) return;
+          const k = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight));
+          canvas.width = Math.round(v.videoWidth * k);
+          canvas.height = Math.round(v.videoHeight * k);
+          const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+          ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+          const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const qr = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+          if (qr?.data && parsePayCode(qr.data)) found(qr.data);
+        }, 250);
+      })
+      .catch(() => setCamError(true));
+    return () => {
+      alive = false;
+      if (timer) clearInterval(timer);
+      stopStream(stream);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <div className="stack" style={{ gap: 8, maxWidth: 420 }} data-testid="pay-qr-scan">
+      <b>Scan the guest's pay QR</b>
+      {camError ? (
+        <span className="field__hint">The camera is not available here. Type the 8 letters under the guest's QR instead.</span>
+      ) : (
+        <video ref={video} muted playsInline style={{ width: '100%', borderRadius: 8, background: '#000', transform: 'scaleX(-1)' }} />
+      )}
+      <form
+        className="row"
+        style={{ gap: 6, alignItems: 'flex-end' }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          found(typed);
+        }}
+      >
+        <TextField label="Or type the code" value={typed} maxLength={12} autoCapitalize="characters" onChange={(e) => setTyped(e.target.value)} />
+        <Button size="sm" type="submit" variant="primary">
+          Use code
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+      </form>
+      {error && <span className="field__hint">{error}</span>}
     </div>
   );
 }

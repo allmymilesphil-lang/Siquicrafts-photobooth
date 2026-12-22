@@ -6,7 +6,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 
 export async function startFakeCloud({ capBytes = 300 * 1024 * 1024, owner = { email: 'owner@example.com', password: 'cloud-password-1' } } = {}) {
-  const state = { booths: [], deliveries: new Map(), objects: new Map(), capBytes, offline: false, requests: [], catalogs: new Map(), assets: new Map(), passes: [], sales: new Map(), printOrders: [], credits: [], customerNames: new Map() };
+  const state = { booths: [], deliveries: new Map(), objects: new Map(), capBytes, offline: false, requests: [], catalogs: new Map(), assets: new Map(), passes: [], sales: new Map(), printOrders: [], credits: [], customerNames: new Map(), payCodes: [] };
   const used = () => [...state.deliveries.values()].filter((d) => !d.deletedAt).reduce((a, d) => a + d.bytes, 0);
   const server = createServer(async (req, res) => {
     const cors = {
@@ -147,8 +147,20 @@ export async function startFakeCloud({ capBytes = 300 * 1024 * 1024, owner = { e
         if (back > 0) state.credits.push({ userId: first.userId, kind: 'refund', amount: back, ref });
         return send(200, { balance: bal(first.userId), refunded: Math.max(back, 0) });
       }
-      const p = /^[0-9a-f]{64}$/.test(body.passTokenHash ?? '') && state.passes.find((x) => x.tokenHash === body.passTokenHash && (!x.boothId || x.boothId === b.id));
-      if (!p || !p.userId) return send(404, { error: 'no_account', message: 'This Session Pass was made without signing in, so there are no credits to use.' });
+      let p;
+      if (body.payCodeHash) {
+        // Personal pay code: works until it expires, and pays one session only.
+        const k = state.payCodes.find((x) => x.codeHash === body.payCodeHash);
+        const ref = route === '/credits/spend' ? `${b.id}:${body.sessionId}` : null;
+        if (!k) return send(404, { error: 'no_account', message: 'This pay code is not known. Ask the guest to open Pay at the booth again.' });
+        if (k.usedRef && k.usedRef !== ref) return send(409, { error: 'code_used', message: 'This pay code was already used. Ask the guest for a new one.' });
+        if (!k.usedRef && Date.parse(k.expiresAt) <= Date.now()) return send(410, { error: 'code_expired', message: 'This pay code has expired. Ask the guest to tap Get a new code.' });
+        if (ref && bal(k.userId) >= body.amountCentavos / 100) k.usedRef = ref;
+        p = { userId: k.userId };
+      } else {
+        p = /^[0-9a-f]{64}$/.test(body.passTokenHash ?? '') && state.passes.find((x) => x.tokenHash === body.passTokenHash && (!x.boothId || x.boothId === b.id));
+        if (!p || !p.userId) return send(404, { error: 'no_account', message: 'This Session Pass was made without signing in, so there are no credits to use.' });
+      }
       if (route === '/credits/balance') return send(200, { balance: bal(p.userId), name: state.customerNames.get(p.userId) ?? null });
       if (route === '/credits/spend') {
         const ref = `${b.id}:${body.sessionId}`;

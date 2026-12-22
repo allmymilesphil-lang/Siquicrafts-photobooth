@@ -8,6 +8,9 @@ export type FetchFn = (url: string, init: { method: string; headers: Record<stri
   json(): Promise<unknown>;
 }>;
 
+/** Whose credits: the account behind a scanned Session Pass, or a personal pay code (both sent only as SHA-256 hashes). */
+export type CreditAccountRef = { passTokenHash: string } | { payCodeHash: string };
+
 export class CloudError extends Error {
   constructor(public code: string, message: string, public status = 0) {
     super(message);
@@ -157,12 +160,12 @@ export class CloudClient {
   }
 
   /* ---------- SiquiCrafts credits (account behind a Session Pass) ---------- */
-  creditBalance(t: CloudTarget, key: string, passTokenHash: string): Promise<{ balance: number; name: string | null }> {
-    return this.call(this.fn(t, '/credits/balance'), { method: 'POST', headers: this.booth(t, key), body: { passTokenHash } });
+  creditBalance(t: CloudTarget, key: string, who: CreditAccountRef): Promise<{ balance: number; name: string | null }> {
+    return this.call(this.fn(t, '/credits/balance'), { method: 'POST', headers: this.booth(t, key), body: who });
   }
 
   /** Takes a session's price from the guest's credits. Safe to repeat: the cloud charges a session only once. */
-  spendCredits(t: CloudTarget, key: string, body: { passTokenHash: string; sessionId: string; shortCode: string; amountCentavos: number }): Promise<{ balance: number; charged: number }> {
+  spendCredits(t: CloudTarget, key: string, body: CreditAccountRef & { sessionId: string; shortCode: string; amountCentavos: number }): Promise<{ balance: number; charged: number }> {
     return this.call(this.fn(t, '/credits/spend'), { method: 'POST', headers: this.booth(t, key), body });
   }
 

@@ -138,9 +138,9 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
       await c.credits.markPaid(i.id, i.method, actor());
       return changed(c.sessions.get(i.id));
     },
-    'sessions:creditBalance': (i: In<'sessions:creditBalance'>) => c.credits.balance(i.id),
+    'sessions:creditBalance': (i: In<'sessions:creditBalance'>) => c.credits.balance(i.id, i.payCode),
     'sessions:payWithCredits': async (i: In<'sessions:payWithCredits'>) => {
-      await c.credits.pay(i.id, actor());
+      await c.credits.pay(i.id, actor(), i.payCode);
       return changed(c.sessions.get(i.id));
     },
 
