@@ -67,6 +67,18 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
     'formats:list': () => c.templates.listFormats(),
     'formats:save': (i: In<'formats:save'>) => changed(c.templates.saveFormat(i.id, i.input, actor())),
     'formats:setEnabled': (i: In<'formats:setEnabled'>) => changed(c.templates.setFormatEnabled(i.id, i.enabled, actor())),
+    'eventCategories:list': () => c.eventThemes.categories(),
+    'eventCategories:save': (i: In<'eventCategories:save'>) => changed(c.eventThemes.saveCategory(i.id, i.input, actor())),
+    'eventCategories:delete': (i: In<'eventCategories:delete'>) => changed(c.eventThemes.deleteCategory(i.id, actor())),
+    'eventThemes:list': () => c.eventThemes.list(),
+    'eventThemes:get': (i: In<'eventThemes:get'>) => c.eventThemes.get(i.id),
+    'eventThemes:save': (i: In<'eventThemes:save'>) => changed(c.eventThemes.save(i.id, i.input, actor())),
+    'eventThemes:delete': (i: In<'eventThemes:delete'>) => (c.eventThemes.delete(i.id, actor()), changed({ ok: true as const })),
+    'eventThemes:importArt': async (i: In<'eventThemes:importArt'>) => {
+      const file = await shell.pickImageFile();
+      return file ? c.eventThemes.importArt(file, i.role, i.group, actor()) : null;
+    },
+
     'collections:list': (i: In<'collections:list'>) => c.templates.listCollections(i.includeArchived),
     'collections:save': (i: In<'collections:save'>) => changed(c.templates.saveCollection(i.id, i.input, actor())),
     'collections:delete': (i: In<'collections:delete'>) => changed(c.templates.deleteCollection(i.id, actor())),

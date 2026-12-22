@@ -3,6 +3,7 @@ import { cloudConnectSchema, type CloudStatus, type DeliveryInfo, type KioskDeli
 import type { AdminUser, AuthState, Permission } from '../schemas/auth';
 import { changeKioskPinSchema, changePasswordSchema, createUserSchema, firstRunSetupSchema, loginSchema } from '../schemas/auth';
 import type { KioskConfig, OperatingState, OverviewData } from '../schemas/booth';
+import { categoryIdSchema, importThemeArtSchema, type EventCategory, type EventTheme } from '../schemas/eventTheme';
 import { kioskExitAccountInputSchema, kioskExitInputSchema, setModeInputSchema } from '../schemas/booth';
 import { idSchema } from '../schemas/common';
 import type { BoothEvent, EventListItem } from '../schemas/event';
@@ -102,6 +103,17 @@ export const IPC = {
   'events:update': ch<BoothEvent>()(z.object({ id: idSchema, input: eventInputSchema.or(z.record(z.string(), z.unknown())) }), 'admin', 'events.manage'),
   'events:duplicate': ch<BoothEvent>()(byId, 'admin', 'events.manage'),
   'events:setStatus': ch<BoothEvent>()(z.object({ id: idSchema, status: z.enum(EVENT_STATUSES) }), 'admin', 'events.manage'),
+
+  // Event categories and themes (booth only). Bodies are validated in EventThemeService.
+  'eventCategories:list': ch<EventCategory[]>()(none, 'admin', 'booth.view'),
+  'eventCategories:save': ch<EventCategory[]>()(z.object({ id: categoryIdSchema.nullable(), input: z.record(z.string(), z.unknown()) }), 'admin', 'events.manage'),
+  'eventCategories:delete': ch<EventCategory[]>()(z.object({ id: categoryIdSchema }), 'admin', 'events.manage'),
+  'eventThemes:list': ch<EventTheme[]>()(none, 'admin', 'booth.view'),
+  'eventThemes:get': ch<EventTheme>()(byId, 'admin', 'booth.view'),
+  'eventThemes:save': ch<EventTheme>()(z.object({ id: idSchema.nullable(), input: z.record(z.string(), z.unknown()) }), 'admin', 'templates.manage'),
+  'eventThemes:delete': ch<{ ok: true }>()(byId, 'admin', 'templates.manage'),
+  // Opens the file dialog; null when cancelled. The theme itself changes only when it is saved.
+  'eventThemes:importArt': ch<{ asset: StoredAsset; warning: string | null } | null>()(importThemeArtSchema, 'admin', 'templates.manage'),
 
   // Print sizes, collections and templates. Bodies are validated in TemplateService (field errors keep plain names).
   'formats:list': ch<PrintFormat[]>()(none, 'admin', 'booth.view'),

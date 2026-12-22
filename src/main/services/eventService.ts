@@ -67,6 +67,7 @@ export class EventService {
     const parsed = eventInputSchema.safeParse(input);
     if (!parsed.success) throw new AppError('VALIDATION', 'Please check the highlighted fields', zodFields(parsed.error.issues));
     const v = parsed.data;
+    if (!this.repos.eventThemes.categoryExists(v.eventType)) throw new AppError('VALIDATION', 'Choose a category', { eventType: 'Choose a category' });
     if (!v.sessionConfig.retakesAllowed && v.sessionConfig.maxRetakes > 0) v.sessionConfig.maxRetakes = 0;
     for (const id of [v.branding.welcomeArtworkAssetId, v.branding.logoAssetId]) {
       if (id && !this.repos.assets.get(id)) throw new AppError('VALIDATION', 'An attached image no longer exists');

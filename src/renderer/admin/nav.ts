@@ -14,6 +14,7 @@ export const NAV: NavItem[] = [
   { path: '/overview', label: 'Overview', icon: 'overview', phase: 1, summary: 'Live status of the booth' },
   { path: '/launch', label: 'Launch Photo Booth', icon: 'launch', phase: 1, summary: 'Open the customer screen' },
   { path: '/events', label: 'Events', icon: 'events', phase: 1, summary: 'Weddings, birthdays and private events' },
+  { path: '/themes', label: 'Event Themes', icon: 'party', phase: 4, summary: 'Your artwork and colors for events, and event categories' },
   { path: '/templates', label: 'Template Library', icon: 'library', phase: 2, summary: 'Templates, collections and print sizes' },
   { path: '/template-editor', label: 'Template Editor', icon: 'editor', phase: 2, summary: 'Visual layout editor' },
   { path: '/stickers', label: 'Stickers', icon: 'image', phase: 4, summary: 'Island stickers and your own sticker packs' },

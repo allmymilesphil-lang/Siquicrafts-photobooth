@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { EVENT_TYPES, type BoothEvent, type EventInput, type ScheduleSlot } from '@shared/schemas/event';
+import { type BoothEvent, type EventInput, type ScheduleSlot } from '@shared/schemas/event';
 import type { AssetKind } from '@shared/schemas/assets';
 import { formatManilaDateTime } from '@shared/util/time';
 import {
@@ -20,7 +20,6 @@ import { api, ApiError, useApi } from '../../lib/api';
 import { useCan } from '../auth';
 import { PageHeader } from '../AdminLayout';
 import { StatusBadge } from './EventsPage';
-import { EVENT_TYPE_LABEL } from './eventLabels';
 import { DeliveryEditor, RetentionEditor, SessionConfigEditor } from './SessionConfigEditor';
 import { WelcomePreview } from '../../kiosk/WelcomeScreen';
 import { RoutesEditor } from '../production/PrintManagerPage';
@@ -39,6 +38,7 @@ export function EventEditorPage() {
   const canManage = useCan('events.manage');
   const mode = useApi('mode:get');
   const settings = useApi('settings:getAll');
+  const categories = useApi('eventCategories:list');
   const [event, setEvent] = useState<BoothEvent | null>(null);
   const [form, setForm] = useState<EventInput | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -193,10 +193,11 @@ export function EventEditorPage() {
           <div className="form-grid">
             <TextField className="span-2" label="Event name" value={form.name} onChange={(e) => update({ name: e.target.value })} error={errors.name} placeholder="e.g. Santos–Reyes Wedding" />
             <SelectField
-              label="Event type"
+              label="Event category"
               value={form.eventType}
-              onChange={(e) => update({ eventType: e.target.value as EventInput['eventType'] })}
-              options={EVENT_TYPES.map((t) => ({ value: t, label: EVENT_TYPE_LABEL[t] }))}
+              onChange={(e) => update({ eventType: e.target.value })}
+              options={(categories.data ?? []).map((c) => ({ value: c.id, label: c.name }))}
+              error={errors.eventType}
             />
             <TextField label="Event date" type="date" value={form.eventDate} onChange={(e) => update({ eventDate: e.target.value })} error={errors.eventDate} />
             <TextField label="Location" value={form.location} onChange={(e) => update({ location: e.target.value })} error={errors.location} placeholder="Venue, town" />
