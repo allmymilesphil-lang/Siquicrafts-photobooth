@@ -139,6 +139,10 @@ export async function startFakeCloud({ capBytes = 300 * 1024 * 1024, owner = { e
     if (route.startsWith('/credits/')) {
       const bal = (u) => state.credits.filter((x) => x.userId === u).reduce((a, x) => a + x.amount, 0);
       const net = (ref) => state.credits.filter((x) => x.ref === ref).reduce((a, x) => a + x.amount, 0);
+      if (route === '/credits/paid') {
+        const ids = (body.sessionIds ?? []).filter((x) => typeof x === 'string');
+        return send(200, { paid: ids.map((id) => ({ sessionId: id, centavos: Math.round(-net(`${b.id}:${id}`) * 100) })).filter((x) => x.centavos > 0) });
+      }
       if (route === '/credits/refund') {
         const ref = `${b.id}:${body.sessionId}`;
         const first = state.credits.find((x) => x.ref === ref);

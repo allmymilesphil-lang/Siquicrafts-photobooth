@@ -20,6 +20,10 @@
 //   GET  /photobooth/me/passes    Signed-in customer (Authorization: Bearer <user JWT>). Their own passes and photos.
 //   (POST /pass with a signed-in customer's Authorization header saves the pass to their account.)
 //   POST /photobooth/me/passes/delete  Signed-in customer. Body { code }. Deletes their own pass that hasn't been used.
+//   POST /photobooth/me/passes/pay  Signed-in customer. Body { code }. Pays the booth session made with their own pass
+//                                 from their credits, at the price the booth sent (photobooth.sales). Once per session.
+//   POST /photobooth/credits/paid Booth key. Body { sessionIds }. Which of this booth's sessions the guest paid with
+//                                 credits (amount in centavos), so the booth shows them as paid.
 //   POST /photobooth/me/paycode   Signed-in customer. A new pay code (8 letters, works 5 minutes, one at a time) for
 //                                 paying a booth session with credits. Only its SHA-256 hash is stored; no personal data.
 //
@@ -506,10 +510,75 @@ async function myPasses(req: Request): Promise<Response> {
       createdAt: p.created_at,
       expiresAt: p.expires_at,
       status: p.used_at ? 'used' : expired ? 'expired' : 'ready',
-      photo: p.used_at ? await photoFor(p.booth_id as string | null, p.session_id as string | null) : null
+      photo: p.used_at ? await photoFor(p.booth_id as string | null, p.session_id as string | null) : null,
+      pay: p.used_at ? await sessionPay(p.booth_id as string | null, p.session_id as string | null) : null
     });
   }
   return json({ passes });
+}
+
+/* ---------- Guest pays their own booth session with credits (from the app) ----------
+ * The price is the one the booth sent for that session (photobooth.sales.price_centavos), never typed by anyone.
+ * Charged once per session (ref_id '<booth id>:<session id>', the same as paying at the booth). */
+type SessionPay = { price: number | null; status: 'unpaid' | 'credits' | 'paid_other' | 'no_price'; paidCredits: number | null; shortCode: string | null };
+async function sessionPay(boothId: string | null, sessionId: string | null): Promise<SessionPay | null> {
+  if (!boothId || !sessionId) return null;
+  const [sale] = await sql`select short_code, price_centavos, paid_at, payment_method from photobooth.sales where booth_id = ${boothId} and session_id = ${sessionId}`;
+  if (!sale) return null; // the booth hasn't sent this session yet
+  const [n] = await sql`select coalesce(sum(amount), 0) as net from public.sqc_credit_ledger
+    where ref_type = 'booth_session' and ref_id = ${boothId + ':' + sessionId} and kind in ('spend', 'refund')`;
+  const price = sale.price_centavos == null ? null : Number(sale.price_centavos) / 100;
+  const shortCode = (sale.short_code as string) ?? null;
+  if (Number(n.net) < 0) return { price, status: 'credits', paidCredits: -Number(n.net), shortCode };
+  if (sale.paid_at) return { price, status: 'paid_other', paidCredits: null, shortCode };
+  if (!price || price <= 0) return { price, status: 'no_price', paidCredits: null, shortCode };
+  return { price, status: 'unpaid', paidCredits: null, shortCode };
+}
+
+async function payMyPass(req: Request): Promise<Response> {
+  const userId = await userFromAuth(req);
+  if (!userId) return fail(401, 'sign_in_required', 'Please sign in again.');
+  const b = (await req.json().catch(() => null)) as { code?: unknown; price?: unknown } | null;
+  const code = typeof b?.code === 'string' ? b.code.trim().toUpperCase() : '';
+  if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/.test(code)) return fail(400, 'invalid', 'Send the pass code.');
+  const [p] = await sql`select booth_id, session_id from photobooth.passes where user_id = ${userId} and code = ${code} and used_at is not null order by used_at desc limit 1`;
+  if (!p?.booth_id || !p?.session_id) return fail(404, 'not_found', 'This pass has not been used at the booth yet.');
+  const boothId = p.booth_id as string, sessionId = p.session_id as string;
+  const ref = `${boothId}:${sessionId}`;
+  const out = await sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtext(${'sqc_credits:' + userId}))`;
+    const [sale] = await tx`select price_centavos, paid_at from photobooth.sales where booth_id = ${boothId} and session_id = ${sessionId} for update`;
+    if (!sale) return { err: [409, 'not_ready', 'The booth has not sent this session yet. Try again in a minute.'] as const };
+    const [done] = await tx`select coalesce(sum(amount), 0) as net from public.sqc_credit_ledger
+      where ref_type = 'booth_session' and ref_id = ${ref} and kind in ('spend', 'refund')`;
+    const [bal] = await tx`select coalesce(sum(amount), 0) as bal from public.sqc_credit_ledger where user_id = ${userId}`;
+    if (Number(done.net) < 0) return { balance: Number(bal.bal), charged: -Number(done.net) };
+    if (sale.paid_at) return { err: [409, 'already_paid', 'This session is already paid at the booth.'] as const };
+    const amount = sale.price_centavos == null ? 0 : Number(sale.price_centavos) / 100;
+    if (!(amount > 0)) return { err: [409, 'no_price', 'This session has no price. Please pay at the booth.'] as const };
+    // The app shows the price first; if the booth changed it since, ask the guest to look again.
+    if (b?.price != null && Number(b.price) !== amount) return { err: [409, 'price_changed', `The price for this session is ${amount} credits. Please check and tap Pay again.`] as const };
+    if (Number(bal.bal) < amount) return { err: [409, 'not_enough', `Not enough credits: you have ${Number(bal.bal)}, this session is ${amount}.`] as const };
+    await tx`insert into public.sqc_credit_ledger (user_id, kind, amount, ref_type, ref_id, note, created_by)
+      values (${userId}, 'spend', ${-amount}, 'booth_session', ${ref}, ${'Photo booth session ' + code + ' (paid in the app)'}, ${userId})`;
+    await tx`update photobooth.sales set paid_at = now(), payment_method = 'credits', updated_at = now() where booth_id = ${boothId} and session_id = ${sessionId}`;
+    return { balance: Number(bal.bal) - amount, charged: amount };
+  });
+  if ('err' in out && out.err) return fail(out.err[0], out.err[1], out.err[2]);
+  return json(out);
+}
+
+/** Booth: which of these sessions were paid with credits (in the app or at the booth), so it can show them as paid. */
+async function creditsPaid(req: Request): Promise<Response> {
+  const booth = await boothFromKey(req);
+  if (!booth) return fail(401, 'booth_not_connected', 'This booth is not connected. Connect it again from the booth.');
+  const body = (await req.json().catch(() => null)) as { sessionIds?: unknown } | null;
+  const ids = Array.isArray(body?.sessionIds) ? (body!.sessionIds as unknown[]).filter((x): x is string => typeof x === 'string' && SESSION_ID.test(x)).slice(0, 100) : [];
+  if (!ids.length) return json({ paid: [] });
+  const refs = ids.map((id) => `${booth.id}:${id}`);
+  const rows = await sql`select ref_id, -sum(amount) as paid from public.sqc_credit_ledger
+    where ref_type = 'booth_session' and ref_id in ${sql(refs)} and kind in ('spend', 'refund') group by ref_id having sum(amount) < 0`;
+  return json({ paid: rows.map((x) => ({ sessionId: (x.ref_id as string).slice(booth.id.length + 1), centavos: Math.round(Number(x.paid) * 100) })) });
 }
 
 async function deleteMyPass(req: Request): Promise<Response> {
@@ -561,8 +630,17 @@ async function sales(req: Request): Promise<Response> {
       on conflict (booth_id, session_id) do update set
         short_code = excluded.short_code, mode = excluded.mode, event_name = excluded.event_name, location_name = excluded.location_name,
         product_name = excluded.product_name, copies = excluded.copies, price_centavos = excluded.price_centavos,
-        started_at = excluded.started_at, completed_at = excluded.completed_at, paid_at = excluded.paid_at,
-        payment_method = excluded.payment_method, user_id = coalesce(excluded.user_id, photobooth.sales.user_id), updated_at = now()`;
+        started_at = excluded.started_at, completed_at = excluded.completed_at,
+        -- A guest who paid in the app stays paid until the booth gives the credits back (ledger net back to 0).
+        paid_at = case when excluded.paid_at is null and photobooth.sales.payment_method = 'credits' and exists (
+            select 1 from public.sqc_credit_ledger l where l.ref_type = 'booth_session' and l.ref_id = photobooth.sales.booth_id::text || ':' || photobooth.sales.session_id
+              and l.kind in ('spend', 'refund') group by l.ref_id having sum(l.amount) < 0)
+          then photobooth.sales.paid_at else excluded.paid_at end,
+        payment_method = case when excluded.paid_at is null and photobooth.sales.payment_method = 'credits' and exists (
+            select 1 from public.sqc_credit_ledger l where l.ref_type = 'booth_session' and l.ref_id = photobooth.sales.booth_id::text || ':' || photobooth.sales.session_id
+              and l.kind in ('spend', 'refund') group by l.ref_id having sum(l.amount) < 0)
+          then 'credits' else excluded.payment_method end,
+        user_id = coalesce(excluded.user_id, photobooth.sales.user_id), updated_at = now()`;
     saved++;
   }
   return json({ saved });
@@ -770,6 +848,8 @@ Deno.serve(async (req) => {
     if (req.method === 'GET' && route === '/me/passes') return await myPasses(req);
     if (req.method === 'POST' && route === '/me/passes/delete') return await deleteMyPass(req);
     if (req.method === 'POST' && route === '/me/paycode') return await myPayCode(req);
+    if (req.method === 'POST' && route === '/me/passes/pay') return await payMyPass(req);
+    if (req.method === 'POST' && route === '/credits/paid') return await creditsPaid(req);
     if (req.method === 'POST' && route === '/sales') return await sales(req);
     if (req.method === 'POST' && route === '/print-orders') return await printOrders(req);
     if (req.method === 'POST' && route === '/print-orders/file') return await printOrderFile(req);

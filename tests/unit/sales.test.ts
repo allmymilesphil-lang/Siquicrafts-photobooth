@@ -188,4 +188,18 @@ describe('Paying booth sessions with SiquiCrafts credits', () => {
     cloud.state.payCodes.push({ codeHash: createHash('sha256').update('ABCDEFGH').digest('hex'), userId: 'user-1', expiresAt: new Date(Date.now() - 1000).toISOString(), usedRef: null });
     expect(await c.credits.balance(id, 'ABCDEFGH')).toMatchObject({ state: 'no_account', message: expect.stringContaining('expired') });
   });
+
+  it('a session the guest paid in the app shows as Paid · Credits at the booth by itself', async () => {
+    const { c, cloud, id } = await withPass();
+    const boothId = cloud.state.booths[0]!.id;
+    // The guest taps Pay with credits in the app: the cloud takes 180 credits for this session.
+    cloud.state.credits.push({ userId: 'user-1', kind: 'spend', amount: -180, ref: `${boothId}:${id}` } as never);
+    await c.sales.kick();
+    expect(c.sessions.get(id)).toMatchObject({ paymentMethod: 'credits' });
+    expect(c.sessions.get(id).paidAt).toBeTruthy();
+    // Giving the credits back at the booth works as before.
+    await c.credits.markPaid(id, null, actor);
+    expect(c.sessions.get(id).paidAt).toBeNull();
+    expect(cloud.state.credits.filter((x) => x.kind === 'refund')).toHaveLength(1);
+  });
 });

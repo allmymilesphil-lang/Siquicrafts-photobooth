@@ -169,6 +169,11 @@ export class CloudClient {
     return this.call(this.fn(t, '/credits/spend'), { method: 'POST', headers: this.booth(t, key), body });
   }
 
+  /** Which of these sessions the guest paid with credits (in the SiquiCrafts app or at the booth). */
+  creditsPaid(t: CloudTarget, key: string, sessionIds: string[]): Promise<{ paid: { sessionId: string; centavos: number }[] }> {
+    return this.call(this.fn(t, '/credits/paid'), { method: 'POST', headers: this.booth(t, key), body: { sessionIds } });
+  }
+
   /** Gives back the credits taken for a session (when staff change how it was paid). */
   refundCredits(t: CloudTarget, key: string, sessionId: string): Promise<{ balance: number | null; refunded: number }> {
     return this.call(this.fn(t, '/credits/refund'), { method: 'POST', headers: this.booth(t, key), body: { sessionId } });
