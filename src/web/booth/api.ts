@@ -124,6 +124,12 @@ export function savePass(p: SavedPass) {
   } catch {
     /* private mode: the pass still works from its link */
   }
+  // Inside the SiquiCrafts app: tell it a pass was made, so My Session Passes refreshes.
+  try {
+    if (window.parent !== window) window.parent.postMessage({ type: 'sqc-pass-saved' }, location.origin);
+  } catch {
+    /* not embedded */
+  }
 }
 export function forgetPass(token: string) {
   try {

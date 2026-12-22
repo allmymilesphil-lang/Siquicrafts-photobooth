@@ -187,10 +187,13 @@ export function App() {
   return <Home catalog={catalog} onStart={() => setScreen({ kind: 'choose' })} onOpen={(token) => setScreen({ kind: 'pass', token })} />;
 }
 
+/** Opened inside the SiquiCrafts app (an iframe on the app's Photo Booth tab): the app shows its own header. */
+export const EMBEDDED = (() => { try { return window.self !== window.top; } catch { return true; } })();
+
 function Shell({ children, onBack }: { children: React.ReactNode; onBack?: () => void }) {
   return (
     <>
-      <header className="top">
+      {!EMBEDDED && <header className="top">
         <a className="brand" href="index.html">
           <span className="logo">
             <img src="assets/img/logo-mark.png" alt="" />
@@ -201,7 +204,7 @@ function Shell({ children, onBack }: { children: React.ReactNode; onBack?: () =>
         <a className="top__acct" href="account.html">
           Account
         </a>
-      </header>
+      </header>}
       <main className="bmain">
         {onBack && (
           <button type="button" className="back" onClick={onBack}>
@@ -259,7 +262,7 @@ function Home({ catalog, onStart, onOpen }: { catalog: AppCatalog; onStart: () =
       )}
       <p className="muted small center">Your design is kept for 7 days. Your photos are never shown publicly.</p>
       <SignedInNote />
-      {!standalone && (
+      {!standalone && !EMBEDDED && (
         <p className="muted small center">Tip: add this page to your Home Screen (Share or ⋮ menu, then Add to Home Screen) to open it like an app.</p>
       )}
     </Shell>
@@ -274,11 +277,11 @@ function SignedInNote() {
   if (signedIn === null) return null;
   return signedIn ? (
     <p className="muted small center">
-      You're signed in, so new passes and photos are also saved in <a href="account.html">your account</a>.
+      You're signed in, so new passes and photos are also saved in <a href="account.html" target="_top">your account</a>.
     </p>
   ) : (
     <p className="muted small center">
-      <a href="account.html">Sign in or create an account</a> to keep your passes and photos in one place.
+      <a href="account.html" target="_top">Sign in or create an account</a> to keep your passes and photos in one place.
     </p>
   );
 }

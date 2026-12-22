@@ -13,7 +13,7 @@ const root = document.getElementById('app')!;
 root.innerHTML = '<p style="padding:40px 20px;text-align:center;font:600 16px system-ui,sans-serif;color:#555">Opening the Photo Booth…</p>';
 void accessToken().then((token) => {
   if (!token) {
-    window.location.replace('account.html?next=booth');
+    (window.top ?? window).location.replace('account.html?next=booth');
     return;
   }
   root.innerHTML = '';
