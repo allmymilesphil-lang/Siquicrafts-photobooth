@@ -35,11 +35,9 @@ try {
   await shot(admin, '02-overview');
   step('setup and overview');
 
-  // Planned section is honest
-  await admin.getByRole('navigation').getByRole('link', { name: /Customer Management/ }).click();
-  await admin.getByText('Planned for Phase 5').waitFor();
-  await shot(admin, '03-planned-customers');
-  step('planned sections');
+  // Customer accounts live in SiquiCrafts Studio, so the booth menu has no Customer Management page.
+  assert.equal(await admin.getByRole('navigation').getByRole('link', { name: /Customer Management/ }).count(), 0);
+  step('no placeholder pages in the menu');
 
   // Create an event
   await admin.getByRole('navigation').getByRole('link', { name: 'Events', exact: true }).click();

@@ -60,14 +60,6 @@ export const NAV: NavItem[] = [
   },
   { path: '/customer-app', label: 'Customer App', icon: 'qr', phase: 4, summary: 'Designs and stickers guests can use on the website' },
   {
-    path: '/customers',
-    label: 'Customer Management',
-    icon: 'customers',
-    phase: 5,
-    summary: 'Customer accounts from the future SiquiCrafts app.',
-    planned: ['Link sessions to customer accounts', 'Photo deletion requests and consent records', 'Minimal personal data by design']
-  },
-  {
     path: '/devices',
     label: 'Devices',
     icon: 'devices',
