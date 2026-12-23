@@ -80,7 +80,9 @@ export const hardwareSettingsSchema = z.object({
   /** Which screen the customer kiosk opens on: 'auto' = an external screen if one is connected. */
   kioskDisplay: z.union([z.literal('auto'), z.literal('primary'), z.number().int()]).default('auto'),
   /** Hides the mouse pointer on the customer screen (for touchscreens). */
-  hideCursor: z.boolean().default(false)
+  hideCursor: z.boolean().default(false),
+  /** Mac only: the booth reads the touchscreen itself, so taps don't use the mouse pointer. */
+  directTouch: z.boolean().default(false)
 });
 
 export const deliverySettingsSchema = qrDeliverySchema;
@@ -148,7 +150,7 @@ export const DEFAULT_SETTINGS: SettingsMap = {
     passportStamp: true,
     stampPlace: 'Siquijor Island'
   },
-  hardware: { cameraDeviceId: '', cameraLabel: '', captureResolution: '1920x1080', kioskDisplay: 'auto', hideCursor: false },
+  hardware: { cameraDeviceId: '', cameraLabel: '', captureResolution: '1920x1080', kioskDisplay: 'auto', hideCursor: false, directTouch: false },
   delivery: DEFAULT_QR_DELIVERY,
   retention: DEFAULT_RETENTION,
   locale: { language: 'en', timeZone: 'Asia/Manila', currency: 'PHP' },

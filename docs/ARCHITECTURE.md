@@ -90,6 +90,15 @@ assets/brand/
   The booth also leaves out designs whose print size no product sells; the library says so (`src/shared/onBooth.ts`).
   Templates ticked for a group (Classic, Couple, Barkada, Family) come first for it, and no template is hidden.
 
+## Touch without the mouse pointer (Mac)
+
+macOS has one pointer, and touch drivers turn taps into clicks with it, so staff and a guest can't work at the same time.
+With Devices → "Guests tap while you use the mouse", `native/touch-reader.c` holds the USB touchscreen for the booth and
+prints its touches; `src/main/touch/directTouch.ts` sends them to the booth window as real touches (Chromium's
+`Input.dispatchTouchEvent`), also while the admin is in front. It runs only while the booth screen is open, and gives the
+touchscreen back when that closes. One finger. `npm run app:mac` compiles the reader with Apple's command line tools.
+Off by default. The end-to-end test uses a stand-in for the reader: the reader itself can only be tried on a Mac.
+
 ## Photo sessions
 
 - The kiosk starts a session only for a template returned by `templates:available` for the current mode.

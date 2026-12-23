@@ -226,6 +226,29 @@ function CameraCard({ info, hw, canEdit, onInfo }: { info: DevicesInfo; hw: Hard
   );
 }
 
+const TOUCH_TEXT: Record<DevicesInfo['directTouch']['status'], { tone: 'info' | 'success' | 'warn'; text: string }> = {
+  off: { tone: 'info', text: 'It starts when the booth screen opens.' },
+  working: { tone: 'success', text: 'Touchscreen found. Taps go straight to the booth.' },
+  'not-found': { tone: 'warn', text: 'Touchscreen not found. Check its USB cable.' },
+  busy: { tone: 'warn', text: 'Another touch app is using the touchscreen. Quit that app.' },
+  'no-permission': { tone: 'warn', text: 'Turn on SiquiCrafts Photo Booth in Input Monitoring, then quit and open the booth app again.' },
+  'not-built': { tone: 'warn', text: 'The touchscreen reader is not installed. Update the booth app from Terminal.' }
+};
+
+function TouchNote({ status, canEdit }: { status: DevicesInfo['directTouch']['status']; canEdit: boolean }) {
+  const t = TOUCH_TEXT[status];
+  return (
+    <Alert tone={t.tone}>
+      {t.text}
+      {status === 'no-permission' && canEdit && (
+        <div style={{ marginTop: 8 }}>
+          <Button size="sm" onClick={() => void api('devices:openTouchPermission')}>Open Input Monitoring</Button>
+        </div>
+      )}
+    </Alert>
+  );
+}
+
 function ScreenCard({ info, hw, canEdit }: { info: DevicesInfo; hw: Hardware; canEdit: boolean }) {
   const toast = useToast();
   const save = async (next: Hardware, message: string) => {
@@ -271,6 +294,18 @@ function ScreenCard({ info, hw, canEdit }: { info: DevicesInfo; hw: Hardware; ca
           onChange={(v) => void save({ ...hw, hideCursor: v }, v ? 'Pointer hidden on booth screen' : 'Pointer shown on booth screen')}
         />
       </div>
+      {info.directTouch.supported && (
+        <div style={{ marginTop: 12 }}>
+          <Toggle
+            label="Guests tap while you use the mouse (trial)"
+            description="The booth reads the touchscreen itself, so taps don't use the mouse pointer. Quit other touch apps first."
+            checked={hw.directTouch}
+            disabled={!canEdit}
+            onChange={(v) => void save({ ...hw, directTouch: v }, v ? 'The booth reads the touchscreen' : 'Touch is back to normal')}
+          />
+          {hw.directTouch && <TouchNote status={info.directTouch.status} canEdit={canEdit} />}
+        </div>
+      )}
       <Alert tone="info">
         Many touchscreen monitors need the maker's Mac driver before touch works on macOS. Without it, the screen still works as a display and you
         can test with the mouse. Every booth button is large enough for touch.

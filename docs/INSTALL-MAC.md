@@ -25,6 +25,13 @@ The installed app and `npm start` use the same data.
   for other work).
 - Staff exit is unchanged: tap the top-left corner 5 times or press Cmd+Shift+E, then the PIN.
 
+## Guests tap while you use the mouse (trial)
+
+1. Quit any other touch app (for example Touchscreen Gestures), so it lets go of the touchscreen.
+2. Devices → Booth screen → turn on **Guests tap while you use the mouse**, then open the booth screen.
+3. macOS asks for **Input Monitoring**. Turn on SiquiCrafts Photo Booth there, then quit and open the booth app again.
+   After an update macOS may need this again: remove the app from that list with **−** and add it back.
+
 ## Why not a download with automatic updates?
 
 Self-updating Mac apps must be signed with an Apple Developer ID, which costs a yearly fee. Building the app on the booth
