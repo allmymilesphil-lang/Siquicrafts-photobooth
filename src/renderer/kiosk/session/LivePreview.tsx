@@ -3,23 +3,23 @@ import { MAX_ZOOM, type PhotoCrop, type PlacedSticker, type StartedSession } fro
 import type { PhotoFilter, PhotoLayer } from '@shared/schemas/template';
 import { movePan, type Pan } from '@shared/render/geometry';
 import { applyFilter } from '../../camera/camera';
-import { canvasSize, drawLayout, type Drawable, type RenderValues } from '../../rendering/renderTemplate';
+import { canvasSize, renderToCanvas, type Drawable, type RenderValues } from '../../rendering/renderTemplate';
 import { drawStickers, hitSticker, type StampInfo, type StickerImages } from '../../rendering/stickers';
 import { useStickerGestures } from '../../rendering/useStickerGestures';
 import { previewCopy, slotPhotos, spotAt, spotPans } from './choices';
 
 export function PhotoThumb({ canvas, filter, brightness = 0 }: { canvas?: HTMLCanvasElement; filter: PhotoFilter; brightness?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const small = useMemo(() => canvas && previewCopy(canvas, 320), [canvas]);
   useEffect(() => {
     const c = ref.current;
-    if (!c || !canvas) return;
-    const small = previewCopy(canvas, 320);
+    if (!c || !small) return;
     c.width = small.width;
     c.height = small.height;
     const ctx = c.getContext('2d')!;
     ctx.filter = 'none';
     ctx.drawImage(applyFilter(small, filter, brightness), 0, 0);
-  }, [canvas, filter, brightness]);
+  }, [small, filter, brightness]);
   return <canvas ref={ref} className="review__photo-img" />;
 }
 
@@ -67,11 +67,12 @@ export function LivePreview({
   const fitRef = useRef(1);
   const box = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLCanvasElement>(null);
+  const previews = useMemo(() => new Map([...photos].map(([i, c]) => [i, previewCopy(c)] as const)), [photos]);
   const filtered = useMemo(() => {
     const m = new Map<number, Drawable>();
-    for (const [i, c] of photos) m.set(i, applyFilter(previewCopy(c), filter, brightness));
+    for (const [i, c] of previews) m.set(i, applyFilter(c, filter, brightness));
     return m;
-  }, [photos, filter, brightness]);
+  }, [previews, filter, brightness]);
   const small = useMemo(() => {
     const m = new Map<number, Drawable>();
     for (const [spot, shot] of slotPhotos(session, arrangement)) {
@@ -96,21 +97,28 @@ export function LivePreview({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  useEffect(() => {
-    const c = ref.current;
+  // The print without its stickers. It is kept, so moving a sticker doesn't draw the photos and artwork again each time.
+  const base = useMemo(() => {
+    if (!boxSize.w) return null;
     const layout = session.template.layout;
-    if (!c || !boxSize.w) return;
     const dpr = window.devicePixelRatio || 1;
     const full = canvasSize(layout, { scale: 1, includeBleed: false });
     const fit = Math.min(boxSize.w / full.width, boxSize.h / full.height);
-    const size = canvasSize(layout, { scale: fit * dpr, includeBleed: false });
-    c.width = size.width;
-    c.height = size.height;
+    const canvas = renderToCanvas(layout, { scale: fit * dpr, includeBleed: false, images, photos: small, pans, values });
+    return { canvas, fit, dpr };
+  }, [session, images, small, pans, values, boxSize]);
+  useLayoutEffect(() => {
+    const c = ref.current;
+    const layout = session.template.layout;
+    if (!c || !base) return;
+    const { canvas: size, fit, dpr } = base;
+    if (c.width !== size.width) c.width = size.width;
+    if (c.height !== size.height) c.height = size.height;
     c.style.width = `${size.width / dpr}px`;
     c.style.height = `${size.height / dpr}px`;
     fitRef.current = fit;
     const ctx = c.getContext('2d')!;
-    drawLayout(ctx, layout, { scale: fit * dpr, includeBleed: false, images, photos: small, pans, values });
+    ctx.drawImage(size, 0, 0);
     // Outline the picked spot, and while dragging the photo being moved and where it would go.
     const outline = (spot: number, color: string, dashed: boolean) => {
       for (const l of layout.layers) {
@@ -128,8 +136,8 @@ export function LivePreview({
       outline(dragOver.from, '#ec2a6f', true);
       if (dragOver.to !== null && dragOver.to !== dragOver.from) outline(dragOver.to, '#0a9c98', false);
     } else if (pickedSpot !== null) outline(pickedSpot, '#ec2a6f', false);
-    drawStickers(ctx, layout, stickers, { scale: fit * dpr, includeBleed: false, images: stickerImages, stamp, selected });
-  }, [session, images, small, pans, values, boxSize, stickers, stickerImages, stamp, selected, pickedSpot, dragOver]);
+    drawStickers(ctx, layout, stickers, { scale: fit * dpr, includeBleed: false, images: stickerImages, stamp, selected, quick: true });
+  }, [session, base, stickers, stickerImages, stamp, selected, pickedSpot, dragOver]);
 
   const g = useStickerGestures({ canvas: ref, fit: fitRef, layout: session.template.layout, stickers, selected, onSelect, onChange });
   const toTemplate = (e: { clientX: number; clientY: number }) => {

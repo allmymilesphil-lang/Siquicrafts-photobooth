@@ -399,6 +399,23 @@ try {
   // Uploaded pack shows as its own tab
   await kiosk.getByRole('group', { name: 'Sticker packs' }).getByRole('button', { name: 'DEMO Party' }).click();
   await kiosk.getByRole('button', { name: 'Add demo sticker sticker' }).click();
+  // Swiping the sticker list with a touchscreen that acts as a mouse: the list moves and no sticker is added by the swipe
+  await kiosk.getByRole('group', { name: 'Sticker packs' }).getByRole('button', { name: 'Island' }).click();
+  await kiosk.addStyleTag({ content: '.review__pane { max-height: 260px !important; }' }).then((tag) => tag.evaluate((el) => (el.id = 'short-pane')));
+  const pane = kiosk.locator('.review__pane');
+  const paneBox = await pane.boundingBox();
+  const stickersBefore = await kiosk.getByLabel('Preview of your print').getAttribute('data-sticker-count');
+  await kiosk.mouse.move(paneBox.x + 60, paneBox.y + 220);
+  await kiosk.mouse.down();
+  await kiosk.mouse.move(paneBox.x + 60, paneBox.y + 120, { steps: 5 });
+  await kiosk.mouse.up();
+  assert.ok((await pane.evaluate((el) => el.scrollTop)) > 40, 'the sticker list should move with the finger');
+  assert.equal(await kiosk.getByLabel('Preview of your print').getAttribute('data-sticker-count'), stickersBefore, 'a swipe is not a tap');
+  await kiosk.evaluate(() => {
+    document.getElementById('short-pane').remove();
+    document.querySelector('.review__pane').scrollTop = 0;
+  });
+  await kiosk.getByRole('group', { name: 'Sticker packs' }).getByRole('button', { name: 'DEMO Party' }).click();
   // Free resize: drag the corner handle, mouse wheel, and a two-finger pinch on the touchscreen
   const canvasEl = kiosk.getByLabel('Preview of your print');
   const selInfo = async () => JSON.parse(await canvasEl.getAttribute('data-selected-sticker'));

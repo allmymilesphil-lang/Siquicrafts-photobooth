@@ -144,9 +144,9 @@ export function Editor({
       (t === 'Design' && designs.length > 1)
   );
   const tip = sticker
-    ? 'Drag to move. Pinch to resize.'
+    ? 'Drag to move. Pull the pink dot to resize.'
     : pickedSpot !== null
-      ? 'Drag to move. Pinch to zoom.'
+      ? 'Drag to move. Slide to zoom.'
       : 'Tap a photo to change it.';
 
   return (

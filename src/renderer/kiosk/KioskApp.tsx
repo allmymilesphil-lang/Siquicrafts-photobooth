@@ -10,6 +10,7 @@ import { WelcomeScreen } from './WelcomeScreen';
 import { PinPad } from './PinPad';
 import { SessionFlow } from './session/SessionFlow';
 import { PassScan } from './PassScan';
+import { useSwipeScroll } from './useSwipeScroll';
 import type { InterruptedSession, ResumedSession } from '@shared/schemas/session';
 import type { KioskPass } from '@shared/schemas/customerApp';
 
@@ -98,6 +99,8 @@ export function KioskApp() {
       clearInterval(t);
     };
   }, [screen]);
+
+  useSwipeScroll();
 
   // Block context menu and pinch/ctrl zoom in the customer screen.
   useEffect(() => {

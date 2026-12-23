@@ -48,6 +48,33 @@ export interface StickerDrawOptions {
   stamp: StampInfo;
   /** Index of a sticker to outline (on-screen selection only). */
   selected?: number | null;
+  /** On screen only: draw from ready-made pictures, so moving a sticker stays quick. Prints draw the original artwork. */
+  quick?: boolean;
+}
+
+const QUICK_SIDES = [128, 256, 512, 1024];
+const quickCopies = new WeakMap<HTMLImageElement, Map<number, HTMLCanvasElement>>();
+
+/** A sticker drawn once at the next size up from `px` (its longest side on screen). Drawing the SVG again for every finger movement is slow. */
+function quickCopy(img: HTMLImageElement, px: number): HTMLImageElement | HTMLCanvasElement {
+  const side = QUICK_SIDES.find((q) => q >= px);
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  if (!side || !w || !h) return img;
+  let copies = quickCopies.get(img);
+  if (!copies) quickCopies.set(img, (copies = new Map()));
+  let c = copies.get(side);
+  if (!c) {
+    const k = side / Math.max(w, h);
+    c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * k));
+    c.height = Math.max(1, Math.round(h * k));
+    const ctx = c.getContext('2d')!;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    copies.set(side, c);
+  }
+  return c;
 }
 
 const STAMP_INK = '#1F4E79';
@@ -147,7 +174,7 @@ export function drawStickers(ctx: CanvasRenderingContext2D, layout: TemplateLayo
         const k = s.size / Math.max(img.naturalWidth || 1, img.naturalHeight || 1);
         const w = (img.naturalWidth || s.size) * k;
         const h = (img.naturalHeight || s.size) * k;
-        ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        ctx.drawImage(opts.quick ? quickCopy(img, s.size * opts.scale) : img, -w / 2, -h / 2, w, h);
       }
     }
     if (opts.selected === i) {
