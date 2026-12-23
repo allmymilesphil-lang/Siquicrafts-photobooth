@@ -122,7 +122,13 @@
 
 /* Thank you */
 .ks--done { flex-direction: row; align-items: center; justify-content: center; gap: 4em; padding: 2em 3em; background: var(--g-main); color: #fff; }
-.done__img { max-height: 84%; max-width: 42%; box-shadow: 0 0.8em 2.4em rgba(0, 20, 50, 0.35); }
+/* The strip slides out of a slot, then keeps floating a little */
+.done__out { position: relative; flex: none; overflow: hidden; padding: 1.2em 1em 1.6em; }
+.done__out::before { content: ''; position: absolute; z-index: 1; left: 0; right: 0; top: 0; height: 1.2em; border-radius: 0.6em; background: #001f3d; }
+.done__img { display: block; max-height: 78vh; max-width: 40vw; box-shadow: 0 0.4em 1em rgba(0, 20, 50, 0.35); animation: print-out 6s linear both, print-float 2.4s ease-in-out 6s infinite alternate; }
+.done__out.is-still .done__img { animation: none; }
+@keyframes print-out { from { transform: translateY(-101%); } to { transform: none; } }
+@keyframes print-float { from { transform: none; } to { transform: translateY(-3%); } }
 .done__text { display: flex; flex-direction: column; gap: 1.3em; align-items: flex-start; max-width: 36em; }
 .done__text .ks__title { font-size: 3.6em; overflow-wrap: anywhere; }
 .done__status { margin: 0; display: flex; align-items: center; gap: 0.6em; font-size: 1.2em; font-weight: 600; }
@@ -173,5 +179,5 @@
   .ks__thumbs { flex-direction: row; width: auto; }
   .ks__thumb { flex: 1; height: 4em; }
   .ks--done { flex-direction: column; gap: 1.6em; justify-content: safe center; overflow-y: auto; }
-  .done__img { max-height: 40%; max-width: 80%; }
+  .done__img { max-height: 36vh; max-width: 80vw; }
 }

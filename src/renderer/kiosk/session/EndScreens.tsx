@@ -158,7 +158,10 @@ export function DoneScreen({
   }, [printing, sessionId]);
   return (
     <div className="ks ks--done">
-      <img className="done__img" src={previewUrl} alt="Your print" draggable={false} />
+      {/* A decoration, not printer progress: the words beside it say where the print really is. */}
+      <div className={`done__out ${state === 'failed' ? 'is-still' : ''}`}>
+        <img className="done__img" src={previewUrl} alt="Your print" draggable={false} />
+      </div>
       <div className="done__text">
         <h1 className="ks__title">
           {event ? 'Thank you' : 'Salamat'}
