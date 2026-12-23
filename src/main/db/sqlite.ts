@@ -17,7 +17,10 @@ export class Db {
     this.raw.exec('PRAGMA foreign_keys = ON;');
     if (filename !== ':memory:') {
       this.raw.exec('PRAGMA journal_mode = WAL;');
-      this.raw.exec('PRAGMA synchronous = NORMAL;');
+      // FULL: a saved photo or sale survives a power cut (NORMAL may roll back the last commits). fullfsync makes macOS
+      // flush the drive's own cache too; other systems ignore it.
+      this.raw.exec('PRAGMA synchronous = FULL;');
+      this.raw.exec('PRAGMA fullfsync = ON;');
     }
     this.raw.exec('PRAGMA busy_timeout = 5000;');
   }

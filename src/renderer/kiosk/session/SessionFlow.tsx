@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { KioskConfig } from '@shared/schemas/booth';
-import type { Customization, KioskProduct, KioskTemplate, StartedSession } from '@shared/schemas/session';
+import type { Customization, KioskProduct, KioskTemplate, ResumedSession, StartedSession } from '@shared/schemas/session';
 import { formatPeso } from '@shared/util/money';
 import { PHOTO_FILTER_LABEL, type PhotoFilter } from '@shared/schemas/template';
 import { Icon } from '../../design-system/Icon';
 import { api, ApiError } from '../../lib/api';
+import { useCameraWatch } from './useCameraWatch';
 import {
   applyFilter,
   cameraErrorMessage,
@@ -12,6 +13,7 @@ import {
   canvasToPngBase64,
   captureFrame,
   openCamera,
+  reopenCamera,
   stopStream,
   streamInfo
 } from '../../camera/camera';
@@ -39,7 +41,7 @@ type Step =
   | { kind: 'review' }
   | { kind: 'saving' }
   | { kind: 'done'; shortCode: string; previewUrl: string; printing: boolean; delivery: KioskDelivery | null; clip: boolean }
-  | { kind: 'problem'; title: string; body: string };
+  | { kind: 'problem'; title: string; body: string; retry: boolean };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -123,6 +125,37 @@ function spotAt(layout: TemplateLayout, x: number, y: number): number | null {
   return null;
 }
 
+/** Reads a saved photo back into a canvas, at full size. Not cached: guest photos must not stay in memory. */
+function photoFromUrl(url: string): Promise<HTMLCanvasElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      c.getContext('2d')!.drawImage(img, 0, 0);
+      resolve(c);
+    };
+    img.onerror = () => reject(new Error('Could not read the saved photo'));
+    img.src = url;
+  });
+}
+
+/** A guest's own design from the app: same photo slots, their background, frames and text. Name, message, date and
+ *  color belong to the original artwork, so they are not offered. */
+function withOwnDesign(s: StartedSession, own: Customization['own']): StartedSession {
+  if (!own) return s;
+  return {
+    ...s,
+    template: {
+      ...s.template,
+      layout: applyOwnDesign(s.template.layout, own),
+      permissions: { ...s.template.permissions, customerName: 'hidden', personalMessage: 'hidden', date: 'hidden', colors: 'locked' }
+    }
+  };
+}
+
 /** Scales a capture down for the on-screen preview (full-size photos are used for the print). */
 function previewCopy(src: HTMLCanvasElement, maxSide = 900): HTMLCanvasElement {
   const k = Math.min(1, maxSide / Math.max(src.width, src.height));
@@ -142,13 +175,16 @@ export function SessionFlow({
   config,
   onExit,
   keepAlive,
-  pass = null
+  pass = null,
+  resumeId = null
 }: {
   config: KioskConfig;
   onExit: () => void;
   keepAlive: () => void;
   /** A Session Pass design from the customer app: its template starts right away, pre-filled. */
   pass?: KioskPass | null;
+  /** An interrupted session to continue instead of starting a new one. */
+  resumeId?: string | null;
 }) {
   const [step, setStep] = useState<Step>({ kind: 'choose' });
   const [products, setProducts] = useState<KioskProduct[] | null>(null);
@@ -179,10 +215,13 @@ export function SessionFlow({
   const passTemplate = useRef<KioskTemplate | null>(null);
   const productRef = useRef<KioskProduct | null>(null);
   const live = useRef<{ sessionId: string | null; done: boolean }>({ sessionId: null, done: false });
+  /** Set while the booth itself has a problem (camera gone, saving failed): leaving then keeps the photos. */
+  const keepPhotos = useRef(false);
   const clipFrames = useRef<HTMLCanvasElement[] | null>(null);
   const theme = { ['--k-primary' as string]: config.primaryColor, ['--k-accent' as string]: config.accentColor } as CSSProperties;
 
-  // Leaving mid-session (back button, inactivity, staff exit) abandons it, which deletes its photos.
+  // Leaving mid-session (back button, inactivity) abandons it, which deletes its photos. After a booth problem the
+  // photos are kept instead, so the session can be continued from the welcome screen.
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -190,7 +229,7 @@ export function SessionFlow({
       stopStream(stream.current);
       stream.current = null;
       const l = live.current;
-      if (l.sessionId && !l.done) void api('kiosk:abandonSession', { sessionId: l.sessionId }).catch(() => {});
+      if (l.sessionId && !l.done && !keepPhotos.current) void api('kiosk:abandonSession', { sessionId: l.sessionId }).catch(() => {});
     };
   }, []);
 
@@ -200,7 +239,67 @@ export function SessionFlow({
     const l = live.current;
     if (l.sessionId && !l.done) void api('kiosk:abandonSession', { sessionId: l.sessionId }).catch(() => {});
     live.current = { sessionId: null, done: false };
-    setStep({ kind: 'problem', title, body });
+    setStep({ kind: 'problem', title, body, retry: false });
+  }, []);
+  /** Saving failed, but the photos taken so far are safe: offer to go on from there. */
+  const savingProblem = (title: string, body: string) => {
+    keepPhotos.current = true;
+    setStep({ kind: 'problem', title, body, retry: true });
+  };
+
+  /* ---------- Camera: opened once, watched, and opened again when it comes back ---------- */
+  const cameraLabel = useRef('');
+  const openFirst = useCallback(async () => {
+    try {
+      const s = await openCamera(cfg.current.camera);
+      if (!alive.current) return stopStream(s);
+      stream.current = s;
+      const i = streamInfo(s);
+      cameraLabel.current = i.label;
+      void api('kiosk:reportCamera', { ok: true, label: i.label, width: i.width, height: i.height, error: '' }).catch(() => {});
+    } catch (e) {
+      void api('kiosk:reportCamera', { ok: false, label: '', width: 0, height: 0, error: cameraErrorMessage(e) }).catch(() => {});
+    }
+  }, []);
+  const cameraOn = step.kind === 'ready' || step.kind === 'shooting';
+  const { lost: cameraLost, whenReady } = useCameraWatch({
+    active: cameraOn,
+    video,
+    stream,
+    reopen: async () => {
+      const c = cfg.current.camera;
+      // Before the camera ever worked in this session, any allowed camera will do; after that only the same one.
+      const s = cameraLabel.current ? await reopenCamera(c, cameraLabel.current) : await openCamera(c);
+      const i = streamInfo(s);
+      cameraLabel.current = i.label;
+      void api('kiosk:reportCamera', { ok: true, label: i.label, width: i.width, height: i.height, error: '' }).catch(() => {});
+      return s;
+    },
+    onLost: () => {
+      keepPhotos.current = true;
+      void api('kiosk:reportCamera', { ok: false, label: cameraLabel.current, width: 0, height: 0, error: 'The camera stopped during a session. The booth is trying to reconnect.' }).catch(() => {});
+    },
+    onBack: () => {
+      keepPhotos.current = false;
+      keepAlive();
+    }
+  });
+
+  /** Artwork and stickers of a session, loaded together before its first screen. */
+  const prepare = useCallback(async (started: StartedSession) => {
+    const [imgs, stickerSet] = await Promise.all([
+      loadLayoutImages(started.template.layout, started.template.assetUrls),
+      loadStickerImages(cfg.current.stickerPacks.flatMap((pk) => pk.stickers)),
+      ensureFonts(started.template.layout)
+    ]);
+    if (!alive.current) return false;
+    setImages(imgs);
+    setStickerImgs(stickerSet);
+    setSelected(null);
+    setPickedSpot(null);
+    setPickedShot(null);
+    setSession(started);
+    return true;
   }, []);
 
   /* ---------- Start: pick a design, open the camera ---------- */
@@ -215,48 +314,13 @@ export function SessionFlow({
         return;
       }
       live.current = { sessionId: started.sessionId, done: false };
-      const own = pass && pass.design.templateId === started.template.id ? pass.design.own : null;
-      if (own) {
-        // The guest made their own design in the app: same photo slots, their background, frames and text.
-        // Name, message, date and color belong to the original artwork, so they are not offered.
-        const perms = started.template.permissions;
-        started = {
-          ...started,
-          template: {
-            ...started.template,
-            layout: applyOwnDesign(started.template.layout, own),
-            permissions: { ...perms, customerName: 'hidden', personalMessage: 'hidden', date: 'hidden', colors: 'locked' }
-          }
-        };
-      }
-      try {
-        const s = await openCamera(cfg.current.camera);
-        if (!alive.current) return stopStream(s);
-        stream.current = s;
-        const i = streamInfo(s);
-        void api('kiosk:reportCamera', { ok: true, label: i.label, width: i.width, height: i.height, error: '' }).catch(() => {});
-      } catch (e) {
-        const msg = cameraErrorMessage(e);
-        void api('kiosk:reportCamera', { ok: false, label: '', width: 0, height: 0, error: msg }).catch(() => {});
-        problem('The camera is not available', 'Please ask our staff for help.');
-        return;
-      }
-      const [imgs, stickerSet] = await Promise.all([
-        loadLayoutImages(started.template.layout, started.template.assetUrls),
-        loadStickerImages(cfg.current.stickerPacks.flatMap((pk) => pk.stickers)),
-        ensureFonts(started.template.layout)
-      ]);
-      if (!alive.current) return;
+      started = withOwnDesign(started, pass && pass.design.templateId === started.template.id ? pass.design.own : null);
+      await openFirst();
+      if (!alive.current || !(await prepare(started))) return;
       const p = started.template.permissions;
-      setImages(imgs);
-      setStickerImgs(stickerSet);
-      setSelected(null);
       sessionDate.current = new Date();
-      setSession(started);
       setPhotos(new Map());
       setRetakesUsed(0);
-      setPickedSpot(null);
-      setPickedShot(null);
       const fresh: Customization = {
         customerName: '',
         personalMessage: '',
@@ -270,8 +334,45 @@ export function SessionFlow({
       setCustom(pass && pass.design.templateId === started.template.id ? fromPass(pass, fresh, p, cfg.current) : fresh);
       setStep({ kind: 'ready' });
     },
-    [problem]
+    [problem, openFirst, prepare]
   );
+
+  /** Continues an interrupted session: same design, the saved photos and what the guest had chosen. */
+  const resume = useCallback(
+    async (id: string) => {
+      setStep({ kind: 'loading', text: 'Getting your photos back…' });
+      let r: ResumedSession;
+      let saved: Map<number, HTMLCanvasElement>;
+      try {
+        r = await api('kiosk:resumeSession', { sessionId: id });
+        saved = new Map(await Promise.all(r.photos.map(async (f) => [f.number, await photoFromUrl(f.url)] as const)));
+      } catch (e) {
+        problem('Your photos could not be opened', e instanceof ApiError ? e.message : 'Please ask our staff for help.');
+        return;
+      }
+      if (!alive.current) return;
+      live.current = { sessionId: r.session.sessionId, done: false };
+      const started = withOwnDesign(r.session, r.customization?.own ?? null);
+      const allTaken = saved.size >= shotCount(started);
+      if (!allTaken) await openFirst();
+      if (!alive.current || !(await prepare(started))) return;
+      sessionDate.current = new Date(r.startedAt);
+      if (r.customization) setCustom(r.customization);
+      setPhotos(saved);
+      setRetakesUsed(r.retakesUsed);
+      setStep({ kind: allTaken ? 'review' : 'ready' });
+    },
+    [problem, openFirst, prepare]
+  );
+
+  // Save the guest's choices shortly after each change, so a restart brings them back.
+  const sessionId = session?.sessionId ?? null;
+  const deciding = step.kind === 'ready' || step.kind === 'shooting' || step.kind === 'review';
+  useEffect(() => {
+    if (!sessionId || !deciding) return;
+    const t = setTimeout(() => void api('kiosk:saveProgress', { sessionId, customization: custom }).catch(() => {}), 400);
+    return () => clearTimeout(t);
+  }, [sessionId, deciding, custom]);
 
   /** Loads the designs for the chosen product (or all designs when the booth sells no products). */
   const chooseProduct = useCallback(
@@ -295,6 +396,7 @@ export function SessionFlow({
   );
 
   useEffect(() => {
+    if (resumeId) return void resume(resumeId);
     void api('kiosk:products')
       .then(async (all) => {
         if (!alive.current) return;
@@ -322,7 +424,7 @@ export function SessionFlow({
         else setStep({ kind: 'product' });
       })
       .catch(() => problem('The booth is taking a short break', 'Please ask our staff for help.'));
-  }, [chooseProduct, problem, pass, begin]);
+  }, [chooseProduct, problem, pass, begin, resumeId, resume]);
 
   const pickPassProduct = (pr: KioskProduct) => {
     productRef.current = pr;
@@ -344,27 +446,37 @@ export function SessionFlow({
   });
 
   /* ---------- Capture ---------- */
-  const waitForVideo = async () => {
-    for (let i = 0; i < 50 && video.current && (video.current.readyState < 2 || !video.current.videoWidth); i++) await sleep(100);
-  };
-
   /** `indices`: photo numbers to take (1 = first photo). */
   const shoot = async (indices: number[], isRetake: boolean) => {
     if (!session) return;
-    setStep({ kind: 'shooting' });
+    keepPhotos.current = false;
     const total = shotCount(session);
-    await waitForVideo();
+    if (!stream.current) {
+      // The camera is off, e.g. for a retake after a restart.
+      setStep({ kind: 'loading', text: 'Getting the camera ready…' });
+      await openFirst();
+      if (!alive.current) return;
+    }
+    setStep({ kind: 'shooting' });
+    await sleep(0); // let the camera screen appear
     for (let k = 0; k < indices.length; k++) {
       const idx = indices[k]!;
       setShotLabel(isRetake ? 'Retake' : `Photo ${idx} of ${total}`);
+      // If the camera drops out during the countdown, wait for it and count down again for the same photo.
       for (let n = session.config.countdownSeconds; n > 0; n--) {
+        if (await whenReady(() => setCount(null))) n = session.config.countdownSeconds;
+        if (!alive.current) return;
         setCount(n);
         keepAlive();
         await sleep(1000);
         if (!alive.current) return;
       }
       setCount(null);
-      if (!video.current) return;
+      if (await whenReady()) {
+        k--;
+        continue;
+      }
+      if (!alive.current || !video.current) return;
       const frame = captureFrame(video.current);
       setFlash(true);
       setTimeout(() => setFlash(false), 220);
@@ -372,7 +484,7 @@ export function SessionFlow({
         const r = await api('kiosk:savePhoto', { sessionId: session.sessionId, captureIndex: idx, data: await canvasToJpegBase64(frame) });
         setRetakesUsed(r.retakesUsed);
       } catch (e) {
-        problem('Your photo could not be saved', e instanceof ApiError ? e.message : 'Please ask our staff for help.');
+        savingProblem('This photo could not be saved', e instanceof ApiError ? e.message : 'The photos before it are safe. Please try again, or ask our staff for help.');
         return;
       }
       setPhotos((m) => new Map(m).set(idx, frame));
@@ -390,7 +502,7 @@ export function SessionFlow({
         setBetween(null);
       }
     }
-    if (!isRetake && cfg.current.movingClip && !clipFrames.current) {
+    if (!isRetake && cfg.current.movingClip && !clipFrames.current && !(await whenReady())) {
       await recordClip();
       if (!alive.current) return;
     }
@@ -553,10 +665,11 @@ export function SessionFlow({
       }
       const r = await api('kiosk:completeSession', { sessionId: session.sessionId, customization: { ...custom, arrangement }, finalPng: await canvasToPngBase64(canvas), shareJpeg, clipGif });
       live.current.done = true;
+      keepPhotos.current = false;
       clipFrames.current = null;
       setStep({ kind: 'done', printing: r.printing, delivery: r.delivery, shortCode: r.shortCode, previewUrl: previewCopy(canvas, 1400).toDataURL('image/jpeg', 0.9), clip: !!clipGif });
     } catch (e) {
-      problem('Your print could not be saved', e instanceof ApiError ? e.message : 'Please ask our staff for help.');
+      savingProblem('Your print could not be saved', e instanceof ApiError ? e.message : 'Your photos are safe. Please try again, or ask our staff for help.');
     }
   };
 
@@ -580,6 +693,14 @@ export function SessionFlow({
       {between !== null && <div className="cam__between">Next photo in {between}</div>}
       {justTaken && <img className="cam__taken" src={justTaken} alt="Photo just taken" />}
       {flash && <div className="cam__flash" />}
+      {cameraLost && (
+        <div className="cam__lost" role="alert">
+          <div className="kspinner" />
+          <h2>The camera is taking a moment</h2>
+          <p>{photos.size > 0 ? `Your ${photos.size === 1 ? 'photo is' : `${photos.size} photos are`} safe. We continue as soon as the camera is back.` : 'We start as soon as the camera is ready.'}</p>
+          <p className="cam__lost-staff">If this takes long, please call our staff.</p>
+        </div>
+      )}
     </div>
   );
 
@@ -671,7 +792,19 @@ export function SessionFlow({
           </div>
           <h2 className="ks__h2">{step.title}</h2>
           <p className="ks__body">{step.body}</p>
-          <button type="button" className="kbtn kbtn--primary" onClick={onExit}>
+          {step.retry && (
+            <button
+              type="button"
+              className="kbtn kbtn--primary"
+              onClick={() => {
+                keepPhotos.current = false;
+                setStep({ kind: session && photos.size >= shotCount(session) ? 'review' : 'ready' });
+              }}
+            >
+              <Icon name="restore" size={30} /> Try again
+            </button>
+          )}
+          <button type="button" className={`kbtn ${step.retry ? 'kbtn--secondary' : 'kbtn--primary'}`} onClick={onExit}>
             <Icon name="back" size={30} /> Back to start
           </button>
         </div>
@@ -683,13 +816,15 @@ export function SessionFlow({
   const order = session.template.captureOrder;
   const shots = Array.from({ length: shotCount(session) }, (_, i) => i + 1);
   const extra = shots.length > order.length;
+  const remaining = shots.filter((i) => !photos.has(i));
+  const continuing = photos.size > 0;
 
   if (step.kind === 'ready' || step.kind === 'shooting') {
     return (
       <div className="ks ks--camera" style={theme}>
         {cameraView}
         <div className="ks__overlay-top">
-          {step.kind === 'ready' ? <span className="pill">{shots.length} photos{config.movingClip ? ' + a moving clip' : ''} · get ready!{extra ? ' You pick the best ones after.' : ''}</span> : <span className="pill">{shotLabel}</span>}
+          {step.kind === 'ready' ? <span className="pill">{continuing ? `Your first ${photos.size === 1 ? 'photo is' : `${photos.size} photos are`} safe · ${remaining.length} to go` : <>{shots.length} photos{config.movingClip ? ' + a moving clip' : ''} · get ready!{extra ? ' You pick the best ones after.' : ''}</>}</span> : <span className="pill">{shotLabel}</span>}
         </div>
         <div className="ks__thumbs" aria-label="Photos taken">
           {shots.map((i) => (
@@ -699,7 +834,7 @@ export function SessionFlow({
           ))}
         </div>
         {step.kind === 'ready' && (
-          <div className="ks__overlay-bottom">
+          <div className={`ks__overlay-bottom${cameraLost ? ' is-waiting' : ''}`}>
             <button
               type="button"
               className="ks__back ks__back--light"
@@ -708,8 +843,8 @@ export function SessionFlow({
             >
               <Icon name="back" size={34} />
             </button>
-            <button type="button" className="kbtn kbtn--primary kbtn--huge" onClick={() => void shoot(shots, false)}>
-              <Icon name="camera" size={36} /> Start
+            <button type="button" className="kbtn kbtn--primary kbtn--huge" disabled={cameraLost} onClick={() => void shoot(remaining, false)}>
+              <Icon name="camera" size={36} /> {continuing ? 'Continue' : 'Start'}
             </button>
           </div>
         )}
@@ -718,7 +853,12 @@ export function SessionFlow({
   }
 
   function cancelReady() {
-    // Back from the "ready" screen: cancel this session (no photos yet) and choose again or leave.
+    // Back from the "ready" screen. With photos already taken (a continued session), keep them and leave.
+    if (photos.size > 0) {
+      keepPhotos.current = true;
+      return onExit();
+    }
+    // No photos yet: cancel this session and choose again or leave.
     const l = live.current;
     if (l.sessionId) void api('kiosk:abandonSession', { sessionId: l.sessionId }).catch(() => {});
     live.current = { sessionId: null, done: false };

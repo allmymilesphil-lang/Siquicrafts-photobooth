@@ -20,6 +20,9 @@ function harness() {
     closeKiosk: () => (kioskClosed = true),
     pickImageFile: async () => picked,
     pickImageFiles: async () => (picked ? [picked] : []),
+    pickFolder: async () => null,
+    onBattery: () => false,
+    restart: () => {},
     pickTemplateFile: async () => picked,
     saveFile: async (name, _f, data) => {
       saved.push({ name, data });

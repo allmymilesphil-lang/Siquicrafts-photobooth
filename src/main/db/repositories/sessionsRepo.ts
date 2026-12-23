@@ -32,6 +32,9 @@ export interface SessionRow {
   sale_synced_version?: number;
   sale_attempts?: number;
   sale_error?: string | null;
+  /** What the guest has chosen so far, saved while they decide (migration 018). */
+  progress_json?: string | null;
+  last_activity_at?: string | null;
   /** Joined columns */
   event_name?: string | null;
   template_name?: string | null;
@@ -85,9 +88,9 @@ export class SessionsRepo {
   }): void {
     this.db.run(
       `INSERT INTO sessions (id, short_code, booth_id, mode, event_id, location_name, status, session_config_json, started_at,
-         template_id, template_version_id, photo_count, product_id, price_centavos, pass_token_hash)
-       VALUES (?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [r.id, r.shortCode, r.boothId, r.mode, r.eventId, r.locationName, r.configJson, r.at, r.templateId, r.templateVersionId, r.photoCount, r.productId, r.priceCentavos, r.passTokenHash ?? null]
+         template_id, template_version_id, photo_count, product_id, price_centavos, pass_token_hash, last_activity_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [r.id, r.shortCode, r.boothId, r.mode, r.eventId, r.locationName, r.configJson, r.at, r.templateId, r.templateVersionId, r.photoCount, r.productId, r.priceCentavos, r.passTokenHash ?? null, r.at]
     );
   }
 
@@ -128,7 +131,7 @@ export class SessionsRepo {
 
   complete(id: string, customizationJson: string, at: string): void {
     this.db.run(
-      `UPDATE sessions SET status = 'completed', completed_at = ?, customization_json = ?,
+      `UPDATE sessions SET status = 'completed', completed_at = ?, customization_json = ?, progress_json = NULL,
          sale_version = sale_version + CASE WHEN is_demo = 0 THEN 1 ELSE 0 END, sale_next_attempt_at = NULL, sale_attempts = 0
        WHERE id = ?`,
       [at, customizationJson, id]
@@ -190,7 +193,7 @@ export class SessionsRepo {
   }
 
   markPhotosDeleted(id: string, at: string): void {
-    this.db.run('UPDATE sessions SET photos_deleted_at = ? WHERE id = ?', [at, id]);
+    this.db.run('UPDATE sessions SET photos_deleted_at = ?, progress_json = NULL WHERE id = ?', [at, id]);
   }
 
   /* ---- files ---- */
@@ -233,8 +236,26 @@ export class SessionsRepo {
       .map((r) => r.id);
   }
 
-  /** Sessions left in progress (app closed or crashed mid-session) since before the cutoff. */
+  saveProgress(id: string, json: string, at: string): void {
+    this.db.run('UPDATE sessions SET progress_json = ?, last_activity_at = ? WHERE id = ?', [json, at, id]);
+  }
+
+  touch(id: string, at: string): void {
+    this.db.run('UPDATE sessions SET last_activity_at = ? WHERE id = ?', [at, id]);
+  }
+
+  /** The latest unfinished session with at least one photo, active since the cutoff, for the mode the booth is in. */
+  interrupted(mode: 'tourist' | 'event', eventId: string | null, since: string): SessionRow | undefined {
+    return this.db.get<SessionRow>(
+      `${SELECT} WHERE s.status = 'in_progress' AND s.mode = ? AND s.event_id IS ? AND s.last_activity_at >= ?
+         AND EXISTS (SELECT 1 FROM session_files f WHERE f.session_id = s.id AND f.kind = 'original')
+       ORDER BY s.last_activity_at DESC LIMIT 1`,
+      [mode, eventId, since]
+    );
+  }
+
+  /** Unfinished sessions nobody has touched since the cutoff. */
   staleInProgress(cutoff: string): string[] {
-    return this.db.all<{ id: string }>("SELECT id FROM sessions WHERE status = 'in_progress' AND started_at < ?", [cutoff]).map((r) => r.id);
+    return this.db.all<{ id: string }>("SELECT id FROM sessions WHERE status = 'in_progress' AND COALESCE(last_activity_at, started_at) < ?", [cutoff]).map((r) => r.id);
   }
 }

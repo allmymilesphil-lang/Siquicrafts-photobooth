@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import type { SettingsMap, SettingsSection } from '@shared/schemas/settings';
 import { ADMIN_ROLES, type AdminRole } from '@shared/schemas/auth';
@@ -23,6 +23,7 @@ import {
 import { api, ApiError, useApi } from '../../lib/api';
 import { useAuth, useCan } from '../auth';
 import { PageHeader } from '../AdminLayout';
+import { BackupCard } from './BackupCard';
 import { DeliveryEditor, RetentionEditor, SessionConfigEditor } from './SessionConfigEditor';
 import { WelcomePreview } from '../../kiosk/WelcomeScreen';
 
@@ -85,7 +86,8 @@ function SaveRow({ s, disabled }: { s: { save: () => Promise<void>; saving: bool
 }
 
 export function SettingsPage() {
-  const [tab, setTab] = useState<Tab>('business');
+  const [query] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(TABS.find((t) => t.value === query.get('tab'))?.value ?? 'business');
   const all = useApi('settings:getAll');
   const canEdit = useCan('settings.manage');
   if (all.error) return <Alert tone="error">{all.error.message}</Alert>;
@@ -183,7 +185,7 @@ function KioskTab({ all }: { all: SettingsMap }) {
       <Card title="Customer screen behavior">
         <div className="stack">
           <div className="form-grid form-grid--3">
-            <NumberField label="Return to welcome after no touch" value={k.inactivityTimeoutSeconds} onValue={(n) => set({ inactivityTimeoutSeconds: n })} min={15} max={600} suffix="seconds" error={s.errors.inactivityTimeoutSeconds} />
+            <NumberField label="Ask “Are you still there?” after no touch" value={k.inactivityTimeoutSeconds} onValue={(n) => set({ inactivityTimeoutSeconds: n })} min={15} max={600} suffix="seconds" error={s.errors.inactivityTimeoutSeconds} />
             <NumberField label="Thank-you screen time" value={k.thankYouSeconds} onValue={(n) => set({ thankYouSeconds: n })} min={3} max={60} suffix="seconds" error={s.errors.thankYouSeconds} />
           </div>
           <div className="toggle-list">
@@ -336,6 +338,7 @@ function StorageTab({ all }: { all: SettingsMap }) {
           </Button>
         </div>
       </Card>
+      <BackupCard />
       <Card title="Cloud synchronization">
         <div className="stack">
           <p className="page-sub">

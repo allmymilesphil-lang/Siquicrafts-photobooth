@@ -68,6 +68,23 @@ export const completeSessionSchema = z.object({
   clipGif: base64.nullable().default(null)
 });
 
+export const saveProgressSchema = z.object({ sessionId: idSchema, customization: customizationSchema });
+
+/** An unfinished session the booth can continue. Says nothing about the guest and shows no photo. */
+export interface InterruptedSession {
+  sessionId: string;
+  photosTaken: number;
+  photosTotal: number;
+}
+
+export interface ResumedSession {
+  session: StartedSession;
+  startedAt: string;
+  photos: Array<{ number: number; url: string }>;
+  customization: Customization | null;
+  retakesUsed: number;
+}
+
 export const reportCameraSchema = z.object({
   ok: z.boolean(),
   label: z.string().max(200).default(''),

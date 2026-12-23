@@ -127,3 +127,14 @@ a.btn { text-decoration: none; }
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .branding { grid-template-columns: 1fr; }
 }
+
+/* Ready check (Launch page) */
+.ready { list-style: none; margin: 0; padding: 0; }
+.ready__row { display: grid; grid-template-columns: 124px minmax(0, 1fr) auto; align-items: center; gap: var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--color-border); }
+.ready__row:first-child { border-top: 0; }
+.ready__row > .badge { justify-self: start; }
+.ready__row strong { display: block; }
+.ready__row span:not(.badge) { font-size: var(--text-sm); color: var(--color-text-muted); }
+.ready__photo { height: 72px; border-radius: var(--radius-sm); }
+.ready__paper { display: flex; gap: var(--space-2); align-items: center; }
+.ready__paper .input { width: 92px; }
