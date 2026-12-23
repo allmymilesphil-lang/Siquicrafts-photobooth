@@ -23,6 +23,8 @@ export interface ShellDeps {
   displays: () => DisplayInfo[];
   cameraAccess: () => DevicesInfo['cameraAccess'];
   requestCameraAccess: () => Promise<boolean>;
+  directTouch: () => DevicesInfo['directTouch'];
+  openTouchPermission: () => void;
 }
 
 /** Maps every IPC channel to a service call. Business rules live in services, not here. */
@@ -41,6 +43,7 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
       cameraAccess: shell.cameraAccess(),
       camera: c.devices.cameraStatus(),
       displays,
+      directTouch: shell.directTouch(),
       kioskTarget: chooseKioskDisplay(displays, c.settings.get('hardware').kioskDisplay)
     };
   };
@@ -165,6 +168,7 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
       await shell.requestCameraAccess();
       return devicesInfo();
     },
+    'devices:openTouchPermission': () => (shell.openTouchPermission(), { ok: true as const }),
     'devices:save': (i: In<'devices:save'>) => changed(c.settings.update('hardware', i, actor())),
     'devices:reportCamera': (i: In<'devices:reportCamera'>) => (c.devices.reportCamera(i, 'admin'), { ok: true as const }),
 

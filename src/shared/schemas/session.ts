@@ -275,11 +275,16 @@ export interface DisplayInfo {
   touch: 'available' | 'unavailable' | 'unknown';
 }
 
+/** The booth reading the touchscreen itself: 'working' means the touchscreen was found and is held by the booth. */
+export type TouchStatus = 'off' | 'not-built' | 'no-permission' | 'not-found' | 'busy' | 'working';
+
 export interface DevicesInfo {
   platform: string;
   cameraAccess: 'granted' | 'denied' | 'restricted' | 'not-determined' | 'not-required';
   camera: CameraStatus;
   displays: DisplayInfo[];
+  /** Mac only. It runs while the booth screen is open. */
+  directTouch: { supported: boolean; status: TouchStatus };
   /** The display the kiosk will open on with current settings, and why. */
   kioskTarget: { displayId: number; reason: string };
 }

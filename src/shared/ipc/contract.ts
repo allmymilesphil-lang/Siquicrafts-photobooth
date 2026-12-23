@@ -189,6 +189,7 @@ export const IPC = {
   // Devices: webcam and booth screen (Phase 3). Printers arrive in Phase 4.
   'devices:info': ch<DevicesInfo>()(none, 'admin', 'booth.view'),
   'devices:requestCameraAccess': ch<DevicesInfo>()(none, 'admin', 'devices.manage'),
+  'devices:openTouchPermission': ch<{ ok: true }>()(none, 'admin', 'devices.manage'),
   'devices:save': ch<SettingsMap['hardware']>()(hardwareSettingsSchema, 'admin', 'devices.manage'),
   'devices:reportCamera': ch<{ ok: true }>()(reportCameraSchema, 'admin', 'booth.view'),
 

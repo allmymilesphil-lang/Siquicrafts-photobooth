@@ -47,6 +47,21 @@ if (onMac) {
   }
 }
 
+// The small program that reads the touchscreen, so guests can tap while staff use the mouse. Needs Apple's free command
+// line tools (they come with git on a Mac). Without it the booth works as before and Devices says it is not installed.
+const extraResource = [];
+if (onMac) {
+  step('Building the touchscreen reader');
+  const reader = join(root, 'out', 'touch-reader');
+  mkdirSync(join(root, 'out'), { recursive: true });
+  try {
+    execFileSync('xcrun', ['clang', '-O2', '-Wall', '-mmacosx-version-min=12.0', join(root, 'native', 'touch-reader.c'), '-framework', 'IOKit', '-framework', 'CoreFoundation', '-o', reader], { stdio: 'inherit' });
+    extraResource.push(reader);
+  } catch {
+    console.log('  Could not build it. Everything else works; run "xcode-select --install" and try again to add it.');
+  }
+}
+
 step(`Packaging the app (${arch})`);
 const electronVersion = JSON.parse(readFileSync(join(root, 'node_modules', 'electron', 'package.json'), 'utf8')).version;
 const keep = (p) => p === '' || p === '/package.json' || p === '/dist' || p.startsWith('/dist/');
@@ -63,6 +78,7 @@ const [out] = await packager({
   appCategoryType: 'public.app-category.photography',
   icon,
   asar: true,
+  extraResource,
   prune: false, // everything the app needs is bundled into dist/
   ignore: (p) => !keep(p),
   extendInfo: {

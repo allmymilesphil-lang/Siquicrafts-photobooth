@@ -11,6 +11,7 @@ import { createHandlers } from './ipc/handlers';
 import { dispatch, type WindowRole } from './ipc/router';
 import type { DevicesInfo, DisplayInfo } from '@shared/schemas/session';
 import { chooseAdminDisplay, chooseKioskDisplay } from './services/deviceService';
+import { DirectTouch } from './touch/directTouch';
 import type { PrintBackend } from './services/printService';
 import type { SheetSpec, SystemPrinter } from '@shared/schemas/printing';
 import { sheetHtml } from './printing/sheet';
@@ -337,7 +338,13 @@ function closeKiosk() {
   kioskWindow?.close();
 }
 
+/** Reads the touchscreen for the booth window. Built by scripts/package-mac.mjs; tests use a stand-in that prints touches. */
+const touchReader = process.env.SQC_E2E_TOUCH_READER ?? (app.isPackaged ? join(process.resourcesPath, 'touch-reader') : join(__dirname, '../../out/touch-reader'));
+const touchSupported = process.platform === 'darwin' || !!process.env.SQC_E2E_TOUCH_READER;
+const directTouch = new DirectTouch(touchReader, () => notifyStateChanged());
+
 function notifyStateChanged() {
+  directTouch.use(touchSupported && kioskWindow && container.settings.get('hardware').directTouch ? kioskWindow.webContents : null);
   for (const w of [adminWindow, kioskWindow]) w?.webContents.send('sqc:state-changed');
   applyOpenAtLogin();
 }
@@ -417,6 +424,8 @@ app.whenReady().then(async () => {
   });
 
   const handlers = createHandlers(container, {
+    directTouch: () => ({ supported: touchSupported, status: directTouch.status }),
+    openTouchPermission: () => void shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent'),
     launchKiosk,
     closeKiosk,
     notifyStateChanged,
@@ -504,4 +513,7 @@ app.on('before-quit', () => {
   if (!quitting) container?.repos.boothState.remove(KIOSK_OPEN);
   quitting = true;
 });
-app.on('will-quit', () => container?.db.close());
+app.on('will-quit', () => {
+  directTouch.use(null);
+  container?.db.close();
+});
