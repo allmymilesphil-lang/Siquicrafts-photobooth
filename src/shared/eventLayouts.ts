@@ -1,3 +1,5 @@
+import type { TemplateLayout } from './schemas/template';
+
 /**
  * Event Photo Booth layouts: only where the photos go and where the event's details go. No artwork, colors or words,
  * so one background or theme can be used with any of them. Boxes are [x, y, w, h] in pixels of the 300 dpi canvas.
@@ -75,4 +77,25 @@ export function fitEventBox(group: EventLayoutGroup, box: Box, W: number, H: num
   const [x, w] = axis(box[0], box[0] + box[2], cw, W);
   const [y, h] = axis(box[1], box[1] + box[3], ch, H);
   return [x, y, w, h];
+}
+
+/** The event layout a design was made from, recognized by its photo spots. Null for other designs. */
+export function layoutIdOf(design: Pick<TemplateLayout, 'widthPx' | 'heightPx' | 'layers'>): string | null {
+  const boxes = (list: Box[], w: number, h: number) =>
+    list
+      .map(([x, y, bw, bh]) => [x / w, y / h, bw / w, bh / h])
+      .sort((a, b) => a[1]! - b[1]! || a[0]! - b[0]!);
+  const used = boxes(
+    design.layers.flatMap((l): Box[] => (l.type === 'photo' ? [[l.x, l.y, l.w, l.h]] : [])),
+    design.widthPx,
+    design.heightPx
+  );
+  const landscape = design.widthPx > design.heightPx;
+  const match = EVENT_LAYOUTS.find((l) => {
+    const [w, h] = EVENT_LAYOUT_GROUPS[l.group].canvas;
+    if (w > h !== landscape || l.photos.length !== used.length) return false;
+    if (Math.abs(w / h - design.widthPx / design.heightPx) > 0.02) return false;
+    return boxes(l.photos, w, h).every((b, i) => b.every((n, k) => Math.abs(n - used[i]![k]!) < 0.003));
+  });
+  return match?.id ?? null;
 }

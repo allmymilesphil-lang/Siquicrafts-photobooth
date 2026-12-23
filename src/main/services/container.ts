@@ -11,6 +11,7 @@ import { EventService } from './eventService';
 import { KioskService } from './kioskService';
 import { ModeService } from './modeService';
 import { OverviewService } from './overviewService';
+import { EventDashboardService } from './eventDashboardService';
 import { SettingsService } from './settingsService';
 import { TemplateService } from './templateService';
 import { SessionService } from './sessionService';
@@ -89,6 +90,7 @@ export function createContainer(opts: ContainerOptions) {
     events: new EventService(repos, settings),
     eventThemes: new EventThemeService(repos, assets),
     eventDesigns: new EventDesignService(repos, templates),
+    eventDashboard: new EventDashboardService(repos, mode),
     overview: new OverviewService(repos, mode, { isKioskOpen: opts.isKioskOpen, connectivity: opts.connectivity, devices, printing, delivery }),
     kiosk,
     devices,

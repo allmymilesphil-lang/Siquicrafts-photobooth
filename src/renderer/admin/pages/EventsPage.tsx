@@ -125,8 +125,12 @@ export function EventsPage() {
                   </td>
                   <td>{ev.sessionCount}</td>
                   <td className="t-right">
+                    <div className="row row--end">
+                      <Link className="btn btn--ghost btn--sm" to={`/events/${ev.id}/dashboard`} aria-label={`Dashboard of ${ev.name}`}>
+                        <Icon name="overview" size={16} /> Dashboard
+                      </Link>
                     {canManage && (
-                      <div className="row row--end">
+                      <>
                         {ev.status === 'draft' && (
                           <Button size="sm" variant="secondary" icon="check" onClick={() => requestStatus(ev, 'active')}>
                             Activate
@@ -160,8 +164,9 @@ export function EventsPage() {
                         >
                           Duplicate
                         </Button>
-                      </div>
+                      </>
                     )}
+                    </div>
                   </td>
                 </tr>
               ))}

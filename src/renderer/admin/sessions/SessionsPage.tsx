@@ -24,9 +24,39 @@ function EventFilter({ value, onChange }: { value: SessionListFilter['eventId'];
   );
 }
 
+export function Pager({ page, total, size, onPage }: { page: number; total: number; size: number; onPage: (p: number) => void }) {
+  if (total <= size) return null;
+  return (
+    <div className="row row--between" style={{ marginTop: 12 }}>
+      <span className="field__hint">
+        {page * size + 1}–{Math.min((page + 1) * size, total)} of {total}
+      </span>
+      <div className="row">
+        <button type="button" className="btn btn--ghost btn--sm" disabled={page === 0} onClick={() => onPage(page - 1)}>
+          Previous
+        </button>
+        <button type="button" className="btn btn--ghost btn--sm" disabled={(page + 1) * size >= total} onClick={() => onPage(page + 1)}>
+          Next
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function SessionsPage() {
+  return (
+    <>
+      <PageHeader title="Sessions" subtitle="Every photo session on this booth, newest first. Times are Philippine time." />
+      <SessionHistory />
+    </>
+  );
+}
+
+/** Session list with filters. With `event`, only the sessions of that event. */
+export function SessionHistory({ event, hidePaid = false }: { event?: string; hidePaid?: boolean }) {
   const [status, setStatus] = useState<SessionListFilter['status']>('completed');
-  const [eventId, setEventId] = useState<SessionListFilter['eventId']>('all');
+  const [where, setWhere] = useState<SessionListFilter['eventId']>('all');
+  const eventId = event ?? where;
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
@@ -34,7 +64,6 @@ export function SessionsPage() {
 
   return (
     <>
-      <PageHeader title="Sessions" subtitle="Every photo session on this booth, newest first. Times are Philippine time." />
       <div className="filters">
         <Segmented
           label="Status"
@@ -47,7 +76,7 @@ export function SessionsPage() {
             { value: 'all', label: 'All' }
           ]}
         />
-        <EventFilter value={eventId} onChange={(v) => (setEventId(v), setPage(0))} />
+        {!event && <EventFilter value={eventId} onChange={(v) => (setWhere(v), setPage(0))} />}
         <TextField label="Session code" placeholder="e.g. K7M2QX" value={search} onChange={(e) => (setSearch(e.target.value), setPage(0))} maxLength={10} />
       </div>
       {!list.data ? (
@@ -64,10 +93,10 @@ export function SessionsPage() {
                 <th>Print</th>
                 <th>Code</th>
                 <th>Started</th>
-                <th>Where</th>
+                {!event && <th>Where</th>}
                 <th>Design</th>
                 <th>Photos</th>
-                <th>Paid</th>
+                {!hidePaid && <th>Paid</th>}
                 <th>Status</th>
               </tr>
             </thead>
@@ -83,18 +112,20 @@ export function SessionsPage() {
                     </button>
                   </td>
                   <td>{formatManilaDateTime(s.startedAt)}</td>
-                  <td>{whereLabel(s)}</td>
+                  {!event && <td>{whereLabel(s)}</td>}
                   <td>{s.templateName ? `${s.templateName} · v${s.templateVersion}` : '—'}</td>
                   <td>{s.photoCount}</td>
-                  <td>
-                    {s.status !== 'completed' || s.isDemo ? (
-                      '—'
-                    ) : s.paymentMethod ? (
-                      <Badge tone="palm">{PAYMENT_METHOD_LABEL[s.paymentMethod]}</Badge>
-                    ) : (
-                      <span className="field__hint">Not yet</span>
-                    )}
-                  </td>
+                  {!hidePaid && (
+                    <td>
+                      {s.status !== 'completed' || s.isDemo ? (
+                        '—'
+                      ) : s.paymentMethod ? (
+                        <Badge tone="palm">{PAYMENT_METHOD_LABEL[s.paymentMethod]}</Badge>
+                      ) : (
+                        <span className="field__hint">Not yet</span>
+                      )}
+                    </td>
+                  )}
                   <td>
                     <SessionStatusBadge status={s.status} />
                     {s.photosDeletedAt && s.status === 'completed' && <span className="field__hint"> photos deleted</span>}
@@ -103,21 +134,7 @@ export function SessionsPage() {
               ))}
             </tbody>
           </table>
-          {list.data.total > PAGE && (
-            <div className="row row--between" style={{ marginTop: 12 }}>
-              <span className="field__hint">
-                {page * PAGE + 1}–{Math.min((page + 1) * PAGE, list.data.total)} of {list.data.total}
-              </span>
-              <div className="row">
-                <button type="button" className="btn btn--ghost btn--sm" disabled={page === 0} onClick={() => setPage(page - 1)}>
-                  Previous
-                </button>
-                <button type="button" className="btn btn--ghost btn--sm" disabled={(page + 1) * PAGE >= list.data.total} onClick={() => setPage(page + 1)}>
-                  Next
-                </button>
-              </div>
-            </div>
-          )}
+          <Pager page={page} total={list.data.total} size={PAGE} onPage={setPage} />
         </Card>
       )}
       {open && <SessionDetailModal id={open} onClose={() => setOpen(null)} />}
@@ -126,15 +143,30 @@ export function SessionsPage() {
 }
 
 export function GalleryPage() {
-  const [eventId, setEventId] = useState<SessionListFilter['eventId']>('all');
-  const [open, setOpen] = useState<string | null>(null);
-  const list = useApi('sessions:list', { status: 'completed', eventId, search: '', withPhotos: true, limit: 200, offset: 0 });
   return (
     <>
       <PageHeader title="Photo Gallery" subtitle="Finished prints still stored on this booth. Private: only signed-in staff can see them." />
-      <div className="filters">
-        <EventFilter value={eventId} onChange={setEventId} />
-      </div>
+      <Gallery />
+    </>
+  );
+}
+
+const GALLERY_PAGE = 200;
+
+/** Finished prints. With `event`, only the prints of that event. */
+export function Gallery({ event }: { event?: string }) {
+  const [where, setWhere] = useState<SessionListFilter['eventId']>('all');
+  const eventId = event ?? where;
+  const [page, setPage] = useState(0);
+  const [open, setOpen] = useState<string | null>(null);
+  const list = useApi('sessions:list', { status: 'completed', eventId, search: '', withPhotos: true, limit: GALLERY_PAGE, offset: page * GALLERY_PAGE });
+  return (
+    <>
+      {!event && (
+        <div className="filters">
+          <EventFilter value={eventId} onChange={(v) => (setWhere(v), setPage(0))} />
+        </div>
+      )}
       {!list.data ? (
         <Spinner />
       ) : list.data.items.length === 0 ? (
@@ -149,13 +181,15 @@ export function GalleryPage() {
               <span className="gallery__meta">
                 <strong className="mono">{s.shortCode}</strong>
                 <span className="field__hint">
-                  {formatManilaDateTime(s.completedAt)} · {whereLabel(s)}
+                  {formatManilaDateTime(s.completedAt)}
+                  {!event && ` · ${whereLabel(s)}`}
                 </span>
               </span>
             </button>
           ))}
         </div>
       )}
+      {list.data && <Pager page={page} total={list.data.total} size={GALLERY_PAGE} onPage={setPage} />}
       {open && <SessionDetailModal id={open} onClose={() => setOpen(null)} />}
     </>
   );

@@ -1,3 +1,4 @@
+import { eventJobsSchema, type EventDashboard } from '../schemas/eventDashboard';
 import { z } from 'zod';
 import { cloudConnectSchema, type CloudStatus, type DeliveryInfo, type KioskDelivery } from '../schemas/delivery';
 import type { AdminUser, AuthState, Permission } from '../schemas/auth';
@@ -99,6 +100,7 @@ export const IPC = {
   // Events
   'events:list': ch<EventListItem[]>()(eventListFilterSchema, 'admin', 'booth.view'),
   'events:get': ch<BoothEvent>()(byId, 'admin', 'booth.view'),
+  'events:dashboard': ch<EventDashboard>()(byId, 'admin', 'booth.view'),
   'events:defaults': ch<BoothEvent>()(none, 'admin', 'events.manage'),
   'events:create': ch<BoothEvent>()(eventInputSchema, 'admin', 'events.manage'),
   // The event body is validated by EventService so field errors keep their plain names (e.g. 'name').
@@ -217,6 +219,7 @@ export const IPC = {
   'printers:routes': ch<PrintRoute[]>()(z.object({ scope: routesInputSchema.shape.scope }), 'admin', 'booth.view'),
   'printers:setRoutes': ch<PrintRoute[]>()(routesInputSchema, 'admin', 'events.manage'),
   'print:jobs': ch<PrintJob[]>()(none, 'admin', 'booth.view'),
+  'print:eventJobs': ch<{ items: PrintJob[]; total: number }>()(eventJobsSchema, 'admin', 'booth.view'),
   // `png`: the design drawn with sample photos, base64. The preview is a smaller copy; the test print is full size.
   'print:designPreview': ch<SheetPreview>()(z.object({ designId: idSchema, png: pngData }), 'admin', 'booth.view'),
   'print:designTest': ch<PrintJob>()(z.object({ designId: idSchema, png: pngData }), 'admin', 'booth.launch'),

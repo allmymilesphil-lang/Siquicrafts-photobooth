@@ -78,7 +78,7 @@ try {
   await admin.getByText('Event duplicated as a draft').waitFor();
   await admin.getByRole('heading', { name: 'DEMO Santos–Reyes Wedding (copy)' }).waitFor();
   await admin.getByRole('navigation').getByRole('link', { name: 'Events', exact: true }).click();
-  await admin.getByRole('link', { name: 'DEMO Santos–Reyes Wedding (copy)' }).waitFor();
+  await admin.getByRole('link', { name: 'DEMO Santos–Reyes Wedding (copy)', exact: true }).waitFor();
   await shot(admin, '05-events-list');
   step('duplicate');
 
