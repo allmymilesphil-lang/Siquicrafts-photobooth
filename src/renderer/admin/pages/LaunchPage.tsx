@@ -136,10 +136,10 @@ export function LaunchPage() {
           <div className="stack">
             {overview.data.kioskOpen ? (
               <Alert tone="success">
-                The booth screen is open. To return here, tap the top-left corner of the booth screen 5 times (or press Ctrl+Shift+E, Cmd+Shift+E on a Mac) and enter the kiosk exit PIN.
+                The booth screen is open. To close it, tap the top-left corner of the booth screen 5 times (or press Ctrl+Shift+E, Cmd+Shift+E on a Mac) and enter the kiosk exit PIN.
               </Alert>
             ) : (
-              <p className="page-sub">The admin window hides while the booth is running. Staff leave the booth screen with the kiosk exit PIN.</p>
+              <p className="page-sub">With a second screen (touchscreen) connected, the booth opens there and this admin stays open here. With one screen, the admin hides while the booth is running. Staff close the booth screen with the kiosk exit PIN.</p>
             )}
             <Button variant="sunset" size="lg" icon="camera" block onClick={() => void launch()} disabled={dirty}>
               {overview.data.kioskOpen ? 'Show booth screen' : 'Launch Photo Booth'}

@@ -125,6 +125,8 @@ assets/brand/
 - `SessionService.interrupted()` finds an unfinished session, with photos or already paid, from the last 30 minutes in the current mode.
   The kiosk offers to continue it without showing any photo. After 60 minutes untouched it is abandoned and deleted.
 - `useCameraWatch` notices an unplugged or frozen camera, pauses the countdown and reopens the same camera only.
+- With a second screen, `placeAdmin` in `main.ts` keeps the admin window open on the screen without the booth. With one
+  screen, or after the touchscreen is unplugged, the admin hides so guests never see it.
 - `main.ts` reloads a crashed or frozen window, keeps the Mac awake while the kiosk is open, allows one running copy,
   and reopens the kiosk after an unclean stop (`booth_state.kiosk_open`).
 

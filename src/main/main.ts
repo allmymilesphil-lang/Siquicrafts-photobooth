@@ -10,7 +10,7 @@ import { applyPendingRestore } from './services/backupService';
 import { createHandlers } from './ipc/handlers';
 import { dispatch, type WindowRole } from './ipc/router';
 import type { DevicesInfo, DisplayInfo } from '@shared/schemas/session';
-import { chooseKioskDisplay } from './services/deviceService';
+import { chooseAdminDisplay, chooseKioskDisplay } from './services/deviceService';
 import type { PrintBackend } from './services/printService';
 import type { SheetSpec, SystemPrinter } from '@shared/schemas/printing';
 import { sheetHtml } from './printing/sheet';
@@ -144,13 +144,50 @@ function createAdminWindow() {
     webPreferences: webPreferences()
   });
   hardenWebContents(adminWindow.webContents);
-  adminWindow.once('ready-to-show', () => adminWindow?.show());
+  adminWindow.once('ready-to-show', () => {
+    if (!kioskWindow) adminWindow?.show();
+  });
+  // While the booth screen is open the admin can't be opened again, so its close button does nothing.
+  adminWindow.on('close', (e) => {
+    if (kioskWindow && !quitting) e.preventDefault();
+  });
   adminWindow.on('closed', () => {
     adminWindow = null;
     if (!kioskWindow) app.quit();
   });
   recoverWindow(adminWindow, '/', 'admin');
   loadRoute(adminWindow, '/');
+}
+
+function showAdmin() {
+  if (adminWindow?.isMinimized()) adminWindow.restore();
+  adminWindow?.show();
+}
+
+/** With a second screen the admin stays open beside the booth screen; with one screen it hides behind it. */
+function placeAdmin(kioskDisplayId: number) {
+  if (!adminWindow) return;
+  const id = chooseAdminDisplay(listDisplays(), kioskDisplayId, container.settings.get('hardware').kioskDisplay);
+  const display = screen.getAllDisplays().find((d) => d.id === id);
+  if (!display) return adminWindow.hide();
+  if (screen.getDisplayMatching(adminWindow.getBounds()).id === kioskDisplayId) {
+    if (adminWindow.isFullScreen()) adminWindow.setFullScreen(false);
+    const { x, y, width, height } = display.workArea;
+    adminWindow.setBounds({ x, y, width: Math.min(1440, width), height: Math.min(900, height) });
+  }
+  if (adminWindow.isMinimized()) adminWindow.restore();
+  // Without taking the focus from the booth screen.
+  adminWindow.showInactive();
+}
+
+/** A screen was plugged in or out while the booth is open. macOS moves the windows first, so look a moment later. */
+let screensTimer: NodeJS.Timeout | null = null;
+function screensChanged() {
+  if (screensTimer) clearTimeout(screensTimer);
+  screensTimer = setTimeout(() => {
+    if (kioskWindow && !kioskWindow.isDestroyed()) placeAdmin(screen.getDisplayMatching(kioskWindow.getBounds()).id);
+    notifyStateChanged();
+  }, 2000);
 }
 
 function listDisplays(): DisplayInfo[] {
@@ -281,14 +318,14 @@ function launchKiosk(): boolean {
     keepAwake(false);
     if (quitting) return;
     container.repos.boothState.remove(KIOSK_OPEN);
-    adminWindow?.show();
+    showAdmin();
     notifyStateChanged();
   });
   recoverWindow(kioskWindow, '/kiosk', 'kiosk');
   loadRoute(kioskWindow, '/kiosk');
   keepAwake(true);
   container.repos.boothState.set(KIOSK_OPEN, { at: new Date().toISOString() });
-  adminWindow?.hide();
+  placeAdmin(display.id);
   notifyStateChanged();
   return true;
 }
@@ -445,6 +482,9 @@ app.whenReady().then(async () => {
   ipcMain.handle('sqc:invoke', (event, channel: unknown, input: unknown) =>
     dispatch(String(channel), input, roleOf(event.sender), container.auth, handlers)
   );
+
+  screen.on('display-added', screensChanged);
+  screen.on('display-removed', screensChanged);
 
   await checkConnectivity();
   setInterval(() => void checkConnectivity(), 30_000).unref();
