@@ -72,7 +72,9 @@ export class SessionService {
     if (captureOrder.length === 0) throw new AppError('VALIDATION', 'This design has no photo slots');
 
     // The camera takes at least one photo per spot; extra photos let the guest pick their favourites.
-    const config: SessionConfig = { ...cfg.sessionConfig, photosPerSession: captureOrder.length, shotsToTake: Math.max(captureOrder.length, cfg.sessionConfig.shotsToTake) };
+    const booth = cfg.mode === 'event' && cfg.eventId ? this.repos.events.get(cfg.eventId)?.booth : undefined;
+    const wanted = booth?.photoCount === 'layout' ? Math.min(8, captureOrder.length + booth.extraShots) : cfg.sessionConfig.shotsToTake;
+    const config: SessionConfig = { ...cfg.sessionConfig, photosPerSession: captureOrder.length, shotsToTake: Math.max(captureOrder.length, wanted) };
     const id = randomUUID();
     let shortCode = '';
     do shortCode = Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
@@ -148,10 +150,12 @@ export class SessionService {
     if (!Array.from({ length: shots }, (_, i) => i + 1).every((i) => have.has(i))) throw new AppError('VALIDATION', 'Some photos are missing');
 
     const t = this.templates.get(s.template_id!, s.template_version_id!);
+    const kiosk = this.settings.get('kiosk');
+    const event = s.event_id ? this.repos.events.get(s.event_id) : undefined;
     const customization = checkCustomization(
       customizationSchema.parse(rawCustomization),
       this.boothPermissions(t.permissions),
-      { ...this.settings.get('kiosk'), ownDesigns: !!s.pass_token_hash },
+      { ...kiosk, passportStamp: kiosk.passportStamp && (event?.booth.passportStamp ?? true), ownDesigns: !!s.pass_token_hash },
       this.repos.stickers.enabledStickerIds()
     );
     const arr = customization.arrangement;

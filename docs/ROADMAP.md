@@ -224,5 +224,17 @@ Known limitations: one decoration per format or layout; four built-in fonts.
 - Text layers have an optional `autoFit`: long text shrinks to fit its box. The designer warns when text is under 5 pt.
 - Duplicate copies details, designs, library templates, products and printers. `Db.transaction` calls may now be nested.
 
-Known limitations: photo count, default print quantity, included prints, cut guides and event test print come with stage 4. One logo
-per event. The words use the event date, not the day the photo is taken.
+Known limitations: one logo per event. The words use the event date, not the day the photo is taken.
+
+### Stage 4: booth flow and printing for events — 2026-12-23
+
+- `events.booth_json` (migration 017, `eventBoothSchema`): photo count from the layout plus extra shots, or a fixed number; prints
+  included (no product or price step, `sessionConfig.printQuantity` prints) or products; passport stamp on or off; public templates as
+  a fallback or not. New events use `NEW_EVENT_BOOTH`. Events made before this version have `{}` and keep running as they did
+  (`OLD_EVENT_BOOTH`).
+- Cut guides per paper setup (`print_profiles.cut_guides`): dashed lines between prints on a sheet, or around a smaller print.
+- Event page → Print designs → Print preview: the sheet from `sheetHtml` for the printer the event uses, and a full-size test print of
+  the design with sample photos.
+
+Known limitations: cut guides and the event test print are tested with the stand-in printer only, not yet on the SELPHY CP1500 or
+Epson L8050. The event test print prints the saved design with sample photos, so filters and stickers are not part of it.

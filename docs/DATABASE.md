@@ -20,7 +20,7 @@ Migrations live in `src/main/db/migrations` and run automatically at start-up, e
 | `admin_users` | Local staff accounts: scrypt password hash, role, lockout counters |
 | `secrets` | Hashed secrets such as the kiosk exit PIN |
 | `assets` | Imported images: kind, original name, MIME (sniffed), size, dimensions, SHA-256, storage path |
-| `events` | Event details, status (`draft`/`active`/`archived`), branding, session rules, QR delivery, retention, schedule |
+| `events` | Event details, status (`draft`/`active`/`archived`), branding, session rules, booth flow (`booth_json`, migration 017), QR delivery, retention, schedule |
 | `operating_state` | One row: current mode and live event. A CHECK constraint forbids Event Mode without an event |
 | `sessions` | Photo sessions (filled from Phase 3). Has booth, mode, event, status, config snapshot, print/upload status, `is_demo` |
 | `print_jobs` | Print queue (filled from Phase 4) |
@@ -59,7 +59,7 @@ Template artwork lives in `assets` (kinds `template_background`, `template_overl
 | `products` | Name, kind, print size, price in centavos (entered by staff), copies, status (new products start off sale) |
 | `event_products` | Products offered at one event (none = all active products) |
 | `printers` | Printers added from the Mac's list, with detected model and in-use flag |
-| `print_profiles` | Paper setup per printer and print size (paper mm, per sheet, fit, borderless, `confirmed_at`) |
+| `print_profiles` | Paper setup per printer and print size (paper mm, per sheet, fit, borderless, `cut_guides`, `confirmed_at`) |
 | `print_routes` | Which printer prints each size, for `tourist` or an event id (events fall back to Tourist Mode) |
 | `sessions` + `product_id`, `price_centavos` | What the customer chose and its price at the time |
 | `print_jobs` + `printer_id`, `profile_id`, `sheets`, `reason`, `attempts` | Queue with retries; a unique index allows one `session` print per session (reprints are separate) |

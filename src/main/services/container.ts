@@ -56,7 +56,7 @@ export function createContainer(opts: ContainerOptions) {
   const devices = new DeviceService(settings);
   const products = new ProductService(repos);
   const sessions = new SessionService(repos, settings, templates, kiosk, products, boothId, join(opts.dataDir, 'sessions'));
-  const printing = new PrintService(repos, sessions);
+  const printing = new PrintService(repos, sessions, join(opts.dataDir, 'test-prints'));
   const delivery = new DeliveryService(
     repos,
     settings,

@@ -1,4 +1,4 @@
-import type { BoothEvent, EventInput, EventListFilter, EventListItem, EventStatus } from '@shared/schemas/event';
+import { OLD_EVENT_BOOTH, type BoothEvent, type EventInput, type EventListFilter, type EventListItem, type EventStatus } from '@shared/schemas/event';
 import { EMPTY_EVENT_DETAILS } from '@shared/schemas/eventDesign';
 import type { Db } from '../sqlite';
 
@@ -13,6 +13,7 @@ interface EventRow {
   notes: string;
   status: EventStatus;
   details_json: string;
+  booth_json: string;
   branding_json: string;
   session_config_json: string;
   qr_delivery_json: string;
@@ -35,6 +36,7 @@ function toEvent(r: EventRow): BoothEvent {
     notes: r.notes,
     status: r.status,
     details: { ...EMPTY_EVENT_DETAILS, ...JSON.parse(r.details_json) },
+    booth: { ...OLD_EVENT_BOOTH, ...JSON.parse(r.booth_json) },
     branding: JSON.parse(r.branding_json),
     sessionConfig: JSON.parse(r.session_config_json),
     qrDelivery: JSON.parse(r.qr_delivery_json),
@@ -56,6 +58,7 @@ function params(input: EventInput) {
     organizer_contact: input.organizerContact,
     notes: input.notes,
     details_json: JSON.stringify(input.details),
+    booth_json: JSON.stringify(input.booth),
     branding_json: JSON.stringify(input.branding),
     session_config_json: JSON.stringify(input.sessionConfig),
     qr_delivery_json: JSON.stringify(input.qrDelivery),
@@ -106,9 +109,9 @@ export class EventsRepo {
   insert(id: string, input: EventInput, status: EventStatus, at: string): void {
     this.db.run(
       `INSERT INTO events (id, name, event_type, event_date, location, organizer_name, organizer_contact, notes, status,
-         details_json, branding_json, session_config_json, qr_delivery_json, retention_json, schedule_json, created_at, updated_at)
+         details_json, booth_json, branding_json, session_config_json, qr_delivery_json, retention_json, schedule_json, created_at, updated_at)
        VALUES (:id, :name, :event_type, :event_date, :location, :organizer_name, :organizer_contact, :notes, :status,
-         :details_json, :branding_json, :session_config_json, :qr_delivery_json, :retention_json, :schedule_json, :at, :at)`,
+         :details_json, :booth_json, :branding_json, :session_config_json, :qr_delivery_json, :retention_json, :schedule_json, :at, :at)`,
       { id, status, at, ...params(input) }
     );
   }
@@ -117,7 +120,7 @@ export class EventsRepo {
     this.db.run(
       `UPDATE events SET name=:name, event_type=:event_type, event_date=:event_date, location=:location,
          organizer_name=:organizer_name, organizer_contact=:organizer_contact, notes=:notes,
-         details_json=:details_json, branding_json=:branding_json, session_config_json=:session_config_json, qr_delivery_json=:qr_delivery_json,
+         details_json=:details_json, booth_json=:booth_json, branding_json=:branding_json, session_config_json=:session_config_json, qr_delivery_json=:qr_delivery_json,
          retention_json=:retention_json, schedule_json=:schedule_json, updated_at=:at, sync_state='pending'
        WHERE id=:id`,
       { id, at, ...params(input) }

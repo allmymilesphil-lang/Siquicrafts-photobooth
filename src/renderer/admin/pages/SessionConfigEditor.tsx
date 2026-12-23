@@ -8,19 +8,22 @@ export function SessionConfigEditor({
   value,
   onChange,
   errors = {},
-  prefix = 'sessionConfig'
+  prefix = 'sessionConfig',
+  photosByLayout = false
 }: {
   value: SessionConfig;
   onChange: (v: SessionConfig) => void;
   errors?: Errors;
   prefix?: string;
+  /** The design's layout sets the number of photos, so "Photos to take" does not apply. */
+  photosByLayout?: boolean;
 }) {
   const set = <K extends keyof SessionConfig>(k: K, v: SessionConfig[K]) => onChange({ ...value, [k]: v });
   const err = (k: string) => errors[`${prefix}.${k}`];
   return (
     <div className="stack">
       <div className="form-grid form-grid--3">
-        <NumberField
+        {!photosByLayout && <NumberField
           label="Photos to take"
           value={value.shotsToTake}
           onValue={(n) => set('shotsToTake', n)}
@@ -28,10 +31,10 @@ export function SessionConfigEditor({
           max={8}
           hint="Guests pick their favourites for the design's photo spots and arrange them. A design with more spots takes one photo per spot."
           error={err('shotsToTake')}
-        />
+        />}
         <NumberField label="Countdown" value={value.countdownSeconds} onValue={(n) => set('countdownSeconds', n)} min={1} max={15} suffix="seconds" error={err('countdownSeconds')} />
         <NumberField label="Pause between photos" value={value.captureIntervalSeconds} onValue={(n) => set('captureIntervalSeconds', n)} min={0} max={30} suffix="seconds" error={err('captureIntervalSeconds')} />
-        <NumberField label="Prints per session" value={value.printQuantity} onValue={(n) => set('printQuantity', n)} min={0} max={10} error={err('printQuantity')} />
+        <NumberField label="Prints per session" value={value.printQuantity} onValue={(n) => set('printQuantity', n)} min={0} max={10} hint="0–10. With two strips per sheet, 1 and 2 use the same paper." error={err('printQuantity')} />
         <NumberField
           label="Maximum retakes"
           value={value.retakesAllowed ? value.maxRetakes : 0}

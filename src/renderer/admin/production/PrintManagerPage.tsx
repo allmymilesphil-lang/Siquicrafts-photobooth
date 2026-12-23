@@ -170,7 +170,7 @@ function PrinterCard({ p, canEdit, onChange }: { p: Printer; canEdit: boolean; o
                 <strong>{pr.formatName}</strong>
               </td>
               <td>
-                {pr.paperWidthMm}×{pr.paperHeightMm} mm{pr.borderless ? ' · borderless' : ''}
+                {pr.paperWidthMm}×{pr.paperHeightMm} mm{pr.borderless ? ' · borderless' : ''}{pr.cutGuides ? ' · cut guides' : ''}
               </td>
               <td>{pr.perSheet === 2 ? '2 (cut in half)' : pr.perSheet === 8 ? '8 (4 across, 2 down)' : pr.perSheet === 4 ? '4 (2 × 2)' : '1'}</td>
               <td>
@@ -250,7 +250,8 @@ function ProfileModal({
     borderless: profile?.borderless ?? true,
     dx: String(profile?.offsetXMm ?? 0),
     dy: String(profile?.offsetYMm ?? 0),
-    scale: String(profile?.scalePct ?? 100)
+    scale: String(profile?.scalePct ?? 100),
+    cutGuides: profile?.cutGuides ?? false
   });
   const save = async () => {
     try {
@@ -264,7 +265,8 @@ function ProfileModal({
         borderless: f.borderless,
         offsetXMm: Number(f.dx) || 0,
         offsetYMm: Number(f.dy) || 0,
-        scalePct: Number(f.scale) || 100
+        scalePct: Number(f.scale) || 100,
+        cutGuides: f.cutGuides
       });
       toast(profile ? 'Paper setup saved. Confirm it again with a test print.' : 'Paper setup added');
       onSaved(r);
@@ -302,6 +304,7 @@ function ProfileModal({
         <TextField label="Paper height (mm)" inputMode="decimal" value={f.h} onChange={(e) => setF({ ...f, h: e.target.value })} hint="4R = 152.4, SELPHY postcard = 148" />
         <SelectField label="Fit" value={f.fit} onChange={(e) => setF({ ...f, fit: e.target.value as ProfileFit })} options={(Object.keys(FIT_LABEL) as ProfileFit[]).map((k) => ({ value: k, label: FIT_LABEL[k] }))} />
         <Toggle label="Borderless" checked={f.borderless} onChange={(v) => setF({ ...f, borderless: v })} description="Choose the borderless paper in the printer's macOS settings too" />
+        <Toggle label="Cut guides" checked={f.cutGuides} onChange={(v) => setF({ ...f, cutGuides: v })} description="Thin dashed lines between prints on one sheet, or around a print smaller than the paper" />
       </div>
       <h3 className="modal__subhead">Fine-tune position</h3>
       <p className="field__hint">Use this after a test print. If there is a white gap on the right edge, move right (a positive number); a gap on the left, move left (negative). A small enlarge (101 to 103%) hides thin gaps on every edge.</p>
@@ -377,7 +380,7 @@ export function JobsTable({ jobs, onChange }: { jobs: PrintJob[] | null; onChang
         {jobs.map((j) => (
           <tr key={j.id}>
             <td>{formatManilaDateTime(j.createdAt)}</td>
-            <td>{j.reason === 'test' ? 'Test print' : j.reason === 'order' ? `App order ${j.shortCode ?? ''}` : `${j.reason === 'reprint' ? 'Reprint' : 'Session'} ${j.shortCode ?? ''}`}</td>
+            <td>{j.reason === 'test' ? `Test print${j.shortCode ? ` · ${j.shortCode}` : ''}` : j.reason === 'order' ? `App order ${j.shortCode ?? ''}` : `${j.reason === 'reprint' ? 'Reprint' : 'Session'} ${j.shortCode ?? ''}`}</td>
             <td>{j.printerName ?? '—'}</td>
             <td>
               {j.copies} ({j.sheets} sheet{j.sheets === 1 ? '' : 's'})

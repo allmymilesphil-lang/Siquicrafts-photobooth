@@ -196,6 +196,8 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
     'printers:routes': (i: In<'printers:routes'>) => c.printing.routes(i.scope),
     'printers:setRoutes': (i: In<'printers:setRoutes'>) => changed(c.printing.setRoutes(i.scope, i.routes, actor())),
     'print:jobs': () => c.printing.jobs(),
+    'print:designPreview': (i: In<'print:designPreview'>) => c.printing.previewDesign(i.designId, i.png),
+    'print:designTest': (i: In<'print:designTest'>) => changed(c.printing.printDesignTest(i.designId, i.png, actor())),
     'print:session': (i: In<'print:session'>) => changed(c.printing.printSession(i.sessionId, i.reprint ? 'reprint' : 'session', actor(), i.copies)),
     'print:retry': (i: In<'print:retry'>) => changed(c.printing.retry(i.id, actor())),
     'print:cancel': (i: In<'print:cancel'>) => changed(c.printing.cancel(i.id, actor())),
@@ -227,7 +229,7 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
         .filter((t) => !product || t.formatId === product.formatId)
         .map((t) => ({
         id: t.id,
-        name: t.name,
+        name: c.eventDesigns.guestName(t.id) ?? t.name,
         formatId: t.formatId,
         formatName: t.formatName,
         previewUrl: t.previewUrl,

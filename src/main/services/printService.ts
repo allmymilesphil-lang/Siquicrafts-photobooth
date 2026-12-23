@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   profileInputSchema,
   sheetGrid,
@@ -9,6 +10,7 @@ import {
   type PrintRoute,
   type Printer,
   type PrinterModel,
+  type SheetPreview,
   type SheetSpec,
   type SystemPrinter
 } from '@shared/schemas/printing';
@@ -16,6 +18,8 @@ import type { PrintFormat } from '@shared/schemas/printFormat';
 import { sessionConfigSchema } from '@shared/schemas/sessionConfig';
 import { AppError } from '@shared/util/result';
 import { perSheetOf, type JobRow, type ProfileRow } from '../db/repositories/printingRepo';
+import { sheetHtml } from '../printing/sheet';
+import { sniffImage } from './assetService';
 import type { Actor, Repos } from './context';
 import type { SessionService } from './sessionService';
 import { zodFields } from './settingsService';
@@ -72,7 +76,7 @@ export class PrintService {
   private running = false;
   private onChange: () => void = () => {};
 
-  constructor(private repos: Repos, private sessions: SessionService) {
+  constructor(private repos: Repos, private sessions: SessionService, private testDir: string) {
     this.repos.printing.failStuck(new Date().toISOString());
     this.addMissingSuggestions();
   }
@@ -172,7 +176,7 @@ export class PrintService {
     if (p.fit === 'exact' && (itemW > p.paperWidthMm + 0.2 || itemH > p.paperHeightMm + 0.2)) {
       throw new AppError('VALIDATION', 'The print does not fit on this paper at full size. Choose "Scale to fit" or "Crop to fill".', { fit: 'Does not fit at exact size' });
     }
-    this.repos.printing.upsertProfile({ id: randomUUID(), printerId: p.printerId, formatId: p.formatId, w: p.paperWidthMm, h: p.paperHeightMm, perSheet: p.perSheet, fit: p.fit, borderless: p.borderless, dx: p.offsetXMm, dy: p.offsetYMm, scale: p.scalePct, at: new Date().toISOString() });
+    this.repos.printing.upsertProfile({ id: randomUUID(), printerId: p.printerId, formatId: p.formatId, w: p.paperWidthMm, h: p.paperHeightMm, perSheet: p.perSheet, fit: p.fit, borderless: p.borderless, dx: p.offsetXMm, dy: p.offsetYMm, scale: p.scalePct, cutGuides: p.cutGuides, at: new Date().toISOString() });
     this.repos.audit.record({ actorUserId: actor.userId, action: 'printers.save_profile', entityType: 'printer', entityId: p.printerId });
     return this.listPrinters();
   }
@@ -330,6 +334,50 @@ export class PrintService {
     return toJob(this.repos.printing.job(id)!);
   }
 
+  /** The printer, paper and print size one event design uses. */
+  private designRoute(designId: string) {
+    const d = this.repos.eventDesigns.get(designId);
+    const t = d && this.repos.templates.getTemplate(d.template_id);
+    if (!d || !t) throw new AppError('NOT_FOUND', 'Design not found');
+    const route = this.resolveRoute(d.event_id, t.format_id);
+    if (!route) throw new AppError('NOT_AVAILABLE', `No printer is chosen for ${t.format_name}. Choose one under "Printing for this event".`);
+    return { ...route, printer: this.repos.printing.printer(route.printerId)!, name: t.name };
+  }
+
+  /** The sheet as it will be printed: paper size, fit, position, cut guides and turning included. */
+  previewDesign(designId: string, png: string): SheetPreview {
+    const { printer, profile } = this.designRoute(designId);
+    const image = decodePng(png);
+    const spec = this.imageSpec(this.baseSpec(printer, profile, 1), image);
+    return {
+      html: sheetHtml(spec, `data:image/png;base64,${png}`),
+      printerName: printer.display_name,
+      paperWidthMm: spec.paperWidthMm,
+      paperHeightMm: spec.paperHeightMm,
+      perSheet: spec.perSheet,
+      fit: spec.fit,
+      borderless: !!Number(profile.borderless),
+      cutGuides: !!spec.cutGuides,
+      confirmed: !!profile.confirmed_at,
+      connected: this.lastSeen.some((x) => x.name === printer.system_name)
+    };
+  }
+
+  /** Prints one sheet of an event design with sample photos, on the printer the event uses. */
+  printDesignTest(designId: string, png: string, actor: Actor): PrintJob {
+    const { printerId, profile, name } = this.designRoute(designId);
+    const image = decodePng(png);
+    mkdirSync(this.testDir, { recursive: true });
+    // One file per design, replaced by its next test print.
+    const imagePath = join(this.testDir, `${designId}.png`);
+    writeFileSync(imagePath, image.bytes);
+    const id = randomUUID();
+    this.repos.printing.insertJob({ id, sessionId: null, printerId, profileId: profile.id, copies: 1, sheets: 1, reason: 'test', at: new Date().toISOString(), orderLabel: name.slice(0, 80), imagePath });
+    this.repos.audit.record({ actorUserId: actor.userId, action: 'print.design_test', entityType: 'event_design', entityId: designId });
+    void this.kick();
+    return toJob(this.repos.printing.job(id)!);
+  }
+
   retry(jobId: string, actor: Actor): PrintJob {
     const j = this.repos.printing.job(jobId);
     if (!j) throw new AppError('NOT_FOUND', 'Print job not found');
@@ -374,13 +422,9 @@ export class PrintService {
     }
   }
 
-  private specFor(j: JobRow): SheetSpec {
-    const printer = j.printer_id ? this.repos.printing.printer(j.printer_id) : undefined;
-    const profile = j.profile_id ? this.repos.printing.profile(j.profile_id) : undefined;
-    if (!printer || !profile) throw new AppError('NOT_FOUND', 'The printer or its paper setup was removed');
-    if (!Number(printer.enabled)) throw new AppError('NOT_AVAILABLE', 'This printer is turned off in Print Manager');
+  private baseSpec(printer: { system_name: string }, profile: ProfileRow, sheets: number): Omit<SheetSpec, 'imagePath'> {
     const f = this.repos.templates.getFormat(profile.format_id)!;
-    const base = {
+    return {
       printerSystemName: printer.system_name,
       paperWidthMm: Number(profile.paper_width_mm),
       paperHeightMm: Number(profile.paper_height_mm),
@@ -388,20 +432,45 @@ export class PrintService {
       fit: profile.fit as SheetSpec['fit'],
       itemWidthMm: f.widthMm + 2 * f.bleedMm,
       itemHeightMm: f.heightMm + 2 * f.bleedMm,
-      copies: Number(j.sheets),
+      copies: sheets,
       offsetXMm: Number(profile.offset_x_mm ?? 0),
       offsetYMm: Number(profile.offset_y_mm ?? 0),
-      scalePct: Number(profile.scale_pct ?? 100)
+      scalePct: Number(profile.scale_pct ?? 100),
+      ...(Number(profile.cut_guides) ? { cutGuides: true } : {})
     };
+  }
+
+  private imageSpec(base: Omit<SheetSpec, 'imagePath'>, image: { width: number; height: number; path?: string }): SheetSpec {
+    const rotate = isTurned(image.width, image.height, base.itemWidthMm, base.itemHeightMm);
+    return { ...base, imagePath: image.path ?? '', ...(rotate ? { rotate } : {}) };
+  }
+
+  private specFor(j: JobRow): SheetSpec {
+    const printer = j.printer_id ? this.repos.printing.printer(j.printer_id) : undefined;
+    const profile = j.profile_id ? this.repos.printing.profile(j.profile_id) : undefined;
+    if (!printer || !profile) throw new AppError('NOT_FOUND', 'The printer or its paper setup was removed');
+    if (!Number(printer.enabled)) throw new AppError('NOT_AVAILABLE', 'This printer is turned off in Print Manager');
+    const base = this.baseSpec(printer, profile, Number(j.sheets));
+    if (j.reason === 'test' && j.image_path) {
+      if (!existsSync(j.image_path)) throw new AppError('NOT_FOUND', 'The test print file is gone. Send the test print again from the event.');
+      const info = sniffImage(readFileSync(j.image_path));
+      return this.imageSpec(base, { width: info?.width ?? 0, height: info?.height ?? 0, path: j.image_path });
+    }
     if (j.reason === 'test') return { ...base, imagePath: '', test: true };
     if (j.reason === 'order') {
       if (!j.image_path || !existsSync(j.image_path)) throw new AppError('NOT_FOUND', 'The order file is gone from this Mac. Open Print orders and print it again.');
       return { ...base, imagePath: j.image_path };
     }
     const final = this.repos.sessions.fileAt(j.session_id!, 'final', 0);
-    const rotate = !!final && isTurned(Number(final.width), Number(final.height), base.itemWidthMm, base.itemHeightMm);
-    return { ...base, imagePath: this.sessions.finalFile(j.session_id!).path, ...(rotate ? { rotate } : {}) };
+    return this.imageSpec(base, { width: Number(final?.width ?? 0), height: Number(final?.height ?? 0), path: this.sessions.finalFile(j.session_id!).path });
   }
+}
+
+function decodePng(data: string): { bytes: Buffer; width: number; height: number } {
+  const bytes = Buffer.from(data, 'base64');
+  const info = sniffImage(bytes);
+  if (info?.mime !== 'image/png') throw new AppError('VALIDATION', 'The design picture must be a PNG image');
+  return { bytes, width: info.width, height: info.height };
 }
 
 function toProfile(r: ProfileRow): PrintProfile {
@@ -418,6 +487,7 @@ function toProfile(r: ProfileRow): PrintProfile {
     offsetXMm: Number(r.offset_x_mm ?? 0),
     offsetYMm: Number(r.offset_y_mm ?? 0),
     scalePct: Number(r.scale_pct ?? 100),
+    cutGuides: !!Number(r.cut_guides),
     confirmedAt: r.confirmed_at
   };
 }

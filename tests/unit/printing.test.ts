@@ -3,6 +3,7 @@ import { DEFAULT_PERMISSIONS, type TemplateLayout } from '../../src/shared/schem
 import type { SheetSpec, SystemPrinter } from '../../src/shared/schemas/printing';
 import { detectModel } from '../../src/main/services/printService';
 import { sheetHtml } from '../../src/main/printing/sheet';
+import { OLD_EVENT_BOOTH } from '../../src/shared/schemas/event';
 import { eventInput, setupOwner, testContainer } from './helpers';
 
 const actor = { userId: null };
@@ -106,7 +107,7 @@ describe('products', () => {
     const a = c.products.save(null, { name: 'Strip A', kind: 'strip', formatId: strip.id, priceCentavos: 20000, copies: 1 }, actor);
     const b = c.products.save(null, { name: 'Strip B', kind: 'strip', formatId: strip.id, priceCentavos: 25000, copies: 2 }, actor);
     for (const p of [a, b]) c.products.setStatus(p.id, 'active', actor);
-    const ev = c.events.create(eventInput(c), actor);
+    const ev = c.events.create(eventInput(c, { booth: OLD_EVENT_BOOTH }), actor);
     expect(c.products.available({ mode: 'event', eventId: ev.id }).length).toBe(2);
     c.products.setEventProducts(ev.id, [b.id], actor);
     expect(c.products.available({ mode: 'event', eventId: ev.id }).map((p) => p.name)).toEqual(['Strip B']);
@@ -166,7 +167,7 @@ describe('printers and print queue', () => {
     expect(printed[1]).toMatchObject({ copies: 2 }); // 3 strips at 2 per sheet = 2 sheets
 
     // An event can use the SELPHY for strips
-    const ev = c.events.create(eventInput(c), actor);
+    const ev = c.events.create(eventInput(c, { booth: OLD_EVENT_BOOTH }), actor);
     c.events.setStatus(ev.id, 'active', actor);
     c.printing.setRoutes(ev.id, [{ formatId: strip.id, printerId: selphy.id }], actor);
     c.mode.set({ mode: 'event', eventId: ev.id }, actor);

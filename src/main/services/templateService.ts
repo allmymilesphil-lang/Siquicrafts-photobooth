@@ -403,14 +403,14 @@ export class TemplateService {
 
   /**
    * Templates customers may choose right now. Only enabled templates on approved print sizes.
-   * Event Mode: the event's assigned templates (private allowed), or public ones if none are assigned. Tourist Mode: public templates.
+   * Event Mode: the event's assigned templates (private allowed), or, when the event allows it, public ones if none are assigned. Tourist Mode: public templates.
    */
   available(context: { mode: 'tourist' | 'event'; eventId: string | null }): TemplateSummary[] {
     const all = this.repos.templates.listTemplates({ collectionId: 'all', status: 'enabled', search: '' }).filter((r) => !!r.format_enabled);
     if (context.mode === 'event' && context.eventId) {
       const assigned = this.repos.templates.eventTemplateIds(context.eventId);
-      // An event with no assigned templates falls back to the public templates.
-      if (assigned.length === 0) return all.filter((r) => r.visibility === 'public').map((r) => this.toSummary(r));
+      // With nothing assigned, an event offers the public templates only when it is set to.
+      if (assigned.length === 0) return !this.repos.events.get(context.eventId)?.booth.publicTemplates ? [] : all.filter((r) => r.visibility === 'public').map((r) => this.toSummary(r));
       return assigned.map((id) => all.find((r) => r.id === id)).filter((r): r is TemplateRow => !!r).map((r) => this.toSummary(r));
     }
     return all.filter((r) => r.visibility === 'public').map((r) => this.toSummary(r));

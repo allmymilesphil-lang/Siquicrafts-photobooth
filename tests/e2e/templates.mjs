@@ -873,7 +873,7 @@ try {
   assert.equal(inApp.eligible, false, 'event layout cannot go to the customer app');
 
   const { id: _id, status: _s, createdAt: _c, updatedAt: _u, archivedAt: _a, ...draft } = await call('events:defaults');
-  const wedding = await call('events:create', { ...draft, name: 'DEMO Santos Reyes Wedding' });
+  const wedding = await call('events:create', { ...draft, name: 'DEMO Santos Reyes Wedding', booth: { photoCount: 'fixed', extraShots: 0, prints: 'products', passportStamp: true, publicTemplates: true } });
   await call('events:setTemplates', { id: wedding.id, templateIds: [landscape.id] });
   const r4product = (await call('products:list', { includeArchived: false })).find((p) => p.name === 'DEMO 4R photo');
   await call('events:setProducts', { id: wedding.id, productIds: [r4product.id] });
