@@ -136,9 +136,8 @@
 .done__row { display: flex; flex-wrap: wrap; gap: 1em; align-items: stretch; }
 .done__qr, .done__code { background: #fff; color: var(--sqc-navy); border-radius: 1.2em; padding: 1em 1.2em; }
 .done__qr { display: flex; align-items: center; gap: 1.2em; }
-.done__qr div { display: flex; flex-direction: column; gap: 0.4em; max-width: 17em; }
-.done__qr strong { font-size: 1.2em; line-height: 1.2; }
-.done__qr span, .done__code span { color: var(--color-text-muted); }
+.done__qr strong { font-size: 1.4em; line-height: 1.2; max-width: 7em; }
+.done__code span { color: var(--color-text-muted); }
 .done__code { display: flex; flex-direction: column; justify-content: center; }
 .done__code strong { font-size: 1.7em; letter-spacing: 0.14em; }
 .done__left { min-width: 2.2em; text-align: left; }

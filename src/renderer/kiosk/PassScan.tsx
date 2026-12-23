@@ -108,7 +108,7 @@ export function PassScan({
         </div>
         <div className="passscan__side">
           <h2 className="ks__h2">Designed yours already?</h2>
-          <p className="ks__body">Hold the QR code on your phone up to the camera. Your design comes with it, so you go straight to the photos.</p>
+          <p className="ks__body">Show your QR code to the camera.</p>
           {busy && (
             <p className="passscan__status" role="status">
               <span className="kspinner kspinner--sm" /> Loading your design…

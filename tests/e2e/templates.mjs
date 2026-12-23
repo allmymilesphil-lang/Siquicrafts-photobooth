@@ -332,11 +332,11 @@ try {
   await kiosk.mouse.up();
   assert.equal(await arrPv.getAttribute('data-arrangement'), '2,1,3');
   await kiosk.getByRole('button', { name: 'Photo 5, not used' }).click();
-  await kiosk.getByText('Now tap the spot on your print').waitFor();
+  await kiosk.getByText('Tap a spot on your print').waitFor();
   await kiosk.mouse.click(spotPt(arrSpots[2]).x, spotPt(arrSpots[2]).y);
   assert.equal(await arrPv.getAttribute('data-arrangement'), '2,1,5');
   await kiosk.mouse.click(spotPt(arrSpots[0]).x, spotPt(arrSpots[0]).y);
-  await kiosk.getByText(/Spot 1 is picked/).waitFor();
+  await kiosk.getByText('Tap another photo to swap.').waitFor();
   await kiosk.waitForTimeout(300);
   await kshot('32b-kiosk-arrange');
   await kiosk.getByRole('button', { name: 'Photo 6, not used' }).click();
@@ -546,7 +546,7 @@ try {
   await kiosk2.getByRole('button', { name: 'See my print' }).click();
   await kiosk2.getByRole('heading', { name: 'Happy with it?' }).waitFor();
   // The product says 1 copy, but a sheet always holds two strips: show both
-  await kiosk2.getByText('One sheet makes two matching strips').waitFor();
+  await kiosk2.getByText('We cut along the dotted line').waitFor();
   assert.equal(await kiosk2.locator('.check__paper img').count(), 2, 'both strips are shown');
   // Two sets cost twice as much; back to one
   await kiosk2.getByText('₱200.00').waitFor();
@@ -560,7 +560,7 @@ try {
   const code2 = (await kiosk2.locator('.done__code strong').textContent()).trim();
   await kiosk2.getByRole('img', { name: 'QR code to download your photo' }).waitFor();
   // Delivery is connected, so the booth also recorded the moving clip after the photos.
-  await kiosk2.getByText('Scan for your photo and moving clip').waitFor();
+  await kiosk2.getByText('Scan for your photo and clip').waitFor();
   await kiosk2.waitForTimeout(400);
   await kiosk2.screenshot({ path: join(shots, '44-kiosk-qr.png') });
   await kiosk2.getByRole('button', { name: 'Finish' }).click();

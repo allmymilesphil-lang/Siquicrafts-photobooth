@@ -144,10 +144,10 @@ export function Editor({
       (t === 'Design' && designs.length > 1)
   );
   const tip = sticker
-    ? 'Drag to move. Pinch, or drag the pink corner, to resize and turn.'
+    ? 'Drag to move. Pinch to resize.'
     : pickedSpot !== null
-      ? 'Drag to move the photo. Pinch to zoom.'
-      : 'Tap a photo to zoom or change it. Drag it to another spot to swap.';
+      ? 'Drag to move. Pinch to zoom.'
+      : 'Tap a photo to change it.';
 
   return (
     <div className="ks ks--split ks--review">
@@ -205,10 +205,10 @@ export function Editor({
             <>
               <p className="ks__note" aria-live="polite">
                 {pickedSpot !== null
-                  ? `Spot ${order.indexOf(pickedSpot) + 1} is picked. Tap another photo to use it there.`
+                  ? 'Tap another photo to swap.'
                   : pickedShot !== null
-                    ? 'Now tap the spot on your print where this photo goes.'
-                    : 'Tap a photo on your print to zoom in or change it.'}
+                    ? 'Tap a spot on your print.'
+                    : 'Tap a photo on your print.'}
               </p>
               {pickedPhoto !== null && (
                 <div className="review__tools">
@@ -323,7 +323,7 @@ export function Editor({
                   </button>
                 </div>
               ) : (
-                <p className="ks__note">{stickerCount >= MAX_STICKERS ? "That's the most stickers for one print." : 'Tap to add. Drag on the print to move.'}</p>
+                <p className="ks__note">{stickerCount >= MAX_STICKERS ? "That's the most stickers for one print." : 'Tap to add.'}</p>
               )}
               {config.stickersEnabled && config.stickerPacks.length > 0 && (
                 <div className="chips" role="group" aria-label="Sticker packs">
@@ -374,7 +374,6 @@ export function Editor({
 
           {tab === 'Design' && (
             <>
-              <p className="ks__note">Your photos, stickers and words move to the new design.</p>
               <div className="tiles" role="group" aria-label="Designs">
                 {designs.map((t) => (
                   <button key={t.id} type="button" className="tile tile--design" aria-pressed={t.id === session.template.id} onClick={() => t.id !== session.template.id && onDesign(t)}>

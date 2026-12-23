@@ -572,7 +572,6 @@ export function SessionFlow({
     const retake = step.retake;
     const n = retake ?? current ?? remaining[0] ?? 1;
     const pose = poseFor(config.mode === 'event' ? 'event' : custom.party, n);
-    const extra = shots.length > session.template.captureOrder.length;
     const title = clipText
       ? 'Moving clip'
       : retake
@@ -581,7 +580,7 @@ export function SessionFlow({
           ? `Photo ${n} of ${shots.length}`
           : continuing
             ? `Your first ${photos.size === 1 ? 'photo is' : `${photos.size} photos are`} safe · ${remaining.length} to go`
-            : `${shots.length} photo${shots.length === 1 ? '' : 's'}${config.movingClip ? ' and a moving clip' : ''}${extra ? '. You pick the best ones after' : ''}`;
+            : `${shots.length} photo${shots.length === 1 ? '' : 's'}`;
     return (
       <CameraScreen
         video={video}
@@ -596,7 +595,7 @@ export function SessionFlow({
         count={count}
         flash={flash}
         lost={cameraLost}
-        hint={step.kind === 'ready' && !cameraLost ? 'Everyone inside the frame? Good to go.' : null}
+        hint={step.kind === 'ready' && !cameraLost ? 'Fit inside the frame' : null}
       >
         {step.kind === 'ready' && (
           <div className="cam__foot">

@@ -241,7 +241,7 @@ function ContinueSession({ session, onContinue, onDecline }: { session: Interrup
       </div>
       <h1 className="kscreen__title">Were you in the middle of a session?</h1>
       <p className="kscreen__body">
-        The booth was interrupted. {n >= session.photosTotal ? 'All the photos are safe.' : `The first ${n === 1 ? 'photo is' : `${n} photos are`} safe.`} If they are yours, you can carry on from there.
+        {n >= session.photosTotal ? 'All the photos are safe.' : `The first ${n === 1 ? 'photo is' : `${n} photos are`} safe.`}
       </p>
       <div className="kscreen__actions">
         <button type="button" className="kbtn kbtn--primary" onClick={onContinue}>
@@ -276,7 +276,7 @@ function StillThere({ onStay, onLeave }: { onStay: () => void; onLeave: () => vo
       <div className="still__box">
         <h2 className="ks__h2">Are you still there?</h2>
         <p className="ks__body">
-          The booth starts over in <strong>{left}</strong> second{left === 1 ? '' : 's'}, and unfinished photos are deleted.
+          Your photos will be cleared in <strong>{left}</strong> second{left === 1 ? '' : 's'}.
         </p>
         <button type="button" className="kbtn kbtn--primary" onClick={onStay}>
           <Icon name="check" size={30} /> Yes, I'm here

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { KioskDelivery } from '@shared/schemas/delivery';
 import { MAX_QUANTITY, type GuestPrintState, type PrintPlan, type StartedSession } from '@shared/schemas/session';
 import { formatPeso } from '@shared/util/money';
-import { formatCalendarDate, manilaDate } from '@shared/util/time';
 import { QrCode } from '../../components/QrCode';
 import { Icon } from '../../design-system/Icon';
 import { Logo } from '../../design-system/Logo';
@@ -53,7 +52,7 @@ export function CheckScreen({
       <div className="check__side">
         <h1 className="ks__title">Happy with it?</h1>
         <p className="ks__body">
-          {twoUp ? 'One sheet makes two matching strips. We cut along the dotted line.' : 'This is your full print.'}
+          {twoUp ? 'We cut along the dotted line.' : 'This is your print.'}
           {!product && total > 1 && ` You get ${total} ${unit}.`}
         </p>
         {product && (
@@ -89,11 +88,11 @@ export function CheckScreen({
 }
 
 const PRINT_TEXT: Record<GuestPrintState, string> = {
-  none: 'Your photos are saved on this booth. Please see our staff for your printed copy.',
-  waiting: 'Your print is next in line.',
-  sending: 'Sending your print to the printer…',
-  sent: 'Your print is with the printer. Please wait there, and see our staff if it does not come out.',
-  failed: 'The printer needs our staff. Your photos are safe, and we will print them for you.'
+  none: 'Please see our staff for your print.',
+  waiting: 'Your print is next.',
+  sending: 'Sending to the printer…',
+  sent: 'Sent to the printer. Please wait there.',
+  failed: 'Please call our staff to print your photos.'
 };
 
 /** The last screen. It says where the print really is, from the booth's print queue. */
@@ -178,16 +177,12 @@ export function DoneScreen({
         <div className="done__row">
           {delivery && (
             <div className="done__qr">
-              <QrCode value={delivery.url} size="9.5em" label="QR code to download your photo" />
-              <div>
-                <strong>{clip ? 'Scan for your photo and moving clip' : 'Scan for your photo'}</strong>
-                <span>Not there yet? Open the same link again in a few minutes.</span>
-                <span>Works until {formatCalendarDate(manilaDate(delivery.expiresAt))}</span>
-              </div>
+              <QrCode value={delivery.url} size="11em" label="QR code to download your photo" />
+              <strong>{clip ? 'Scan for your photo and clip' : 'Scan for your photo'}</strong>
             </div>
           )}
           <div className="done__code">
-            <span>Your session code</span>
+            <span>Your code</span>
             <strong>{shortCode}</strong>
           </div>
         </div>
