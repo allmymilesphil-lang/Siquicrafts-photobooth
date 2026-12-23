@@ -51,3 +51,14 @@ export function chooseKioskDisplay(displays: DisplayInfo[], setting: 'auto' | 'p
   }
   return { displayId: primary.id, reason: 'Main screen' };
 }
+
+/**
+ * The screen for the admin window while the customer screen is open: another screen than the booth's (the MacBook's own
+ * screen first). Null when there is no other screen, or when the booth is not on the screen it belongs on (its
+ * touchscreen was unplugged): the admin then stays hidden, so guests never see it.
+ */
+export function chooseAdminDisplay(displays: DisplayInfo[], kioskDisplayId: number, setting: 'auto' | 'primary' | number): number | null {
+  if (chooseKioskDisplay(displays, setting).displayId !== kioskDisplayId) return null;
+  const others = displays.filter((d) => d.id !== kioskDisplayId);
+  return (others.find((d) => d.internal) ?? others.find((d) => d.primary) ?? others[0])?.id ?? null;
+}

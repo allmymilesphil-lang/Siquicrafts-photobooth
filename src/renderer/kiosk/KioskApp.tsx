@@ -59,8 +59,9 @@ export function KioskApp() {
 
   // Inactivity: after the configured time without touch, a session first asks "Are you still there?"; other screens
   // return to welcome straight away.
+  const idleSeconds = config?.inactivityTimeoutSeconds;
   useEffect(() => {
-    if (!config) return;
+    if (!idleSeconds) return;
     let timer: ReturnType<typeof setTimeout>;
     const reset = () => {
       clearTimeout(timer);
@@ -69,7 +70,7 @@ export function KioskApp() {
         setExitOpen(false);
         if (screen === 'start') setStillThere(true);
         else setScreen('welcome');
-      }, config.inactivityTimeoutSeconds * 1000);
+      }, idleSeconds * 1000);
     };
     const events = ['pointerdown', 'keydown', 'touchstart'] as const;
     events.forEach((e) => window.addEventListener(e, reset, { passive: true }));
@@ -79,7 +80,7 @@ export function KioskApp() {
       clearTimeout(timer);
       events.forEach((e) => window.removeEventListener(e, reset));
     };
-  }, [config, screen]);
+  }, [idleSeconds, screen]);
 
   // Each time the welcome screen shows, look for a session that was cut short.
   useEffect(() => {

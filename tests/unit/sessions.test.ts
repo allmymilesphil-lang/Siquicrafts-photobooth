@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import { DEFAULT_PERMISSIONS, type TemplateLayout } from '../../src/shared/schemas/template';
-import { chooseKioskDisplay } from '../../src/main/services/deviceService';
+import { chooseAdminDisplay, chooseKioskDisplay } from '../../src/main/services/deviceService';
 import type { DisplayInfo } from '../../src/shared/schemas/session';
 import { eventInput, setupOwner, testContainer } from './helpers';
 
@@ -251,6 +251,11 @@ describe('devices', () => {
     expect(chooseKioskDisplay([laptop, touch], 'primary').displayId).toBe(1);
     expect(chooseKioskDisplay([laptop, touch], 2).displayId).toBe(2);
     expect(chooseKioskDisplay([laptop], 2)).toMatchObject({ displayId: 1, reason: expect.stringMatching(/not connected/) });
+    // The admin stays open on the other screen, and hides when there is none or the touchscreen was unplugged.
+    expect(chooseAdminDisplay([laptop, touch], 2, 'auto')).toBe(1);
+    expect(chooseAdminDisplay([laptop, touch], 1, 'primary')).toBe(2);
+    expect(chooseAdminDisplay([laptop], 1, 'auto')).toBeNull();
+    expect(chooseAdminDisplay([laptop, touch], 1, 'auto')).toBeNull();
   });
 
   it('reports the camera only from real tests', () => {

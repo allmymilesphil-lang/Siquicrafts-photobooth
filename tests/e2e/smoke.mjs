@@ -158,6 +158,54 @@ try {
   await shot(k2, '12-kiosk-tourist-welcome');
   step('tourist mode kiosk');
 
+  // One screen: the admin hides. Two screens (the second one simulated): it stays open on the screen without the booth.
+  const adminShown = () =>
+    app.evaluate(({ BrowserWindow }) => {
+      const w = BrowserWindow.getAllWindows().find((x) => !x.webContents.getURL().includes('#/kiosk'));
+      return { visible: w.isVisible(), x: w.getBounds().x };
+    });
+  assert.equal((await adminShown()).visible, false, 'admin hides on a single screen');
+  const exitKiosk = async (k) => {
+    const gone = k.waitForEvent('close');
+    await k.keyboard.press('Control+Shift+KeyE');
+    for (const d of '2468') await k.getByRole('button', { name: d, exact: true }).click();
+    await k.getByRole('button', { name: 'Exit to admin' }).click();
+    await gone;
+    await admin.waitForTimeout(500);
+  };
+  await exitKiosk(k2);
+  assert.equal((await adminShown()).visible, true, 'admin comes back');
+  await app.evaluate(({ screen }) => {
+    const main = screen.getPrimaryDisplay();
+    const touch = { ...main, id: 987, label: 'Simulated touchscreen', internal: false, bounds: { ...main.bounds, x: main.bounds.x + main.bounds.width } };
+    screen.getAllDisplays = () => [main, touch];
+    screen.getPrimaryDisplay = () => main;
+    screen.getDisplayMatching = (r) => (r.x >= touch.bounds.x ? touch : main);
+  });
+  const k3p = app.waitForEvent('window');
+  await admin.getByRole('button', { name: 'Launch Photo Booth' }).click();
+  const k3 = await k3p;
+  await k3.getByText('Your Siquijor memories, ready to keep').waitFor();
+  assert.equal((await adminShown()).visible, true, 'admin stays open beside the booth');
+  await admin.getByText('The booth screen is open').waitFor();
+  await admin.getByRole('navigation').getByRole('link', { name: 'Sessions', exact: true }).click();
+  await admin.getByRole('heading', { name: 'Sessions' }).first().waitFor();
+  // Its close button does nothing while the booth is open.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => !x.webContents.getURL().includes('/kiosk')).close());
+  assert.equal((await adminShown()).visible, true, 'admin stays open after its close button');
+  // The touchscreen is unplugged: guests now see the booth on the only screen, so the admin hides.
+  await app.evaluate(({ screen }) => {
+    const main = screen.getPrimaryDisplay();
+    screen.getAllDisplays = () => [main];
+    screen.getDisplayMatching = () => main;
+    screen.emit('display-removed', {}, main);
+  });
+  await admin.waitForTimeout(2500);
+  const hidden = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((x) => !x.isVisible()).length);
+  assert.equal(hidden, 1, 'admin hides when the touchscreen is unplugged');
+  await exitKiosk(k3);
+  step('admin stays open on the other screen, and hides when there is only one');
+
   // Persistence across restart: close and relaunch, sign in.
   await app.close();
   const app2 = await electron.launch({ args: ['--no-sandbox', '.'], env });
