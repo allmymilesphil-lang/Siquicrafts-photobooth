@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { applyPendingRestore, DB_FILE } from '../../src/main/services/backupService';
 import { createContainer } from '../../src/main/services/container';
 import { customizationSchema } from '../../src/shared/schemas/session';
+import { hiddenReason } from '../../src/shared/onBooth';
 import { DEFAULT_PERMISSIONS, type TemplateLayout } from '../../src/shared/schemas/template';
 import { eventInput, setupOwner, testContainer } from './helpers';
 
@@ -258,6 +259,31 @@ describe('ready check', () => {
     expect(find(r, 'power')!.state).toBe('attention');
     expect(find(r, 'backup')!.state).toBe('attention');
     expect(r.paper).toEqual([]);
+  });
+
+  it('says when designs are left out because no product prints their size', async () => {
+    const c = testContainer();
+    const t = strip(c);
+    const listed = () => c.templates.list({ collectionId: 'all', status: 'enabled', search: '' })[0]!;
+    const why = () => hiddenReason(listed(), c.products.list());
+    const designs = async () => find(await c.ready.check({ displays: screens, onBattery: false }), 'designs')!;
+    expect(why()).toBeNull(); // no products at all: every design is offered
+    expect((await designs()).state).toBe('ok');
+
+    const photo = c.templates.listFormats().find((f) => f.enabled && f.id !== t.formatId)!;
+    const sell = (formatId: string) => {
+      const p = c.products.save(null, { name: `DEMO ${formatId}`, description: '', kind: 'photo', formatId, priceCentavos: 10000, copies: 1 }, actor);
+      c.products.setStatus(p.id, 'active', actor);
+    };
+    sell(photo.id);
+    expect(why()).toMatchObject({ text: expect.stringMatching(/^no product on sale for/), link: '/products' });
+    expect(await designs()).toMatchObject({ state: 'problem', detail: expect.stringMatching(/Guests see 0 of 1 designs/) });
+    sell(t.formatId);
+    expect(why()).toBeNull();
+    expect((await designs()).state).toBe('ok');
+    expect(hiddenReason({ ...listed(), visibility: 'private' }, [])!.text).toMatch(/private/);
+    expect(hiddenReason({ ...listed(), visibility: 'private', eventCount: 1 }, [])).toBeNull();
+    expect(hiddenReason({ ...listed(), status: 'draft', formatEnabled: false }, [])).toBeNull();
   });
 
   it('checks the printer for the designs on sale, and counts paper from what staff entered', async () => {

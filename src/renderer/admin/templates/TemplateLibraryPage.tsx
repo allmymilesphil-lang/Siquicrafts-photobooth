@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { PRINT_FORMAT_KINDS, type PrintFormat, type PrintFormatInput } from '@shared/schemas/printFormat';
+import { hiddenReason, type HiddenReason } from '@shared/onBooth';
 import { DEFAULT_PERMISSIONS, type TemplateCollection, type TemplateStatus, type TemplateSummary } from '@shared/schemas/template';
 import {
   Alert,
@@ -70,6 +71,7 @@ function TemplatesTab() {
   const [search, setSearch] = useState('');
   const collections = useApi('collections:list', { includeArchived: false });
   const list = useApi('templates:list', { collectionId, status, search });
+  const products = useApi('products:list', { includeArchived: false });
   const [creating, setCreating] = useState(false);
   const [editingColl, setEditingColl] = useState<TemplateCollection | null>(null);
   const [deletingColl, setDeletingColl] = useState<TemplateCollection | null>(null);
@@ -175,6 +177,7 @@ function TemplatesTab() {
               <TemplateCard
                 key={t.id}
                 t={t}
+                hidden={products.data ? hiddenReason(t, products.data) : null}
                 canManage={canManage}
                 act={act}
                 onOpen={() => nav(`/template-editor/${t.id}`)}
@@ -256,6 +259,7 @@ function TemplatesTab() {
 
 function TemplateCard({
   t,
+  hidden,
   canManage,
   act,
   onOpen,
@@ -263,6 +267,8 @@ function TemplateCard({
   onDelete
 }: {
   t: TemplateSummary;
+  /** Why walk-in guests don't see it although it is enabled. */
+  hidden: HiddenReason | null;
   canManage: boolean;
   act: (fn: () => Promise<unknown>, ok: string) => Promise<void>;
   onOpen: () => void;
@@ -295,6 +301,11 @@ function TemplateCard({
           <Badge tone={t.visibility === 'public' ? 'teal' : 'coral'}>{t.visibility === 'public' ? 'Public' : 'Private'}</Badge>
           {t.eventCount > 0 && <Badge>{t.eventCount} event{t.eventCount === 1 ? '' : 's'}</Badge>}
         </div>
+        {hidden && (
+          <span className="tpl-card__hidden">
+            Not on the booth: {hidden.text}. {hidden.link && <Link to={hidden.link}>Open Products</Link>}
+          </span>
+        )}
         {canManage && (
           <div className="row tpl-card__actions">
             <Button size="sm" variant="secondary" icon="edit" onClick={onOpen}>

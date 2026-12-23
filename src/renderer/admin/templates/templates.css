@@ -22,6 +22,7 @@
 .tpl-card__thumb img { max-width: 100%; max-height: calc(230px - 2 * var(--space-4)); object-fit: contain; box-shadow: 0 6px 20px rgba(0, 38, 92, 0.18); border-radius: 2px; }
 .tpl-card__body { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); }
 .tpl-card__name { font-size: var(--text-sm); }
+.tpl-card__hidden { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); font-size: var(--text-xs); color: var(--sqc-coral-ink); background: var(--sqc-coral-soft); }
 .tpl-card__actions { margin-top: var(--space-1); gap: 2px; }
 
 .coll-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-5); }

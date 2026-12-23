@@ -997,6 +997,22 @@ try {
   const inApp = (await call('customerApp:status')).templates.find((t) => t.id === landscape.id);
   assert.equal(inApp.eligible, false, 'event layout cannot go to the customer app');
 
+  // The library says why an enabled design is not on the booth
+  const strips = (await call('products:list', { includeArchived: false })).find((p) => p.name === 'DEMO 2×6 strip');
+  await call('products:setStatus', { id: strips.id, status: 'inactive' });
+  await navTo('Overview');
+  await navTo('Template Library');
+  await page.locator('.tpl-card', { hasText: 'DEMO Landscape Event' }).getByText('Not on the booth: it is private and not in any event.').waitFor();
+  const unsold = page.getByText('Not on the booth: no product on sale for 2×6 in photo strip.').first();
+  await unsold.scrollIntoViewIfNeeded();
+  await shot('62b-not-on-the-booth');
+  await unsold.getByRole('link', { name: 'Open Products' }).click();
+  await page.getByRole('button', { name: 'Put DEMO 2×6 strip on sale' }).click();
+  await toast('Product is on sale');
+  await navTo('Template Library');
+  await page.locator('.tpl-card').first().waitFor();
+  await page.waitForTimeout(500);
+  assert.equal(await page.getByText('no product on sale').count(), 0, 'nothing is held back once the product is on sale');
   const { id: _id, status: _s, createdAt: _c, updatedAt: _u, archivedAt: _a, ...draft } = await call('events:defaults');
   const wedding = await call('events:create', { ...draft, name: 'DEMO Santos Reyes Wedding', booth: { photoCount: 'fixed', extraShots: 0, prints: 'products', passportStamp: true, publicTemplates: true } });
   await call('events:setTemplates', { id: wedding.id, templateIds: [landscape.id] });
