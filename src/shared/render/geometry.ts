@@ -85,3 +85,29 @@ export function snap(value: number, guides: number[], threshold: number): { valu
   }
   return best === null ? { value, guide: null } : { value: best, guide: best };
 }
+
+/** A guest's zoom and position for a photo inside its box: zoom ≥ 1, x and y from -1 to 1 (0 = centred). */
+export interface Pan {
+  zoom: number;
+  x: number;
+  y: number;
+}
+
+/** Narrows the part of the photo that `fitRect` shows. The box stays filled: the photo can't be moved past its edges. */
+export function panRect(r: DrawRect, srcW: number, srcH: number, p: Pan): DrawRect {
+  const sw = r.sw / p.zoom;
+  const sh = r.sh / p.zoom;
+  const freeX = (srcW - sw) / 2;
+  const freeY = (srcH - sh) / 2;
+  return { ...r, sw, sh, sx: freeX * (1 - p.x), sy: freeY * (1 - p.y) };
+}
+
+/** The new pan after dragging the photo by dx, dy (box units) in a box of the given size. */
+export function movePan(srcW: number, srcH: number, boxW: number, boxH: number, p: Pan, dx: number, dy: number, fit: 'cover' | 'contain' = 'cover'): Pan {
+  const r = fitRect(srcW, srcH, 0, 0, boxW, boxH, fit);
+  const perPx = r.sw / p.zoom / r.dw; // photo pixels per box unit
+  const freeX = (srcW - r.sw / p.zoom) / 2;
+  const freeY = (srcH - r.sh / p.zoom) / 2;
+  const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+  return { zoom: p.zoom, x: freeX > 0.5 ? clamp(p.x + (dx * perPx) / freeX) : 0, y: freeY > 0.5 ? clamp(p.y + (dy * perPx) / freeY) : 0 };
+}

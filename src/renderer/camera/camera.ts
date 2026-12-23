@@ -97,13 +97,14 @@ export const FILTER_CSS: Record<PhotoFilter, string> = {
   'soft-film': 'contrast(0.88) saturate(0.85) brightness(1.06)'
 };
 
-export function applyFilter(src: HTMLCanvasElement, filter: PhotoFilter): HTMLCanvasElement {
-  if (filter === 'original') return src;
+/** `brightness`: percent brighter (+) or darker (-). */
+export function applyFilter(src: HTMLCanvasElement, filter: PhotoFilter, brightness = 0): HTMLCanvasElement {
+  if (filter === 'original' && !brightness) return src;
   const c = document.createElement('canvas');
   c.width = src.width;
   c.height = src.height;
   const ctx = c.getContext('2d')!;
-  ctx.filter = FILTER_CSS[filter];
+  ctx.filter = [filter === 'original' ? '' : FILTER_CSS[filter], brightness ? `brightness(${1 + brightness / 100})` : ''].join(' ').trim();
   ctx.drawImage(src, 0, 0);
   return c;
 }

@@ -30,6 +30,9 @@ import { PRODUCT_STATUSES, productInputSchema, type Product } from '../schemas/p
 import { PRINTER_MODELS, profileInputSchema, routesInputSchema, type PrintJob, type PrintRoute, type Printer, type SheetPreview, type SystemPrinter } from '../schemas/printing';
 import {
   completeSessionSchema,
+  changeDesignSchema,
+  type PrintPlan,
+  type GuestPrintState,
   reportCameraSchema,
   savePhotoSchema,
   saveProgressSchema,
@@ -264,6 +267,10 @@ export const IPC = {
   'kiosk:saveProgress': ch<{ ok: true }>()(saveProgressSchema, 'kiosk'),
   'kiosk:interrupted': ch<InterruptedSession | null>()(none, 'kiosk'),
   'kiosk:resumeSession': ch<ResumedSession>()(z.object({ sessionId: idSchema }), 'kiosk'),
+  /** Moves the photos already taken to another design of the same print size. */
+  'kiosk:changeDesign': ch<StartedSession>()(changeDesignSchema, 'kiosk'),
+  'kiosk:printPlan': ch<PrintPlan>()(z.object({ sessionId: idSchema }), 'kiosk'),
+  'kiosk:printState': ch<{ state: GuestPrintState }>()(z.object({ sessionId: idSchema }), 'kiosk'),
   'kiosk:completeSession': ch<{ shortCode: string; printing: boolean; delivery: KioskDelivery | null }>()(completeSessionSchema, 'kiosk'),
   'kiosk:abandonSession': ch<{ ok: true }>()(z.object({ sessionId: idSchema }), 'kiosk'),
   'kiosk:reportCamera': ch<{ ok: true }>()(reportCameraSchema, 'kiosk'),

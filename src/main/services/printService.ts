@@ -16,6 +16,7 @@ import {
 } from '@shared/schemas/printing';
 import type { EventJobsFilter } from '@shared/schemas/eventDashboard';
 import type { PrintFormat } from '@shared/schemas/printFormat';
+import type { GuestPrintState, PrintPlan } from '@shared/schemas/session';
 import { sessionConfigSchema } from '@shared/schemas/sessionConfig';
 import { AppError } from '@shared/util/result';
 import { perSheetOf, type JobRow, type ProfileRow } from '../db/repositories/printingRepo';
@@ -269,7 +270,7 @@ export class PrintService {
     }
     const product = s.product_id ? this.repos.products.get(s.product_id) : undefined;
     const config = sessionConfigSchema.parse(JSON.parse(s.session_config_json));
-    const copies = copiesOverride ?? (product ? Number(product.copies) : Math.max(1, config.printQuantity));
+    const copies = copiesOverride ?? (product ? Number(product.copies) * Number(s.quantity ?? 1) : Math.max(1, config.printQuantity));
     const perSheet = perSheetOf(route.profile);
     const id = randomUUID();
     this.repos.db.transaction(() => {
@@ -287,6 +288,25 @@ export class PrintService {
     });
     void this.kick();
     return toJob(this.repos.printing.job(id)!);
+  }
+
+  /** What the guest gets for one set of this session's design, for the "Happy with it?" screen. */
+  plan(sessionId: string): PrintPlan {
+    const s = this.repos.sessions.get(sessionId);
+    const v = s?.template_version_id ? this.repos.templates.getVersion(s.template_version_id) : undefined;
+    const tpl = v && this.repos.templates.getTemplate(v.template_id);
+    if (!s || !tpl) throw new AppError('NOT_FOUND', 'Session not found');
+    const route = this.resolveRoute(s.mode === 'event' && s.event_id ? s.event_id : 'tourist', tpl.format_id);
+    const product = s.product_id ? this.repos.products.get(s.product_id) : undefined;
+    const config = sessionConfigSchema.parse(JSON.parse(s.session_config_json));
+    return { copies: product ? Number(product.copies) : Math.max(1, config.printQuantity), perSheet: route ? perSheetOf(route.profile) : null };
+  }
+
+  /** Where the first print of a session is in the queue. "Sent" is all macOS tells us; nothing here claims it came out. */
+  guestState(sessionId: string): GuestPrintState {
+    const job = this.repos.printing.jobsForSession(sessionId).find((j) => j.reason === 'session');
+    if (!job || job.status === 'cancelled') return 'none';
+    return job.status === 'pending' ? 'waiting' : job.status === 'processing' ? 'sending' : job.status === 'completed' ? 'sent' : 'failed';
   }
 
   /** The 2×6 strip print size and the Tourist Mode printer chosen for it (used for app print orders). */

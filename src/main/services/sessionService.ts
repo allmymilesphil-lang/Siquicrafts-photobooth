@@ -14,7 +14,7 @@ import {
   type StartedSession
 } from '@shared/schemas/session';
 import { sessionConfigSchema, type SessionConfig } from '@shared/schemas/sessionConfig';
-import type { PhotoLayer, TemplatePermissions } from '@shared/schemas/template';
+import type { Layer, PhotoLayer, TemplatePermissions } from '@shared/schemas/template';
 import { AppError } from '@shared/util/result';
 import { MAX_STICKERS, STAMP_ID } from '@shared/stickers';
 import { CUSTOM_STICKER_PREFIX } from '@shared/schemas/stickerPacks';
@@ -75,7 +75,7 @@ export class SessionService {
     if (productId && !product) throw new AppError('VALIDATION', 'This product is not available right now');
     if (!productId && products.length > 0) throw new AppError('VALIDATION', 'Choose a product first');
     if (product && product.formatId !== t.formatId) throw new AppError('VALIDATION', 'This design does not fit the chosen product');
-    const captureOrder = [...new Set(t.layout.layers.filter((l): l is PhotoLayer => l.type === 'photo').map((l) => l.captureIndex))].sort((a, b) => a - b);
+    const captureOrder = photoSpots(t.layout.layers);
     if (captureOrder.length === 0) throw new AppError('VALIDATION', 'This design has no photo slots');
 
     // The camera takes at least one photo per spot; extra photos let the guest pick their favourites.
@@ -197,8 +197,32 @@ export class SessionService {
     return { retakesUsed: s.retakes_used + (existing ? 1 : 0) };
   }
 
-  complete(sessionId: string, rawCustomization: unknown, finalPng: string): { shortCode: string } {
+  /**
+   * The guest liked another design after the photos: same photos, new design. It must be on offer now, the same print
+   * size when a product was chosen (the price stays), and have no more photo spots than photos were taken.
+   */
+  changeDesign(sessionId: string, templateId: string): StartedSession {
     const s = this.inProgress(sessionId);
+    const cfg = this.kiosk.config();
+    if (!this.templates.available({ mode: cfg.mode, eventId: cfg.eventId }).some((t) => t.id === templateId)) throw new AppError('VALIDATION', 'This design is not available right now');
+    const t = this.templates.get(templateId);
+    const product = s.product_id ? this.repos.products.get(s.product_id) : undefined;
+    if (product && product.format_id !== t.formatId) throw new AppError('VALIDATION', 'This design does not fit the chosen product');
+    const spots = photoSpots(t.layout.layers);
+    if (spots.length === 0 || spots.length > this.shotCount(s)) throw new AppError('VALIDATION', 'This design needs more photos than you took');
+    // The number of photos taken stays, whatever the new design needs.
+    const config: SessionConfig = { ...sessionConfigSchema.parse(JSON.parse(s.session_config_json)), photosPerSession: spots.length, shotsToTake: this.shotCount(s) };
+    this.repos.db.transaction(() => {
+      this.repos.sessions.changeDesign(sessionId, { templateId: t.id, templateVersionId: t.versionId, configJson: JSON.stringify(config) });
+      this.repos.sessions.touch(sessionId, new Date().toISOString());
+      this.repos.audit.record({ actorUserId: null, action: 'sessions.change_design', entityType: 'session', entityId: sessionId, details: { template: t.id } });
+    });
+    return this.started(this.repos.sessions.get(sessionId)!);
+  }
+
+  complete(sessionId: string, rawCustomization: unknown, finalPng: string, quantity = 1): { shortCode: string } {
+    const s = this.inProgress(sessionId);
+    if (quantity > 1 && !s.product_id) throw new AppError('VALIDATION', 'More prints are only for products with a price');
     const order = this.captureOrder(s);
     const shots = this.shotCount(s);
     const have = new Set(this.repos.sessions.files(sessionId).filter((f) => f.kind === 'original').map((f) => Number(f.capture_index)));
@@ -230,6 +254,7 @@ export class SessionService {
       const old = this.repos.sessions.fileAt(sessionId, 'final', 0);
       if (old) this.removeFile(old);
       this.writeFile(s, 'final', 0, buf, info);
+      if (quantity !== 1) this.repos.sessions.setQuantity(sessionId, quantity);
       this.repos.sessions.complete(sessionId, JSON.stringify(customization), at);
       this.repos.audit.record({ actorUserId: null, action: 'sessions.complete', entityType: 'session', entityId: sessionId });
       this.repos.outbox.enqueue('session', sessionId, 'upsert');
@@ -343,7 +368,7 @@ export class SessionService {
 
   private captureOrder(s: SessionRow): number[] {
     const t = this.templates.get(s.template_id!, s.template_version_id!);
-    return [...new Set(t.layout.layers.filter((l): l is PhotoLayer => l.type === 'photo').map((l) => l.captureIndex))].sort((a, b) => a - b);
+    return photoSpots(t.layout.layers);
   }
 
   private writeFile(s: SessionRow, kind: 'original' | 'final', captureIndex: number, buf: Buffer, info: { mime: string; width: number; height: number }) {
@@ -426,7 +451,7 @@ export class SessionService {
       finalUrl: r.final_file_id && !r.photos_deleted_at ? sessionFileUrl(r.final_file_id) : null,
       photosDeletedAt: r.photos_deleted_at,
       isDemo: !!Number(r.is_demo),
-      productName: r.product_name ?? null,
+      productName: r.product_name ? `${r.product_name}${Number(r.quantity ?? 1) > 1 ? ` × ${r.quantity}` : ''}` : null,
       priceCentavos: r.price_centavos === null || r.price_centavos === undefined ? null : Number(r.price_centavos),
       printStatus: (r as SessionRow & { print_status?: string }).print_status ?? 'none',
       paidAt: r.paid_at ?? null,
@@ -446,6 +471,10 @@ function decode(data: string): Buffer {
 }
 
 const nullableNum = (v: number | null) => (v === null ? null : Number(v));
+
+/** The design's photo spots (capture indexes), in the order the photos are taken. */
+const photoSpots = (layers: Layer[]): number[] =>
+  [...new Set(layers.filter((l): l is PhotoLayer => l.type === 'photo').map((l) => l.captureIndex))].sort((a, b) => a - b);
 
 /** Removes control characters and squeezes whitespace in customer text. */
 function cleanText(s: string): string {
@@ -491,6 +520,8 @@ export function checkCustomization(
       throw new AppError('VALIDATION', 'That sticker is not available');
     }
   }
-  if (own) return { customerName: '', personalMessage: '', showDate: false, color: null, filter: c.filter, stickers: c.stickers, own, arrangement: c.arrangement };
-  return { customerName: name, personalMessage: message, showDate, color, filter: c.filter, stickers: c.stickers, own: null, arrangement: c.arrangement };
+  if (new Set(c.crops.map((x) => x.photo)).size !== c.crops.length) throw new AppError('VALIDATION', 'Each photo can be moved only once');
+  const photoChoices = { arrangement: c.arrangement, party: c.party, crops: c.crops, brightness: c.brightness };
+  if (own) return { customerName: '', personalMessage: '', showDate: false, color: null, filter: c.filter, stickers: c.stickers, own, ...photoChoices };
+  return { customerName: name, personalMessage: message, showDate, color, filter: c.filter, stickers: c.stickers, own: null, ...photoChoices };
 }

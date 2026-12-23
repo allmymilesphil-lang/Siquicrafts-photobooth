@@ -110,7 +110,7 @@ try {
   await shot(kiosk, '09-kiosk-event-welcome');
 
   // Mode change propagates live to the kiosk: back to Tourist Mode via event deactivate is admin-side; here we just verify flows.
-  await kiosk.getByRole('button', { name: /Start photo session/i }).click();
+  await kiosk.getByRole('button', { name: 'Start', exact: true }).click();
   // No templates exist in this test, so the booth says so honestly.
   await kiosk.getByText('No designs are ready yet').waitFor();
   await shot(kiosk, '10-kiosk-start-preview');

@@ -97,6 +97,20 @@ assets/brand/
 - Files are served to the app's windows as `sqc-asset://session/<file id>`; template artwork as `sqc-asset://asset/<id>`.
 - Electron grants camera permission only for video, only to the app's own windows. Microphone is always refused.
 
+### Guest screens
+
+- `kiosk/session/SessionFlow.tsx` holds the order: who is in the photo (Tourist Mode only), design, camera, "Make it
+  yours", "Happy with it?", thank you. Each step is its own component beside it. Sizes are in `em` from the screen
+  (`kiosk.css`); colors come from the owner's settings through `guestTheme.ts`, darkened until white text is readable.
+- The people on the design cards and pose ideas are drawings (`guestArt.ts`, `samplePrint.ts`), never guest photos.
+- `kiosk:changeDesign` moves a session to another design on offer without retaking photos, if enough photos were taken.
+- Zoom and position are saved per photo spot in `customization.crops` and applied by `panRect` in both the preview and
+  the final render. `customization.brightness` is applied with the filter.
+- A guest may order up to `MAX_QUANTITY` sets of a product. `sessions.quantity` multiplies the copies printed, and
+  `price_centavos` holds the total.
+- `kiosk:printState` reports the state of the session's own print jobs. "Sent" means the Mac accepted the job; the booth
+  can't know that the paper came out, so the screen never says so.
+
 ### Interrupted sessions
 
 - Photos are flushed to disk before they are recorded, and the database runs with `synchronous = FULL`, so a power cut

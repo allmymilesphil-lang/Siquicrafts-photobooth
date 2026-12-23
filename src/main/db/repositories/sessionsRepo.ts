@@ -21,6 +21,7 @@ export interface SessionRow {
   photos_deleted_at: string | null;
   product_id: string | null;
   price_centavos: number | null;
+  quantity: number;
   /** Set when the session came from a customer app Session Pass. */
   pass_token_hash?: string | null;
   /** Booth sales (migration 010). */
@@ -127,6 +128,15 @@ export class SessionsRepo {
 
   setStatus(id: string, status: SessionStatus, completedAt: string | null): void {
     this.db.run('UPDATE sessions SET status = ?, completed_at = ? WHERE id = ?', [status, completedAt, id]);
+  }
+
+  /** Another design for a session in progress. */
+  changeDesign(id: string, r: { templateId: string; templateVersionId: string; configJson: string }): void {
+    this.db.run('UPDATE sessions SET template_id = ?, template_version_id = ?, session_config_json = ? WHERE id = ?', [r.templateId, r.templateVersionId, r.configJson, id]);
+  }
+
+  setQuantity(id: string, quantity: number): void {
+    this.db.run('UPDATE sessions SET price_centavos = price_centavos / quantity * ?, quantity = ? WHERE id = ?', [quantity, quantity, id]);
   }
 
   complete(id: string, customizationJson: string, at: string): void {

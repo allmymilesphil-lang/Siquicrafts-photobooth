@@ -1,58 +1,81 @@
-/* ---------- Customer kiosk ---------- */
-.kiosk { position: fixed; inset: 0; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: manipulation; background: var(--sqc-cream); }
+/* ---------- Guest screens: base ----------
+ * Everything is sized in em from the screen, so the booth looks the same on any touchscreen.
+ * Colors come from guestTheme.ts as --g-… variables. */
+.kiosk { position: fixed; inset: 0; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: manipulation; background: var(--g-paper, var(--sqc-cream)); color: var(--sqc-navy); font-size: clamp(14px, 2.35vmin, 32px); line-height: 1.4; }
+.kiosk--large { font-size: clamp(16px, 2.75vmin, 38px); }
+.kiosk--no-cursor, .kiosk--no-cursor * { cursor: none !important; }
+.kiosk button { touch-action: manipulation; }
+.kiosk button:focus-visible, .kiosk input:focus-visible { outline: 0.18em solid var(--sqc-navy); outline-offset: 0.14em; box-shadow: 0 0 0 0.14em #fff; }
 
-.welcome {
-  --k-primary: var(--sqc-teal);
-  --k-accent: var(--sqc-sunset);
-  position: relative; width: 100%; height: 100%; overflow: hidden; display: grid; place-items: center;
-  background:
-    radial-gradient(ellipse 60% 50% at 50% 0%, color-mix(in srgb, var(--k-accent) 16%, transparent), transparent 70%),
-    radial-gradient(ellipse 70% 45% at 50% 105%, color-mix(in srgb, var(--k-primary) 18%, transparent), transparent 70%),
-    var(--sqc-cream);
-  container-type: size;
-}
-.welcome__art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.welcome--art::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255, 249, 240, 0.15), rgba(255, 249, 240, 0.75) 70%); z-index: 1; }
-.welcome__sun { position: absolute; top: -18cqh; left: 50%; width: 60cqh; height: 60cqh; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--sqc-gold) 35%, transparent), transparent 65%); pointer-events: none; }
-.welcome__inner { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2.2cqh; padding: 4cqh 6cqw; max-width: 92cqw; }
-.welcome__logos { display: flex; align-items: center; gap: 3cqw; }
-.welcome__logo { width: 24cqh; height: 24cqh; filter: drop-shadow(0 10px 24px rgba(0, 38, 92, 0.12)); }
-.welcome__event-logo { max-height: 16cqh; max-width: 22cqw; object-fit: contain; }
-.welcome__event { font-weight: 800; font-size: 2.3cqh; letter-spacing: 0.18em; text-transform: uppercase; color: var(--k-primary); }
-.welcome__title { font-family: var(--font-display); font-weight: 600; font-size: 7.4cqh; line-height: 1.05; letter-spacing: -0.02em; color: var(--sqc-navy); max-width: 70cqw; text-wrap: balance; }
-.welcome__message { font-size: 2.8cqh; color: var(--color-text-muted); max-width: 56cqw; text-wrap: balance; }
-.welcome__actions { display: flex; gap: 2.5cqw; margin-top: 3cqh; }
-.welcome__wave { position: absolute; left: 0; right: 0; bottom: 6cqh; width: 100%; height: 5cqh; opacity: 0.55; z-index: 1; }
-.welcome__consent { position: absolute; z-index: 2; bottom: 1.6cqh; left: 50%; transform: translateX(-50%); width: min(70cqw, 900px); text-align: center; font-size: 1.6cqh; color: var(--color-text-muted); }
-
-.kbtn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 1.4cqh;
-  min-height: max(var(--touch-kiosk), 11cqh); padding: 0 4.5cqh; border-radius: var(--radius-pill);
-  font-family: var(--font-sans); font-weight: 800; font-size: max(20px, 3cqh); letter-spacing: 0.04em; text-transform: uppercase;
-  border: 0; cursor: pointer; transition: transform 0.12s var(--ease), box-shadow 0.2s;
-}
-.kbtn:active:not(:disabled) { transform: scale(0.97); }
+/* Buttons */
+.kbtn { display: inline-flex; align-items: center; justify-content: center; gap: 0.6em; min-height: 3.5em; padding: 0.4em 1.7em; border: 0; border-radius: 1.1em; font-family: var(--font-sans); font-weight: 800; font-size: 1.15em; line-height: 1.15; color: #fff; background: var(--g-main, var(--sqc-teal-ink)); box-shadow: 0 0.28em 0 color-mix(in srgb, var(--g-main, var(--sqc-teal-ink)) 65%, #001); cursor: pointer; transition: transform 0.1s; }
+.kbtn svg { width: 1.5em; height: 1.5em; flex: none; }
+.kbtn:active:not(:disabled) { transform: translateY(0.2em); box-shadow: none; }
 .kbtn:disabled { opacity: 0.45; }
-.kbtn--primary { background: var(--k-primary, var(--sqc-teal)); color: #fff; box-shadow: 0 12px 30px color-mix(in srgb, var(--k-primary, var(--sqc-teal)) 40%, transparent); text-shadow: 0 1px 2px rgba(0, 38, 92, 0.25); }
-.kbtn--secondary { background: #fff; color: var(--sqc-navy); border: 3px solid var(--k-accent, var(--sqc-sunset)); box-shadow: 0 10px 26px rgba(0, 38, 92, 0.1); }
+.kbtn--hot { background: var(--g-hot); box-shadow: 0 0.28em 0 color-mix(in srgb, var(--g-hot) 65%, #001); }
+.kbtn--secondary { background: #fff; color: var(--sqc-navy); box-shadow: 0 0.28em 0 var(--g-line, var(--color-border)); }
+
+/* Welcome */
+.welcome { position: relative; width: 100%; height: 100%; overflow: hidden; color: var(--sqc-navy); background: linear-gradient(var(--g-sky1), var(--g-sky2) 42%, var(--g-sky3) 68%); }
+.welcome__sun { position: absolute; right: 26%; bottom: 30%; width: 11.5em; aspect-ratio: 1; border-radius: 50%; background: var(--g-sun); }
+.welcome--center .welcome__sun { display: none; }
+.welcome__sea { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 42%; }
+.welcome__sea path { animation: sea-drift 9s ease-in-out infinite alternate; }
+.welcome__sea path:nth-child(2n) { animation-duration: 13s; animation-direction: alternate-reverse; }
+@keyframes sea-drift { to { transform: translateX(-90px); } }
+.welcome__art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.welcome--art::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(100deg, rgba(255, 255, 255, 0.92) 30%, rgba(255, 255, 255, 0.55) 58%, rgba(255, 255, 255, 0) 82%); }
+.welcome__line { position: absolute; z-index: 1; right: 3%; top: 0; width: 43%; height: 100%; display: flex; justify-content: space-around; align-items: flex-start; }
+.welcome__line > svg { position: absolute; top: 0; left: 0; width: 100%; height: 30%; }
+.welcome__print { position: relative; margin-top: 8%; display: block; box-shadow: 0 0.6em 1.4em rgba(60, 20, 0, 0.28); background: #fff; transform-origin: 50% -4%; animation: sway 5s ease-in-out infinite alternate; }
+.welcome__print:nth-of-type(2) { margin-top: 15%; animation-delay: -1.7s; }
+.welcome__print:nth-of-type(3) { margin-top: 7%; animation-delay: -3.4s; }
+.welcome__print img { display: block; max-height: 25em; max-width: 8.4em; }
+.welcome__line--2 img { max-width: 14em; }
+.welcome__line--1 img { max-width: 24em; max-height: 31em; }
+.welcome__print--blank { width: 9em; padding: 0.7em; display: grid; gap: 0.6em; padding-bottom: 3em; }
+.welcome__print--blank i { height: 6em; background: var(--g-wash); }
+@keyframes sway { from { transform: rotate(-2.4deg); } to { transform: rotate(2.4deg); } }
+.welcome__inner { position: relative; z-index: 2; width: 54%; max-height: 86%; padding: 2.2em 0 0 4.2em; display: flex; flex-direction: column; align-items: flex-start; gap: 1em; }
+.welcome--center .welcome__inner { width: 100%; padding: 3em 4em 0; align-items: center; text-align: center; }
+.welcome__logos { display: flex; align-items: center; gap: 1.4em; }
+.welcome__logo { width: 7.6em; height: 7.6em; }
+.welcome__event-logo { max-height: 7em; max-width: 14em; object-fit: contain; }
+.welcome__event { font-weight: 800; font-size: 1.15em; color: var(--g-main); }
+.welcome__title { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 4.1em; line-height: 1.04; text-wrap: balance; overflow-wrap: anywhere; }
+.welcome__message { margin: 0; font-size: 1.25em; max-width: 26em; }
+.welcome__actions { display: flex; flex-wrap: wrap; gap: 1em; margin-top: 0.7em; }
+.welcome__actions .kbtn { font-size: 1.35em; }
+.welcome--center .welcome__actions { justify-content: center; }
+.welcome__consent { position: absolute; z-index: 2; left: 4.2em; bottom: 1.3em; margin: 0; max-width: 46%; font-size: 0.88em; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); }
+.welcome--art .welcome__consent { color: var(--sqc-navy); text-shadow: none; }
+.welcome__tools { position: absolute; z-index: 3; right: 1em; bottom: 1em; display: flex; gap: 0.6em; }
+.welcome__tools button { min-height: max(3em, 48px); padding: 0 1.1em; border: 0; border-radius: 1em; background: #fff; color: var(--sqc-navy); font: 700 1em var(--font-sans); cursor: pointer; }
+.welcome__tools button[aria-pressed='true'] { background: var(--sqc-navy); color: #fff; }
+.kiosk--large .welcome__print img { max-width: 7.2em; max-height: 21.5em; }
+.kiosk--large .welcome__inner { padding-top: 1.2em; gap: 0.7em; }
+.kiosk--large .welcome__logo { width: 5.4em; height: 5.4em; }
+.kiosk--large .welcome__title { font-size: 3.4em; }
+.kiosk--large .welcome__actions .kbtn { font-size: 1.15em; }
 
 /* Admin preview (scaled) */
-.welcome-preview { aspect-ratio: 16 / 10; width: 100%; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--color-border); box-shadow: var(--shadow-md); }
-.welcome--preview .kbtn { min-height: 11cqh; font-size: 2.6cqh; padding: 0 3cqh; pointer-events: none; }
+.welcome-preview { aspect-ratio: 16 / 10; width: 100%; container-type: size; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--color-border); box-shadow: var(--shadow-md); }
+.welcome--preview { font-size: 2.35cqmin; line-height: 1.4; }
+.welcome--preview .kbtn { pointer-events: none; }
 
-/* Secondary kiosk screens */
-.kscreen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.5vh; text-align: center; padding: 6vh 8vw; background: var(--sqc-cream); container-type: size; }
-.kscreen__icon { width: 18vh; height: 18vh; border-radius: 6vh; display: grid; place-items: center; background: color-mix(in srgb, var(--k-primary) 14%, white); color: var(--k-primary); }
-.kscreen__icon svg { width: 9vh; height: 9vh; }
-.kscreen__tag { font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; font-size: 1.8vh; color: var(--sqc-sunset-ink); background: var(--sqc-sunset-soft); padding: 0.8vh 2vh; border-radius: var(--radius-pill); }
-.kscreen__title { font-family: var(--font-display); font-weight: 600; font-size: 6vh; max-width: 70vw; line-height: 1.1; }
-.kscreen__body { font-size: 2.6vh; color: var(--color-text-muted); max-width: 52vw; margin-bottom: 2vh; }
-
+/* Messages */
+.kscreen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.2em; padding: 3em; text-align: center; background: var(--g-paper); }
+.kscreen__icon { width: 7em; height: 7em; border-radius: 50%; display: grid; place-items: center; background: var(--g-wash); color: var(--g-main); }
+.kscreen__icon svg { width: 3.6em; height: 3.6em; }
+.kscreen__tag { font-weight: 800; color: var(--sqc-sunset-ink); background: var(--sqc-sunset-soft); padding: 0.3em 1em; border-radius: 2em; }
+.kscreen__title { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 2.6em; line-height: 1.08; max-width: 20em; text-wrap: balance; }
+.kscreen__body { margin: 0 0 0.6em; font-size: 1.2em; color: var(--color-text-muted); max-width: 32em; }
+.kscreen__actions { display: flex; flex-wrap: wrap; gap: 1em; justify-content: center; }
 .kiosk-message { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; background: var(--sqc-cream); }
 .kiosk-message h1 { font-family: var(--font-display); font-weight: 600; font-size: 40px; }
 
-/* Hidden staff corner: 5 quick taps opens the PIN pad */
-.kiosk-secret { position: absolute; top: 0; left: 0; width: 90px; height: 90px; background: transparent; border: 0; z-index: 20; cursor: default; }
+/* Staff corner (5 quick taps open the PIN pad). It lies under the screens so it never covers a guest's button. */
+.kiosk-secret { position: absolute; top: 0; left: 0; width: 90px; height: 90px; background: transparent; border: 0; z-index: -1; cursor: default; }
 .kiosk-secret:focus-visible { box-shadow: none; }
 
 .pinpad-backdrop { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(0, 38, 92, 0.5); backdrop-filter: blur(6px); animation: fade-in 0.15s; }
@@ -74,14 +97,27 @@
 .pinpad__field input { height: 56px; border-radius: 16px; border: 1.5px solid var(--color-border-strong); padding: 0 16px; font-size: 20px; font-family: inherit; }
 
 /* Session Pass scanner */
-.passscan__body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 4vw; align-items: center; padding: 2vh 4vw 4vh; }
-.passscan__cam { position: relative; aspect-ratio: 4 / 3; border-radius: 3vh; overflow: hidden; background: #0b2233; display: grid; place-items: center; }
-.passscan__cam video { width: 100%; height: 100%; object-fit: cover; }
+.passscan__body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.2fr 1fr; gap: 2em; padding: 0.6em 1.6em 1.6em; }
+.passscan__cam { position: relative; min-height: 0; border-radius: 1.4em; overflow: hidden; background: #04242c; display: grid; place-items: center; }
+.passscan__cam video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .passscan__cam video.is-mirrored { transform: scaleX(-1); }
-.passscan__cam .ks__body { color: #fff; padding: 4vh; text-align: center; }
-.passscan__frame { position: absolute; inset: 18% 26%; border: 0.6vh solid rgba(255, 255, 255, 0.9); border-radius: 2.4vh; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.28); }
-.passscan__side { display: flex; flex-direction: column; gap: 2.4vh; align-items: stretch; }
-.passscan__status { display: flex; align-items: center; gap: 1.4vh; font-size: 2.4vh; font-weight: 700; color: var(--sqc-navy); margin: 0; }
-.passscan__error { margin: 0; padding: 1.6vh 2vh; border-radius: 1.6vh; background: #fdecea; color: #8a1c13; font-size: 2.3vh; font-weight: 700; }
-.kspinner--sm { width: 3vh; height: 3vh; border-width: 0.5vh; }
-.kscreen__actions { display: flex; flex-wrap: wrap; gap: 2.4vw; justify-content: center; }
+.passscan__cam .ks__body { color: #fff; padding: 2em; }
+.passscan__frame { position: relative; width: min(20em, 60%); aspect-ratio: 1; border: 0.4em solid var(--sqc-gold); border-radius: 1.4em; box-shadow: 0 0 0 100vmax rgba(4, 36, 44, 0.42); }
+.passscan__side { display: flex; flex-direction: column; gap: 1em; justify-content: center; align-items: flex-start; }
+.passscan__side .ks__h2, .passscan__side .ks__body { text-align: left; }
+.passscan__status { display: flex; align-items: center; gap: 0.6em; margin: 0; font-weight: 700; }
+.passscan__error { margin: 0; padding: 0.7em 1em; border-radius: 0.8em; background: #fdecea; color: #8a1c13; font-weight: 700; }
+
+@media (max-aspect-ratio: 1/1) {
+  .welcome__inner, .kiosk--large .welcome__inner { width: 100%; padding: 1.6em 1.6em 0; }
+  .welcome__title { font-size: 3em; }
+  .welcome__line { top: 50%; right: 0; width: 100%; height: 40%; }
+  .welcome__line > svg, .welcome__sun { display: none; }
+  .welcome__print img { max-height: 17em; }
+  .welcome__consent { left: 1.6em; max-width: 56%; }
+  .passscan__body { grid-template-columns: 1fr; }
+  .passscan__cam { min-height: 20em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kiosk *, .welcome * { animation: none !important; transition: none !important; }
+}
