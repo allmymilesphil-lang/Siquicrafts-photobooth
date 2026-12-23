@@ -8,6 +8,7 @@ import { Logo } from '../../design-system/Logo';
 import { api } from '../../lib/api';
 import { IslandScene } from '../IslandScene';
 import { isStrip } from './choices';
+import { Stepper } from './Stepper';
 
 /** "Happy with it?": the whole print, how many come out, and the price. Nothing is printed before this screen. */
 export function CheckScreen({
@@ -55,19 +56,15 @@ export function CheckScreen({
           {twoUp ? 'We cut along the dotted line.' : 'This is your print.'}
           {!product && total > 1 && ` You get ${total} ${unit}.`}
         </p>
-        {product && (
+        {product && session.payFirst && (
+          <p className="check__price">
+            {total} {unit}
+            <span>Paid</span>
+          </p>
+        )}
+        {product && !session.payFirst && (
           <>
-            <div className="stepper" role="group" aria-label="How many">
-              <button type="button" className="ks__back" aria-label="Fewer" disabled={quantity <= 1} onClick={() => onQuantity(quantity - 1)}>
-                <span aria-hidden>−</span>
-              </button>
-              <strong aria-live="polite">
-                {total} {unit}
-              </strong>
-              <button type="button" className="ks__back" aria-label="More" disabled={quantity >= MAX_QUANTITY} onClick={() => onQuantity(quantity + 1)}>
-                <Icon name="plus" size={30} />
-              </button>
-            </div>
+            <Stepper label={`${total} ${unit}`} value={quantity} max={MAX_QUANTITY} onChange={onQuantity} />
             <p className="check__price">
               {formatPeso(product.priceCentavos * quantity)}
               <span>Please pay our staff.</span>

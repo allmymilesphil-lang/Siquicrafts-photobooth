@@ -97,3 +97,8 @@ for Tourist Mode). `sessions.pass_token_hash` links a session to the Session Pas
 SHA-256 of the pass token; the token itself never reaches the booth's database). `app_published_assets` remembers
 which images (by SHA-256) are already in the cloud's public app bucket, and `app_publish_state` (one row) holds the
 last publish time, the catalog hash and the last error, so the admin page can say when something changed since.
+
+## Pay before the photos (migration 020)
+
+`sessions.pay_first` marks a session that must be paid before the camera opens. `credits_tried` is set while a credits
+payment may have gone through without an answer, and `refund_due` asks the booth to give any credits back when online.

@@ -117,10 +117,10 @@ export function SessionHistory({ event, hidePaid = false }: { event?: string; hi
                   <td>{s.photoCount}</td>
                   {!hidePaid && (
                     <td>
-                      {s.status !== 'completed' || s.isDemo ? (
-                        '—'
-                      ) : s.paymentMethod ? (
+                      {s.paymentMethod ? (
                         <Badge tone="palm">{PAYMENT_METHOD_LABEL[s.paymentMethod]}</Badge>
+                      ) : s.status !== 'completed' || s.isDemo ? (
+                        '—'
                       ) : (
                         <span className="field__hint">Not yet</span>
                       )}

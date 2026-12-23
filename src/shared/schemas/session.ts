@@ -92,6 +92,15 @@ export const completeSessionSchema = z.object({
   quantity: z.number().int().min(1).max(MAX_QUANTITY).default(1)
 });
 
+/** Paying before the camera opens: with SiquiCrafts credits (the pay QR in the guest's app), or to staff, who enter the booth PIN. */
+export const kioskPayCreditsSchema = z.object({ sessionId: idSchema, quantity: z.number().int().min(1).max(MAX_QUANTITY), payCode: z.string().min(1).max(40) });
+export const kioskPayStaffSchema = z.object({
+  sessionId: idSchema,
+  quantity: z.number().int().min(1).max(MAX_QUANTITY),
+  method: z.enum(['cash', 'gcash']),
+  pin: z.string().regex(/^\d{4,8}$/)
+});
+
 export const changeDesignSchema = z.object({ sessionId: idSchema, templateId: idSchema });
 
 /** What will come out of the printer for one set, in whole sheets. `perSheet` is null when it isn't known yet. */
@@ -109,6 +118,8 @@ export interface InterruptedSession {
   sessionId: string;
   photosTaken: number;
   photosTotal: number;
+  /** Paid before the camera: only staff can continue it, with the booth PIN. */
+  paid: boolean;
 }
 
 export interface ResumedSession {
@@ -156,7 +167,12 @@ export interface StartedSession {
     captureOrder: number[];
   };
   eventName: string | null;
+  /** `priceCentavos` is for one set. */
   product: { id: string; name: string; priceCentavos: number; copies: number } | null;
+  quantity: number;
+  /** The guest pays before the camera opens. */
+  payFirst: boolean;
+  paid: boolean;
   /** Whether the print will be sent to a printer automatically when the session finishes. */
   autoPrint: boolean;
 }

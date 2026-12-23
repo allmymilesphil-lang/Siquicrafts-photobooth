@@ -189,6 +189,7 @@ function KioskTab({ all }: { all: SettingsMap }) {
             <NumberField label="Thank-you screen time" value={k.thankYouSeconds} onValue={(n) => set({ thankYouSeconds: n })} min={3} max={60} suffix="seconds" error={s.errors.thankYouSeconds} />
           </div>
           <div className="toggle-list">
+            <Toggle label="Pay before the photos" description="The camera opens only after the guest pays with credits, or staff confirm cash or GCash with the booth PIN. Only for sessions with a price." checked={k.payFirst} onChange={(v) => set({ payFirst: v })} />
             <Toggle label="Lock the booth window" description="Full kiosk lock so customers cannot reach other apps. Applies the next time the booth opens, and only in the installed app. When started from Terminal the booth is fullscreen but Cmd+Tab still works." checked={k.lockKioskWindow} onChange={(v) => set({ lockKioskWindow: v })} />
             <Toggle label="Open the booth app when this Mac starts" description="Only in the installed app (see Storage for how this booth is running). Leave off if this Mac is also used for other work." checked={k.openAtLogin} onChange={(v) => set({ openAtLogin: v })} />
             <Toggle label="Show privacy notice on the welcome screen" checked={k.showConsentNotice} onChange={(v) => set({ showConsentNotice: v })} />

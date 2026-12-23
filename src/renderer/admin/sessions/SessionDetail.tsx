@@ -117,6 +117,19 @@ export function SessionDetailModal({ id, onClose }: { id: string; onClose: () =>
                   </dd>
                 </>
               )}
+              {s.status !== 'completed' && s.paidAt && s.paymentMethod && (
+                <>
+                  <dt>Payment</dt>
+                  <dd>
+                    Paid · {PAYMENT_METHOD_LABEL[s.paymentMethod]} · {formatManilaDateTime(s.paidAt)}
+                    {s.status === 'abandoned' && (
+                      <div className="field__hint">
+                        This session ended without a print, so it is not a sale. {s.paymentMethod === 'credits' ? 'The credits go back to the guest by themselves.' : 'Please give the guest their money back.'}
+                      </div>
+                    )}
+                  </dd>
+                </>
+              )}
               <dt>Design</dt>
               <dd>{s.templateName ? `${s.templateName} · v${s.templateVersion}` : '—'}</dd>
               <dt>Started</dt>

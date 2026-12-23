@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { createContainer } from '../../src/main/services/container';
 import type { EventInput } from '../../src/shared/schemas/event';
 
-export function testContainer(opts: { kioskOpen?: boolean; shotsToTake?: number; secretBox?: Parameters<typeof createContainer>[0]['secretBox']; fetch?: Parameters<typeof createContainer>[0]['fetch'] } = {}) {
+export function testContainer(opts: { kioskOpen?: boolean; shotsToTake?: number; payFirst?: boolean; secretBox?: Parameters<typeof createContainer>[0]['secretBox']; fetch?: Parameters<typeof createContainer>[0]['fetch'] } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), 'sqc-test-'));
   const c = createContainer({
     databaseFile: ':memory:',
@@ -17,6 +17,8 @@ export function testContainer(opts: { kioskOpen?: boolean; shotsToTake?: number;
   // Most tests take one photo per spot; the extra-photos tests set shotsToTake themselves.
   const tm = c.settings.get('touristMode');
   c.settings.update('touristMode', { ...tm, sessionConfig: { ...tm.sessionConfig, shotsToTake: opts.shotsToTake ?? 1 } }, { userId: null });
+  // Paying before the photos has its own tests (payFirst.test.ts).
+  c.settings.update('kiosk', { ...c.settings.get('kiosk'), payFirst: !!opts.payFirst }, { userId: null });
   return c;
 }
 

@@ -73,9 +73,58 @@ export class BoothCreditsService {
     this.sessions.markPaid(sessionId, 'other', actor, { centavos: cents });
   }
 
+  /**
+   * Before the camera opens: the guest shows the pay QR from their app. Messages are for the guest. When the answer gets
+   * lost on the way, the session stays marked as tried: scanning again charges only once, and ending or paying to staff
+   * gives any taken credits back.
+   */
+  async payAtBooth(sessionId: string, quantity: number, payCode: string): Promise<void> {
+    const code = parsePayCode(payCode);
+    if (!code) throw new AppError('VALIDATION', 'That is not a pay QR.');
+    const before = this.session(sessionId);
+    // An earlier try for another amount may have gone through; staff can still take the payment.
+    if (Number(before.credits_tried) && Number(before.quantity) !== quantity) throw new AppError('CONFLICT', 'Please pay our staff.');
+    const s = this.sessions.chooseQuantity(sessionId, quantity);
+    if (s.paid_at) return;
+    const a = this.delivery.access();
+    if (!a) throw new AppError('NOT_AVAILABLE', 'Credits are not available. Please pay our staff.');
+    const cents = Number(s.price_centavos);
+    this.repos.sessions.setCreditsTried(sessionId, true);
+    try {
+      await this.delivery.cloud.spendCredits(a.target, a.key, { payCodeHash: createHash('sha256').update(code).digest('hex'), sessionId, shortCode: s.short_code, amountCentavos: cents });
+    } catch (e) {
+      const err = e instanceof CloudError ? e : null;
+      // A clear "no" means nothing was taken now, but an earlier try may still have gone through.
+      if (err && !err.retryable && !Number(s.credits_tried)) this.repos.sessions.setCreditsTried(sessionId, false);
+      const text: Record<string, string> = {
+        not_enough: 'Not enough credits. Please pay our staff.',
+        code_used: 'This code was used. Get a new one in the app.',
+        code_expired: 'This code expired. Get a new one in the app.',
+        no_account: 'This code is not known. Get a new one in the app.',
+        offline: 'No internet. Please pay our staff.'
+      };
+      throw new AppError('NOT_AVAILABLE', text[err?.code ?? ''] ?? 'Credits did not work. Please pay our staff.');
+    }
+    // The guest may have left while the cloud answered.
+    if (this.session(sessionId).status !== 'in_progress') {
+      this.repos.sessions.setRefundDue(sessionId, true);
+      throw new AppError('CONFLICT', 'This session has already ended');
+    }
+    this.sessions.markPaid(sessionId, 'other', { userId: null }, { centavos: cents });
+  }
+
+  /** Before the camera opens: staff took cash or GCash (the PIN is already checked). */
+  staffPaid(sessionId: string, quantity: number, method: 'cash' | 'gcash'): void {
+    const s = this.sessions.chooseQuantity(sessionId, quantity);
+    if (s.paid_at) return;
+    this.sessions.markPaid(sessionId, method, { userId: null });
+    if (Number(s.credits_tried)) this.repos.sessions.setRefundDue(sessionId, true);
+  }
+
   /** Cash, GCash, other or not paid. A session paid with credits gets its credits back first. */
   async markPaid(sessionId: string, method: PaymentMethod | null, actor: Actor): Promise<void> {
     const s = this.session(sessionId);
+    if (s.status !== 'completed') throw new AppError('CONFLICT', 'Only finished sessions can be marked paid');
     if (s.credits_centavos != null && s.paid_at) {
       const a = this.delivery.access();
       if (!a) throw new AppError('NOT_AVAILABLE', 'This session was paid with credits. Connect the booth to the cloud to give them back first.');

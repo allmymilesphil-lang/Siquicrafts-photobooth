@@ -10,7 +10,7 @@ import { WelcomeScreen } from './WelcomeScreen';
 import { PinPad } from './PinPad';
 import { SessionFlow } from './session/SessionFlow';
 import { PassScan } from './PassScan';
-import type { InterruptedSession } from '@shared/schemas/session';
+import type { InterruptedSession, ResumedSession } from '@shared/schemas/session';
 import type { KioskPass } from '@shared/schemas/customerApp';
 
 type Screen = 'welcome' | 'start' | 'scan';
@@ -35,6 +35,7 @@ export function KioskApp() {
   const [largeText, setLargeText] = useState(false);
   const [sound, setSound] = useState(false);
   const [resumeId, setResumeId] = useState<string | null>(null);
+  const [resumed, setResumed] = useState<ResumedSession | null>(null);
   const declined = useRef(new Set<string>());
   const taps = useRef<number[]>([]);
   const resetIdle = useRef<() => void>(() => {});
@@ -86,7 +87,7 @@ export function KioskApp() {
     let on = true;
     const check = () =>
       void api('kiosk:interrupted')
-        .then((s) => on && setInterrupted(s && !declined.current.has(s.sessionId) ? s : null))
+        .then((s) => on && setInterrupted(s && (s.paid || !declined.current.has(s.sessionId)) ? s : null))
         .catch(() => {});
     check();
     // The offer goes away by itself once it is too old.
@@ -135,6 +136,7 @@ export function KioskApp() {
   const backToWelcome = useCallback(() => {
     setPass(null);
     setResumeId(null);
+    setResumed(null);
     setInterrupted(null);
     setStillThere(false);
     setLargeText(false);
@@ -183,7 +185,7 @@ export function KioskApp() {
           }
         />
       )}
-      {screen === 'start' && <SessionFlow config={config} onExit={backToWelcome} keepAlive={() => resetIdle.current()} pass={pass} resumeId={resumeId} sound={sound} />}
+      {screen === 'start' && <SessionFlow config={config} onExit={backToWelcome} keepAlive={() => resetIdle.current()} pass={pass} resumeId={resumeId} resumed={resumed} sound={sound} />}
       {screen === 'scan' &&
         (config.customerAppEnabled ? (
           <PassScan
@@ -211,8 +213,9 @@ export function KioskApp() {
       {screen === 'welcome' && interrupted && (
         <ContinueSession
           session={interrupted}
-          onContinue={() => {
+          onContinue={(r) => {
             setPass(null);
+            setResumed(r);
             setResumeId(interrupted.sessionId);
             setInterrupted(null);
             setScreen('start');
@@ -232,8 +235,9 @@ export function KioskApp() {
 }
 
 /** Shown after a crash, power cut or camera problem. Never shows the photos: the next person may not be the same guest. */
-function ContinueSession({ session, onContinue, onDecline }: { session: InterruptedSession; onContinue: () => void; onDecline: () => void }) {
+function ContinueSession({ session, onContinue, onDecline }: { session: InterruptedSession; onContinue: (paid: ResumedSession | null) => void; onDecline: () => void }) {
   const n = session.photosTaken;
+  const [pin, setPin] = useState(false);
   return (
     <div className="kscreen">
       <div className="kscreen__icon">
@@ -241,16 +245,27 @@ function ContinueSession({ session, onContinue, onDecline }: { session: Interrup
       </div>
       <h1 className="kscreen__title">Were you in the middle of a session?</h1>
       <p className="kscreen__body">
-        {n >= session.photosTotal ? 'All the photos are safe.' : `The first ${n === 1 ? 'photo is' : `${n} photos are`} safe.`}
+        {n === 0 ? 'Your payment is safe.' : n >= session.photosTotal ? 'All the photos are safe.' : `The first ${n === 1 ? 'photo is' : `${n} photos are`} safe.`}
       </p>
       <div className="kscreen__actions">
-        <button type="button" className="kbtn kbtn--primary" onClick={onContinue}>
+        <button type="button" className="kbtn kbtn--primary" onClick={() => (session.paid ? setPin(true) : onContinue(null))}>
           <Icon name="check" size={30} /> Yes, continue
         </button>
         <button type="button" className="kbtn kbtn--secondary" onClick={onDecline}>
           No, not mine
         </button>
       </div>
+      {pin && (
+        <PinPad
+          title="Staff: paid session"
+          action="Continue"
+          onClose={() => setPin(false)}
+          check={async (p) => {
+            onContinue(await api('kiosk:resumeSession', { sessionId: session.sessionId, pin: p }));
+            return true;
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -276,7 +291,7 @@ function StillThere({ onStay, onLeave }: { onStay: () => void; onLeave: () => vo
       <div className="still__box">
         <h2 className="ks__h2">Are you still there?</h2>
         <p className="ks__body">
-          Your photos will be cleared in <strong>{left}</strong> second{left === 1 ? '' : 's'}.
+          The booth starts over in <strong>{left}</strong> second{left === 1 ? '' : 's'}.
         </p>
         <button type="button" className="kbtn kbtn--primary" onClick={onStay}>
           <Icon name="check" size={30} /> Yes, I'm here

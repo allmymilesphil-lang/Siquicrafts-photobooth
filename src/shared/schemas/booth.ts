@@ -45,6 +45,8 @@ export interface KioskConfig {
   stickerPacks: KioskStickerPack[];
   /** The customer app is set up (Session Pass scanning shows on the welcome screen). */
   customerAppEnabled: boolean;
+  /** Guests can pay with SiquiCrafts credits here (the booth is connected to the cloud). */
+  creditsEnabled: boolean;
   passportStamp: boolean;
   /** Record a moving clip after the photos (only when QR photo delivery is connected, since it is digital only). */
   movingClip: boolean;

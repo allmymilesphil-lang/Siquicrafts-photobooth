@@ -102,6 +102,7 @@ export class SessionService {
         productId: product?.id ?? null,
         priceCentavos: product?.priceCentavos ?? null,
         passTokenHash,
+        payFirst: this.settings.get('kiosk').payFirst && (product?.priceCentavos ?? 0) > 0,
         at
       });
       this.repos.audit.record({ actorUserId: null, action: 'sessions.start', entityType: 'session', entityId: id, details: { template: t.id } });
@@ -128,7 +129,10 @@ export class SessionService {
         captureOrder: this.captureOrder(s)
       },
       eventName: s.event_name ?? null,
-      product: product ? { id: product.id, name: product.name, priceCentavos: Number(s.price_centavos ?? 0), copies: Number(product.copies) } : null,
+      product: product ? { id: product.id, name: product.name, priceCentavos: Number(s.price_centavos ?? 0) / Number(s.quantity ?? 1), copies: Number(product.copies) } : null,
+      quantity: Number(s.quantity ?? 1),
+      payFirst: !!Number(s.pay_first),
+      paid: !!s.paid_at,
       autoPrint: config.autoPrint
     };
   }
@@ -141,13 +145,14 @@ export class SessionService {
     this.repos.sessions.saveProgress(sessionId, JSON.stringify(customization), new Date().toISOString());
   }
 
-  /** An unfinished session with photos that a crash, power cut or staff exit cut short. Null when there is none. */
+  /** An unfinished session that was cut short, with photos or already paid. Null when there is none. */
   interrupted(now = new Date()): InterruptedSession | null {
     const cfg = this.kiosk.config();
     const s = this.repos.sessions.interrupted(cfg.mode, cfg.eventId, new Date(now.getTime() - RESUME_MS).toISOString());
     const photosTaken = s ? this.originals(s.id).length : 0;
-    if (!s || photosTaken === 0) return null;
-    return { sessionId: s.id, photosTaken, photosTotal: this.shotCount(s) };
+    const paid = !!s && !!Number(s.pay_first) && !!s.paid_at;
+    if (!s || (photosTaken === 0 && !paid)) return null;
+    return { sessionId: s.id, photosTaken, photosTotal: this.shotCount(s), paid };
   }
 
   resume(sessionId: string, now = new Date()): ResumedSession {
@@ -173,6 +178,7 @@ export class SessionService {
   /** Stores (or, for a retake, replaces) one original photo. `captureIndex` = photo number, 1 = first photo taken. */
   savePhoto(sessionId: string, captureIndex: number, data: string): { retakesUsed: number } {
     const s = this.inProgress(sessionId);
+    this.checkPaid(s);
     const config = sessionConfigSchema.parse(JSON.parse(s.session_config_json));
     if (captureIndex > this.shotCount(s)) throw new AppError('VALIDATION', 'This session has no photo with that number');
     const buf = decode(data);
@@ -222,6 +228,9 @@ export class SessionService {
 
   complete(sessionId: string, rawCustomization: unknown, finalPng: string, quantity = 1): { shortCode: string } {
     const s = this.inProgress(sessionId);
+    this.checkPaid(s);
+    // Sets paid for up front can't change at the end.
+    if (Number(s.pay_first)) quantity = Number(s.quantity);
     if (quantity > 1 && !s.product_id) throw new AppError('VALIDATION', 'More prints are only for products with a price');
     const order = this.captureOrder(s);
     const shots = this.shotCount(s);
@@ -254,7 +263,7 @@ export class SessionService {
       const old = this.repos.sessions.fileAt(sessionId, 'final', 0);
       if (old) this.removeFile(old);
       this.writeFile(s, 'final', 0, buf, info);
-      if (quantity !== 1) this.repos.sessions.setQuantity(sessionId, quantity);
+      if (quantity !== Number(s.quantity)) this.repos.sessions.setQuantity(sessionId, quantity);
       this.repos.sessions.complete(sessionId, JSON.stringify(customization), at);
       this.repos.audit.record({ actorUserId: null, action: 'sessions.complete', entityType: 'session', entityId: sessionId });
       this.repos.outbox.enqueue('session', sessionId, 'upsert');
@@ -263,15 +272,33 @@ export class SessionService {
     return { shortCode: s.short_code };
   }
 
-  /** The customer walked away or cancelled: keep the record for statistics, delete the photos. */
+  /** How many sets the guest pays for. */
+  chooseQuantity(sessionId: string, quantity: number): SessionRow {
+    const s = this.inProgress(sessionId);
+    if (!Number(s.pay_first)) throw new AppError('CONFLICT', 'This session is not paid up front');
+    if (!s.paid_at && Number(s.quantity) !== quantity) this.repos.sessions.setQuantity(sessionId, quantity);
+    this.repos.sessions.touch(sessionId, new Date().toISOString());
+    return this.repos.sessions.get(sessionId)!;
+  }
+
+  private checkPaid(s: SessionRow): void {
+    if (Number(s.pay_first) && !s.paid_at) throw new AppError('CONFLICT', 'This session is not paid yet');
+  }
+
+  /**
+   * The customer walked away or cancelled: keep the record for statistics, delete the photos. Credits already taken go
+   * back to the guest; staff give back cash and GCash themselves.
+   */
   abandon(sessionId: string): void {
     const s = this.repos.sessions.get(sessionId);
     if (!s || s.status !== 'in_progress') return;
     this.repos.db.transaction(() => {
       this.repos.sessions.setStatus(sessionId, 'abandoned', null);
+      if (s.credits_centavos != null || Number(s.credits_tried)) this.repos.sessions.setRefundDue(sessionId, true);
       this.deletePhotosInternal(s);
       this.repos.audit.record({ actorUserId: null, action: 'sessions.abandon', entityType: 'session', entityId: sessionId });
     });
+    for (const fn of this.saleListeners) fn(sessionId);
   }
 
   /* ---------------- Admin ---------------- */
@@ -407,11 +434,11 @@ export class SessionService {
     for (const fn of this.photoListeners) fn(r.id);
   }
 
-  /** Staff mark a finished session paid, or take the mark off. The change is sent to SiquiCrafts Studio. */
+  /** Staff mark a finished session paid, or take the mark off. A pay-first session is paid while it is in progress. The change is sent to SiquiCrafts Studio. */
   markPaid(id: string, method: PaymentMethod | null, actor: Actor, credits?: { centavos: number }): void {
     const s = this.repos.sessions.get(id);
     if (!s) throw new AppError('NOT_FOUND', 'Session not found');
-    if (s.status !== 'completed') throw new AppError('CONFLICT', 'Only finished sessions can be marked paid');
+    if (s.status !== 'completed' && !(s.status === 'in_progress' && Number(s.pay_first))) throw new AppError('CONFLICT', 'Only finished sessions can be marked paid');
     if (Number(s.is_demo)) throw new AppError('CONFLICT', 'Demo sessions are not sales');
     const wasCredits = s.credits_centavos != null && !!s.paid_at;
     if (!credits && !wasCredits && method && s.payment_method === method) return;

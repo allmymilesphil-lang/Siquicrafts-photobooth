@@ -57,7 +57,7 @@ describe('interrupted sessions', () => {
     expect(c.sessions.interrupted()).toBeNull(); // nothing to continue without a photo
     c.sessions.savePhoto(s.sessionId, 1, jpeg());
     c.sessions.saveProgress(s.sessionId, customizationSchema.parse({ filter: 'bw' }));
-    expect(c.sessions.interrupted()).toEqual({ sessionId: s.sessionId, photosTaken: 1, photosTotal: 2 });
+    expect(c.sessions.interrupted()).toEqual({ sessionId: s.sessionId, photosTaken: 1, photosTotal: 2, paid: false });
 
     const r = c.sessions.resume(s.sessionId);
     expect(r.session).toEqual(s);

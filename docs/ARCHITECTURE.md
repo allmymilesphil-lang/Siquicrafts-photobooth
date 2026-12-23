@@ -108,6 +108,13 @@ assets/brand/
   the final render. `customization.brightness` is applied with the filter.
 - A guest may order up to `MAX_QUANTITY` sets of a product. `sessions.quantity` multiplies the copies printed, and
   `price_centavos` holds the total.
+- Pay first (`settings.kiosk.payFirst`, on by default): a session with a price starts with `sessions.pay_first = 1` and
+  shows `PayScreen.tsx` before the camera. The main process refuses photos until `paid_at` is set, by the guest's pay QR
+  (`kiosk:payCredits`) or by staff with the booth PIN (`kiosk:payStaff`). The Session Pass is never accepted as payment.
+  The paid number of sets stays fixed. Hosted events and free products show no pay screen.
+- A paid session is never thrown away by leaving or a timeout: it is offered again on the welcome screen, and staff
+  confirm with the PIN. If it is abandoned after all, `refund_due` makes `SalesSyncService` give any credits back when
+  the booth is online. `credits_tried` covers a payment whose answer got lost. Staff give back cash and GCash themselves.
 - `kiosk:printState` reports the state of the session's own print jobs. "Sent" means the Mac accepted the job; the booth
   can't know that the paper came out, so the screen never says so.
 
@@ -115,7 +122,7 @@ assets/brand/
 
 - Photos are flushed to disk before they are recorded, and the database runs with `synchronous = FULL`, so a power cut
   loses at most the photo being taken. The guest's choices are saved as `sessions.progress_json` while they decide.
-- `SessionService.interrupted()` finds an unfinished session with photos from the last 30 minutes in the current mode.
+- `SessionService.interrupted()` finds an unfinished session, with photos or already paid, from the last 30 minutes in the current mode.
   The kiosk offers to continue it without showing any photo. After 60 minutes untouched it is abandoned and deleted.
 - `useCameraWatch` notices an unplugged or frozen camera, pauses the countdown and reopens the same camera only.
 - `main.ts` reloads a crashed or frozen window, keeps the Mac awake while the kiosk is open, allows one running copy,

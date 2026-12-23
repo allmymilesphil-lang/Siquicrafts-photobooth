@@ -16,6 +16,7 @@ import { DesignScreen, PartyScreen, ProductScreen } from './ChooseScreens';
 import { CLIP_FRAMES, CLIP_GAP_MS, CLIP_WIDTH, makeClip } from './clip';
 import { Editor, type Edit } from './Editor';
 import { CheckScreen, DoneScreen } from './EndScreens';
+import { PayScreen } from './PayScreen';
 import { useCameraWatch } from './useCameraWatch';
 
 type Step =
@@ -23,6 +24,7 @@ type Step =
   | { kind: 'party' }
   | { kind: 'product' }
   | { kind: 'choose' }
+  | { kind: 'pay'; started: StartedSession }
   | { kind: 'loading'; text: string }
   /** `retake`: the one photo to take again. */
   | { kind: 'ready'; retake?: number }
@@ -52,6 +54,7 @@ export function SessionFlow({
   keepAlive,
   pass = null,
   resumeId = null,
+  resumed = null,
   sound = false
 }: {
   config: KioskConfig;
@@ -61,6 +64,8 @@ export function SessionFlow({
   pass?: KioskPass | null;
   /** An interrupted session to continue instead of starting a new one. */
   resumeId?: string | null;
+  /** A paid session that staff opened again with the PIN. */
+  resumed?: ResumedSession | null;
   /** Countdown and shutter beeps. */
   sound?: boolean;
 }) {
@@ -121,10 +126,12 @@ export function SessionFlow({
   const live = useRef<{ sessionId: string | null; done: boolean }>({ sessionId: null, done: false });
   /** Set while the booth itself has a problem (camera gone, saving failed): leaving then keeps the photos. */
   const keepPhotos = useRef(false);
+  /** Paid before the camera: whatever happens, the session is kept so that staff can continue it. */
+  const paid = useRef(false);
   const clipFrames = useRef<HTMLCanvasElement[] | null>(null);
 
   // Leaving mid-session (back button, inactivity) abandons it, which deletes its photos. After a booth problem the
-  // photos are kept instead, so the session can be continued from the welcome screen.
+  // photos are kept instead, so the session can be continued from the welcome screen. So is a session that is paid.
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -132,7 +139,7 @@ export function SessionFlow({
       stopStream(stream.current);
       stream.current = null;
       const l = live.current;
-      if (l.sessionId && !l.done && !keepPhotos.current) void api('kiosk:abandonSession', { sessionId: l.sessionId }).catch(() => {});
+      if (l.sessionId && !l.done && !keepPhotos.current && !paid.current) void api('kiosk:abandonSession', { sessionId: l.sessionId }).catch(() => {});
     };
   }, []);
 
@@ -140,7 +147,7 @@ export function SessionFlow({
     stopStream(stream.current);
     stream.current = null;
     const l = live.current;
-    if (l.sessionId && !l.done) void api('kiosk:abandonSession', { sessionId: l.sessionId }).catch(() => {});
+    if (l.sessionId && !l.done && !paid.current) void api('kiosk:abandonSession', { sessionId: l.sessionId }).catch(() => {});
     live.current = { sessionId: null, done: false };
     setStep({ kind: 'problem', title, body, retry: false });
   }, []);
@@ -203,6 +210,22 @@ export function SessionFlow({
   }, []);
 
   /* ---------- Start: pick a design, open the camera ---------- */
+  const open = useCallback(
+    async (from: StartedSession) => {
+      setStep({ kind: 'loading', text: 'Getting the camera ready…' });
+      const started = withOwnDesign(from, pass && pass.design.templateId === from.template.id ? pass.design.own : null);
+      await openFirst();
+      if (!alive.current || !(await prepare(started))) return;
+      sessionDate.current = new Date();
+      setPhotos(new Map());
+      setRetakesUsed(0);
+      setQuantity(from.quantity);
+      const fresh = { ...freshChoices(started, cfg.current.passportStamp), party: party.current };
+      startFrom(pass && pass.design.templateId === started.template.id ? fromPass(pass, fresh, started.template.permissions, cfg.current) : fresh);
+      setStep({ kind: 'ready' });
+    },
+    [openFirst, prepare]
+  );
   const begin = useCallback(
     async (t: KioskTemplate, product: KioskProduct | null) => {
       setStep({ kind: 'loading', text: 'Getting the camera ready…' });
@@ -214,28 +237,21 @@ export function SessionFlow({
         return;
       }
       live.current = { sessionId: started.sessionId, done: false };
-      started = withOwnDesign(started, pass && pass.design.templateId === started.template.id ? pass.design.own : null);
-      await openFirst();
-      if (!alive.current || !(await prepare(started))) return;
-      sessionDate.current = new Date();
-      setPhotos(new Map());
-      setRetakesUsed(0);
-      setQuantity(1);
-      const fresh = { ...freshChoices(started, cfg.current.passportStamp), party: party.current };
-      startFrom(pass && pass.design.templateId === started.template.id ? fromPass(pass, fresh, started.template.permissions, cfg.current) : fresh);
-      setStep({ kind: 'ready' });
+      if (started.payFirst && !started.paid) setStep({ kind: 'pay', started });
+      else await open(started);
     },
-    [problem, openFirst, prepare]
+    [problem, open]
   );
 
   /** Continues an interrupted session: same design, the saved photos and what the guest had chosen. */
   const resume = useCallback(
-    async (id: string) => {
+    async (id: string, ready: ResumedSession | null) => {
       setStep({ kind: 'loading', text: 'Getting your photos back…' });
       let r: ResumedSession;
       let saved: Map<number, HTMLCanvasElement>;
       try {
-        r = await api('kiosk:resumeSession', { sessionId: id });
+        r = ready ?? (await api('kiosk:resumeSession', { sessionId: id }));
+        paid.current = r.session.payFirst && r.session.paid;
         saved = new Map(await Promise.all(r.photos.map(async (f) => [f.number, await photoFromUrl(f.url)] as const)));
       } catch (e) {
         problem('Your photos could not be opened', e instanceof ApiError ? e.message : 'Please ask our staff for help.');
@@ -254,6 +270,7 @@ export function SessionFlow({
         .catch(() => {});
       setPhotos(saved);
       setRetakesUsed(r.retakesUsed);
+      setQuantity(r.session.quantity);
       setStep({ kind: allTaken ? 'review' : 'ready' });
     },
     [problem, openFirst, prepare]
@@ -286,7 +303,8 @@ export function SessionFlow({
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
-    if (resumeId) return void resume(resumeId);
+    if (resumed) return void resume(resumed.session.sessionId, resumed);
+    if (resumeId) return void resume(resumeId, null);
     void Promise.all([api('kiosk:products'), api('kiosk:templates', { productId: null })])
       .then(([prods, designs]) => {
         if (!alive.current) return;
@@ -563,6 +581,23 @@ export function SessionFlow({
     );
   }
 
+  if (step.kind === 'pay') {
+    const { started } = step;
+    return (
+      <PayScreen
+        config={config}
+        session={started}
+        keepAlive={keepAlive}
+        onBack={cancelReady}
+        onPaid={(sets) => {
+          paid.current = true;
+          // The guest may already have left; staff can then continue the session from the welcome screen.
+          if (alive.current) void open({ ...started, paid: true, quantity: sets });
+        }}
+      />
+    );
+  }
+
   if (!session) return null;
   const shots = Array.from({ length: shotCount(session) }, (_, i) => i + 1);
 
@@ -599,9 +634,11 @@ export function SessionFlow({
       >
         {step.kind === 'ready' && (
           <div className="cam__foot">
-            <button type="button" className="kbtn kbtn--secondary" aria-label="Back" onClick={() => (retake ? setStep({ kind: 'review' }) : cancelReady())}>
-              <Icon name="back" size={30} /> Back
-            </button>
+            {(retake || photos.size > 0 || !paid.current) && (
+              <button type="button" className="kbtn kbtn--secondary" aria-label="Back" onClick={() => (retake ? setStep({ kind: 'review' }) : cancelReady())}>
+                <Icon name="back" size={30} /> Back
+              </button>
+            )}
             <button type="button" className="kbtn kbtn--hot" disabled={cameraLost} onClick={() => void shoot(retake ? [retake] : remaining, !!retake)}>
               <Icon name="camera" size={34} /> {retake ? 'Take it again' : continuing ? 'Continue' : 'I am ready'}
             </button>
