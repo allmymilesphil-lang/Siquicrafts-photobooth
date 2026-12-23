@@ -57,7 +57,7 @@ describe('event categories', () => {
     for (const t of ['private', 'festival', 'corporate']) {
       db.run(`INSERT INTO events (id, name, event_type, event_date, status, branding_json, session_config_json, qr_delivery_json, retention_json, created_at, updated_at) VALUES (?, ?, ?, '2026-12-01', 'draft', '{}', '{}', '{}', '{}', 'x', 'x')`, [t, t, t]);
     }
-    expect(runMigrations(db).applied).toEqual([15, 16, 17, 18, 19, 20]);
+    expect(runMigrations(db).applied).toEqual([15, 16, 17, 18, 19, 20, 21]);
     const names = db.all<{ name: string }>('SELECT c.name FROM events e JOIN event_categories c ON c.id = e.event_type ORDER BY c.name').map((r) => r.name);
     expect(names).toEqual(['Corporate Event', 'Fiesta', 'Private event']);
   });

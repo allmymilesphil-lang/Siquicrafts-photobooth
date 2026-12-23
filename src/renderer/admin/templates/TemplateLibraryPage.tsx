@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { PRINT_FORMAT_KINDS, type PrintFormat, type PrintFormatInput } from '@shared/schemas/printFormat';
 import { hiddenReason, type HiddenReason } from '@shared/onBooth';
-import { DEFAULT_PERMISSIONS, type TemplateCollection, type TemplateStatus, type TemplateSummary } from '@shared/schemas/template';
+import { DEFAULT_PERMISSIONS, PARTIES, PARTY_LABEL, type TemplateCollection, type TemplateStatus, type TemplateSummary } from '@shared/schemas/template';
 import {
   Alert,
   Badge,
@@ -301,6 +301,30 @@ function TemplateCard({
           <Badge tone={t.visibility === 'public' ? 'teal' : 'coral'}>{t.visibility === 'public' ? 'Public' : 'Private'}</Badge>
           {t.eventCount > 0 && <Badge>{t.eventCount} event{t.eventCount === 1 ? '' : 's'}</Badge>}
         </div>
+        {canManage && t.visibility === 'public' && (
+          <div className="tpl-card__for" role="group" aria-label={`Suggest ${t.name} for`}>
+            <span className="field__hint">Suggest for</span>
+            {PARTIES.map((p) => {
+              const on = t.parties.includes(p);
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  className="tpl-for"
+                  aria-pressed={on}
+                  onClick={() =>
+                    void act(
+                      () => api('templates:setParties', { id: t.id, parties: on ? t.parties.filter((x) => x !== p) : [...t.parties, p] }),
+                      on ? `No longer suggested for ${PARTY_LABEL[p]}` : `Suggested for ${PARTY_LABEL[p]}`
+                    )
+                  }
+                >
+                  {PARTY_LABEL[p]}
+                </button>
+              );
+            })}
+          </div>
+        )}
         {hidden && (
           <span className="tpl-card__hidden">
             Not on the booth: {hidden.text}. {hidden.link && <Link to={hidden.link}>Open Products</Link>}

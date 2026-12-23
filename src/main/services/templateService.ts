@@ -3,6 +3,8 @@ import { formatPixels, printFormatInputSchema, type PrintFormat, type PrintForma
 import {
   collectionInputSchema,
   DEFAULT_PERMISSIONS,
+  PARTIES,
+  type Party,
   layoutSchema,
   permissionsSchema,
   photoSlotCount,
@@ -300,6 +302,7 @@ export class TemplateService {
         visibility: src.visibility,
         at
       });
+      this.repos.templates.setTemplateParties(newId, src.parties, at);
       this.repos.templates.insertVersion({
         id: randomUUID(),
         templateId: newId,
@@ -356,6 +359,16 @@ export class TemplateService {
     if (this.repos.templates.nameTaken(parsed.data, id)) throw new AppError('CONFLICT', 'Another template already has this name', { name: 'Already used' });
     this.repos.templates.renameTemplate(id, parsed.data, new Date().toISOString());
     this.repos.audit.record({ actorUserId: actor.userId, action: 'templates.rename', entityType: 'template', entityId: id, details: { from: row.name, to: parsed.data } });
+    this.repos.outbox.enqueue('template', id, 'upsert');
+    return this.toSummary(this.repos.templates.getTemplate(id)!);
+  }
+
+  /** The groups a template is suggested to at the booth. */
+  setParties(id: string, parties: Party[], actor: Actor): TemplateSummary {
+    if (!this.repos.templates.getTemplate(id) || this.repos.templates.isDeleted(id)) throw new AppError('NOT_FOUND', 'Template not found');
+    const list = PARTIES.filter((p) => parties.includes(p));
+    this.repos.templates.setTemplateParties(id, list, new Date().toISOString());
+    this.repos.audit.record({ actorUserId: actor.userId, action: 'templates.set_parties', entityType: 'template', entityId: id, details: { parties: list } });
     this.repos.outbox.enqueue('template', id, 'upsert');
     return this.toSummary(this.repos.templates.getTemplate(id)!);
   }
@@ -536,7 +549,8 @@ export class TemplateService {
       photoSlots: layout ? photoSlotCount(layout) : 0,
       previewUrl: r.preview_asset_id ? assetUrl(r.preview_asset_id) : null,
       updatedAt: r.updated_at,
-      eventCount: Number(r.event_count)
+      eventCount: Number(r.event_count),
+      parties: JSON.parse(r.parties_json) as Party[]
     };
   }
 }

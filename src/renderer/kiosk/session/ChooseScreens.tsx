@@ -68,9 +68,10 @@ export function DesignPicture({ template: t, party }: { template: KioskTemplate;
 
 /** All designs on offer, with their price. `products` is empty when the booth or the event does not sell prints. */
 export function DesignScreen({
-  templates,
+  templates: offered,
   products,
   party,
+  suggest,
   hosted,
   onUse,
   onBack
@@ -78,6 +79,8 @@ export function DesignScreen({
   templates: KioskTemplate[] | null;
   products: KioskProduct[];
   party: Party;
+  /** The guest said who is in the photo: designs that suit them come first. */
+  suggest: boolean;
   /** The event pays for the prints. */
   hosted: boolean;
   onUse: (t: KioskTemplate, p: KioskProduct | null) => void;
@@ -85,7 +88,7 @@ export function DesignScreen({
 }) {
   const [designId, setDesignId] = useState<string | null>(null);
   const [productId, setProductId] = useState<string | null>(null);
-  if (templates === null) {
+  if (offered === null) {
     return (
       <div className="ks">
         <GuestTop title="Choose your design" onBack={onBack} />
@@ -95,7 +98,7 @@ export function DesignScreen({
       </div>
     );
   }
-  if (templates.length === 0) {
+  if (offered.length === 0) {
     return (
       <div className="ks">
         <GuestTop title="Choose your design" onBack={onBack} />
@@ -109,6 +112,8 @@ export function DesignScreen({
       </div>
     );
   }
+  const suits = (t: KioskTemplate) => suggest && t.parties.includes(party);
+  const templates = [...offered.filter(suits), ...offered.filter((t) => !suits(t))];
   const design = templates.find((t) => t.id === designId) ?? templates[0]!;
   const fitting = (t: KioskTemplate) => products.filter((p) => p.formatId === t.formatId);
   const options = fitting(design);
@@ -133,6 +138,7 @@ export function DesignScreen({
               <span className="tchoice__img"><DesignPicture template={t} party={party} /></span>
               <span className="tchoice__name">{t.name}</span>
               <span className="tchoice__meta">
+                {suits(t) && <span className="tchoice__tag">Suggested</span>}
                 {t.photoSlots} photo{t.photoSlots === 1 ? '' : 's'}
                 {price !== null && ` · ${fitting(t).length > 1 ? 'from ' : ''}${formatPeso(price)}`}
               </span>

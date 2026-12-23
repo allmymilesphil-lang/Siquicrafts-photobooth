@@ -87,6 +87,8 @@ assets/brand/
   admin sees is what prints. The print pipeline in Phase 4 should reuse it rather than re-implement drawing.
 - Customers only ever see templates from `templates:available`: enabled, on an approved print size, and either
   assigned to the live event or public (Tourist Mode, or an event with none assigned).
+  The booth also leaves out designs whose print size no product sells; the library says so (`src/shared/onBooth.ts`).
+  Templates ticked for a group (Classic, Couple, Barkada, Family) come first for it, and no template is hidden.
 
 ## Photo sessions
 

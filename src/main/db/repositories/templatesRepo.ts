@@ -63,6 +63,7 @@ export interface TemplateRow {
   preview_asset_id: string | null;
   updated_at: string;
   event_count: number;
+  parties_json: string;
 }
 
 export interface VersionRow {
@@ -79,7 +80,7 @@ export interface VersionRow {
 const TEMPLATE_SELECT = `
   SELECT t.id, t.name, t.description, t.collection_id, c.name AS collection_name, t.format_id,
          f.name AS format_name, f.enabled AS format_enabled, t.visibility, t.status, t.current_version_id,
-         v.version AS current_version, v.layout_json, v.preview_asset_id, t.updated_at,
+         v.version AS current_version, v.layout_json, v.preview_asset_id, t.updated_at, t.parties_json,
          (SELECT COUNT(*) FROM event_templates et WHERE et.template_id = t.id) AS event_count
   FROM templates t
   JOIN print_formats f ON f.id = t.format_id
@@ -228,6 +229,9 @@ export class TemplatesRepo {
   }
   renameTemplate(id: string, name: string, at: string): void {
     this.db.run(`UPDATE templates SET name = ?, updated_at = ?, sync_state = 'pending' WHERE id = ?`, [name, at, id]);
+  }
+  setTemplateParties(id: string, parties: string[], at: string): void {
+    this.db.run(`UPDATE templates SET parties_json = ?, updated_at = ?, sync_state = 'pending' WHERE id = ?`, [JSON.stringify(parties), at, id]);
   }
   /** Hides a template everywhere. The row and its versions stay so past sessions can still be shown and reprinted. */
   softDeleteTemplate(id: string, at: string): void {
