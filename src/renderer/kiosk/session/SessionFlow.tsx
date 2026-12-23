@@ -444,7 +444,7 @@ export function SessionFlow({
       eventName: session.eventName ?? undefined,
       customerColor: custom.color
     };
-  }, [session, custom]);
+  }, [session, custom.customerName, custom.personalMessage, custom.showDate, custom.color]);
   const stamp = useMemo<StampInfo>(() => ({ place: config.stampPlace, date: sessionDate.current }), [config.stampPlace, session]);
 
   /** The print as it will come out. Full size with bleed for the printer, or smaller to look at. */
