@@ -108,6 +108,11 @@ export const layoutSchema = z.object({
 export type TemplateLayout = z.infer<typeof layoutSchema>;
 
 /* ---------- Customer customization permissions (per template) ---------- */
+/** Who is in the photo: chooses the pose ideas (families also get more time for the first photo) and which templates are suggested. */
+export const PARTIES = ['classic', 'couple', 'barkada', 'family'] as const;
+export type Party = (typeof PARTIES)[number];
+export const PARTY_LABEL: Record<Party, string> = { classic: 'Classic', couple: 'Couple', barkada: 'Barkada', family: 'Family' };
+
 export const PHOTO_FILTERS = ['original', 'bw', 'warm-vintage', 'tropical-warm', 'soft-film'] as const;
 export type PhotoFilter = (typeof PHOTO_FILTERS)[number];
 export const PHOTO_FILTER_LABEL: Record<PhotoFilter, string> = {
@@ -210,6 +215,8 @@ export interface TemplateSummary {
   previewUrl: string | null;
   updatedAt: string;
   eventCount: number;
+  /** Groups it is suggested to at the booth. Every group still sees every template. */
+  parties: Party[];
 }
 
 export interface TemplateDetail extends TemplateSummary {

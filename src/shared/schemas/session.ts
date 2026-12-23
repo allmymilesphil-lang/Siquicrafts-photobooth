@@ -4,7 +4,7 @@ import { hexColorSchema, idSchema } from './common';
 import type { OperatingMode } from './booth';
 import { ownDesignSchema } from './ownDesign';
 import type { SessionConfig } from './sessionConfig';
-import { PHOTO_FILTERS, type PhotoFilter, type TemplateLayout, type TemplatePermissions } from './template';
+import { PARTIES, PHOTO_FILTERS, type Party, type PhotoFilter, type TemplateLayout, type TemplatePermissions } from './template';
 
 /** Largest image accepted from the kiosk (base64 is decoded first). */
 export const MAX_SESSION_IMAGE_BYTES = 25 * 1024 * 1024;
@@ -29,9 +29,7 @@ export const savePhotoSchema = z.object({
   data: base64
 });
 
-/** Who is in the photo: chooses the pose ideas (families also get more time for the first photo). */
-export const PARTIES = ['classic', 'couple', 'barkada', 'family'] as const;
-export type Party = (typeof PARTIES)[number];
+export { PARTIES, type Party };
 
 /** How far a photo is zoomed in and moved inside its spot. x and y go from -1 to 1 of the hidden part of the photo. */
 export const MAX_ZOOM = 2.5;
@@ -147,6 +145,8 @@ export interface KioskTemplate {
   formatName: string;
   previewUrl: string | null;
   photoSlots: number;
+  /** Groups this design is suggested to. */
+  parties: Party[];
   /** To draw the design with sample pictures before the session starts. */
   layout: TemplateLayout;
   assetUrls: Record<string, string>;

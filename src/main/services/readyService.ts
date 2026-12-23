@@ -1,6 +1,7 @@
 import { statfs } from 'node:fs/promises';
 import type { PaperCount, ReadyCheck, ReadyItem } from '@shared/schemas/ready';
 import type { DisplayInfo } from '@shared/schemas/session';
+import { canBeSold } from '@shared/onBooth';
 import { AppError } from '@shared/util/result';
 import type { BackupService } from './backupService';
 import type { Actor, Repos } from './context';
@@ -72,10 +73,15 @@ export class ReadyService {
 
   private sale(): ReadyItem[] {
     const scope = this.scope();
-    const designs = this.templates.available(scope);
+    const enabled = this.templates.available(scope);
     const products = this.products.available(scope);
+    // The booth leaves out designs that no product prints.
+    const designs = enabled.filter((t) => canBeSold(t.formatId, products));
+    const unsold = [...new Set(enabled.filter((t) => !designs.includes(t)).map((t) => t.formatName))];
     const items: ReadyItem[] = [
-      designs.length
+      unsold.length
+        ? { id: 'designs', label: 'Designs', state: designs.length ? 'attention' : 'problem', detail: `Guests see ${designs.length} of ${enabled.length} designs. No product for ${unsold.join(', ')}.`, link: '/products' }
+        : designs.length
         ? { id: 'designs', label: 'Designs', state: 'ok', detail: `${plural(designs.length, 'design')} ready for guests`, link: null }
         : { id: 'designs', label: 'Designs', state: 'problem', detail: 'Guests have no design to choose from', link: scope.eventId ? `/events/${scope.eventId}` : '/templates' }
     ];
@@ -94,7 +100,7 @@ export class ReadyService {
   private async printer(): Promise<ReadyItem> {
     const item = (state: ReadyItem['state'], detail: string): ReadyItem => ({ id: 'printer', label: 'Printer', state, detail, link: state === 'ok' ? null : '/print' });
     const scope = this.scope();
-    const formats = new Map(this.templates.available(scope).map((t) => [t.formatId, t.formatName]));
+    const formats = new Map(this.templates.available(scope).filter((t) => canBeSold(t.formatId, this.products.available(scope))).map((t) => [t.formatId, t.formatName]));
     const printers = await this.printing.listPrinters();
     if (printers.length === 0) return item('problem', 'No printer added yet');
     const names = new Set<string>();

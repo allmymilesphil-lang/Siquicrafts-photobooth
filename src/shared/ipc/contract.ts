@@ -17,6 +17,7 @@ import { claimPassSchema, setInAppSchema, setOwnDesignsSchema, type CustomerAppS
 import type { PrintFormat } from '../schemas/printFormat';
 import { printOrderIdSchema, printOrderStatusSchema, type PrintOrdersInfo } from '../schemas/printOrders';
 import {
+  PARTIES,
   TEMPLATE_STATUSES,
   templateListFilterSchema,
   type TemplateCollection,
@@ -149,6 +150,7 @@ export const IPC = {
   'templates:duplicate': ch<TemplateDetail>()(byId, 'admin', 'templates.manage'),
   'templates:restoreVersion': ch<TemplateDetail>()(z.object({ id: idSchema, versionId: idSchema }), 'admin', 'templates.manage'),
   'templates:rename': ch<TemplateSummary>()(z.object({ id: idSchema, name: z.string().max(200) }), 'admin', 'templates.manage'),
+  'templates:setParties': ch<TemplateSummary>()(z.object({ id: idSchema, parties: z.array(z.enum(PARTIES)) }), 'admin', 'templates.manage'),
   'templates:delete': ch<{ id: string }>()(byId, 'admin', 'templates.manage'),
   'templates:setStatus': ch<TemplateSummary>()(z.object({ id: idSchema, status: z.enum(TEMPLATE_STATUSES) }), 'admin', 'templates.manage'),
   'templates:available': ch<TemplateSummary[]>()(none, 'admin', 'booth.view'),

@@ -34,6 +34,7 @@
 .tchoice[aria-pressed='true'] { border-color: var(--g-pick); background: #fff; }
 .tchoice__img { display: grid; place-items: center; min-height: 0; margin-bottom: 0.5em; }
 .tchoice__img img { display: block; max-height: min(25em, calc(100vh - 19em)); max-width: 33em; box-shadow: 0 0.4em 1.1em rgba(0, 38, 92, 0.22); }
+.tchoice__tag { margin-right: 0.6em; padding: 0.15em 0.9em; border-radius: 2em; background: var(--g-pick); color: #fff; font-weight: 800; font-size: 0.85em; }
 .tchoice__name { font-weight: 800; font-size: 1.1em; max-width: 14em; }
 .tchoice__meta { color: var(--color-text-muted); }
 

@@ -146,6 +146,9 @@ describe('templates', () => {
     expect(c.templates.available({ mode: 'tourist', eventId: null })).toHaveLength(0);
     c.templates.setStatus(t.id, 'enabled', actor);
     c.templates.setStatus(priv.id, 'enabled', actor);
+    expect(c.templates.available({ mode: 'tourist', eventId: null })[0]!.parties).toEqual([]);
+    expect(c.templates.setParties(t.id, ['family', 'couple', 'couple'], actor).parties).toEqual(['couple', 'family']);
+    expect(c.templates.duplicate(t.id, actor).parties).toEqual(['couple', 'family']);
     expect(c.templates.available({ mode: 'tourist', eventId: null }).map((x) => x.id)).toEqual([t.id]);
 
     const ev = c.events.create(eventInput(c), actor);

@@ -997,6 +997,64 @@ try {
   const inApp = (await call('customerApp:status')).templates.find((t) => t.id === landscape.id);
   assert.equal(inApp.eligible, false, 'event layout cannot go to the customer app');
 
+  // The library says why an enabled design is not on the booth
+  const strips = (await call('products:list', { includeArchived: false })).find((p) => p.name === 'DEMO 2×6 strip');
+  await call('products:setStatus', { id: strips.id, status: 'inactive' });
+  await navTo('Overview');
+  await navTo('Template Library');
+  await page.locator('.tpl-card', { hasText: 'DEMO Landscape Event' }).getByText('Not on the booth: it is private and not in any event.').waitFor();
+  const unsold = page.getByText('Not on the booth: no product on sale for 2×6 in photo strip.').first();
+  await unsold.scrollIntoViewIfNeeded();
+  await shot('62b-not-on-the-booth');
+  await unsold.getByRole('link', { name: 'Open Products' }).click();
+  await page.getByRole('button', { name: 'Put DEMO 2×6 strip on sale' }).click();
+  await toast('Product is on sale');
+  await navTo('Template Library');
+  await page.locator('.tpl-card').first().waitFor();
+  await page.waitForTimeout(500);
+  assert.equal(await page.getByText('no product on sale').count(), 0, 'nothing is held back once the product is on sale');
+  // Suggested templates: every group sees every design, the ones ticked for the group come first
+  const stripCard = page.locator('.tpl-card', { hasText: 'Public' }).filter({ hasText: 'Enabled' }).first();
+  const firstName = (await stripCard.locator('.tpl-card__name').textContent()).trim();
+  const original = (await call('templates:list', { collectionId: 'all', status: 'enabled', search: firstName }))[0];
+  const couples = await call('templates:duplicate', { id: original.id });
+  await call('templates:rename', { id: couples.id, name: 'DEMO Couples Strip' });
+  await call('templates:setStatus', { id: couples.id, status: 'enabled' });
+  await navTo('Overview');
+  await navTo('Template Library');
+  await page.getByRole('group', { name: 'Suggest DEMO Couples Strip for' }).getByRole('button', { name: 'Couple' }).click();
+  await toast('Suggested for Couple');
+  await page.locator('.tpl-card', { hasText: 'DEMO Couples Strip' }).scrollIntoViewIfNeeded();
+  await shot('62d-suggest-for');
+  await navTo('Launch Photo Booth');
+  const kp6 = app.waitForEvent('window');
+  await page.getByRole('button', { name: 'Launch Photo Booth' }).click();
+  const kiosk6 = await kp6;
+  await kiosk6.getByRole('button', { name: 'Start', exact: true }).click();
+  const designNames = async (group) => {
+    await kiosk6.getByRole('button', { name: new RegExp(`^${group}`) }).click();
+    await kiosk6.getByRole('heading', { name: 'Choose your design' }).waitFor();
+    return (await kiosk6.locator('.tchoice__name').allTextContents()).map((x) => x.trim());
+  };
+  const forFamily = await designNames('Family');
+  assert.equal(await kiosk6.getByText('Suggested').count(), 0, 'nothing is suggested to a group without a tick');
+  await kiosk6.getByRole('button', { name: 'Back' }).click();
+  const forCouple = await designNames('Couple');
+  assert.equal(forCouple[0], 'DEMO Couples Strip');
+  assert.deepEqual([...forCouple].sort(), [...forFamily].sort(), 'every group sees every design');
+  assert.equal(await kiosk6.getByText('Suggested').count(), 1);
+  await kiosk6.getByRole('button', { name: 'Use DEMO Couples Strip' }).waitFor();
+  await kiosk6.waitForTimeout(800);
+  await kiosk6.screenshot({ path: join(shots, '62e-kiosk-suggested.png') });
+  await kiosk6.getByRole('button', { name: 'Back' }).click();
+  await kiosk6.getByRole('button', { name: 'Back' }).click();
+  await kiosk6.getByRole('button', { name: 'Start', exact: true }).waitFor();
+  const kclosed6 = kiosk6.waitForEvent('close');
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('/kiosk')).destroy());
+  await kclosed6;
+  await call('templates:setStatus', { id: couples.id, status: 'disabled' });
+  step('suggested templates come first for their group, and no design is hidden');
+
   const { id: _id, status: _s, createdAt: _c, updatedAt: _u, archivedAt: _a, ...draft } = await call('events:defaults');
   const wedding = await call('events:create', { ...draft, name: 'DEMO Santos Reyes Wedding', booth: { photoCount: 'fixed', extraShots: 0, prints: 'products', passportStamp: true, publicTemplates: true } });
   await call('events:setTemplates', { id: wedding.id, templateIds: [landscape.id] });

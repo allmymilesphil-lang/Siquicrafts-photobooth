@@ -97,6 +97,7 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
     'templates:save': (i: In<'templates:save'>) => changed(c.templates.save(i.id, i.input, actor())),
     'templates:duplicate': (i: In<'templates:duplicate'>) => changed(c.templates.duplicate(i.id, actor())),
     'templates:restoreVersion': (i: In<'templates:restoreVersion'>) => changed(c.templates.restoreVersion(i.id, i.versionId, actor())),
+    'templates:setParties': (i: In<'templates:setParties'>) => changed(c.templates.setParties(i.id, i.parties, actor())),
     'templates:rename': (i: In<'templates:rename'>) => changed(c.templates.rename(i.id, i.name, actor())),
     'templates:delete': (i: In<'templates:delete'>) => changed(c.templates.delete(i.id, actor())),
     'templates:setStatus': (i: In<'templates:setStatus'>) => changed(c.templates.setStatus(i.id, i.status, actor())),
@@ -261,7 +262,8 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
         formatId: t.formatId,
         formatName: t.formatName,
         previewUrl: t.previewUrl,
-        photoSlots: t.photoSlots
+        photoSlots: t.photoSlots,
+        parties: t.parties
       }));
     },
     'kiosk:startSession': (i: In<'kiosk:startSession'>) => changed(c.sessions.start(i.templateId, i.productId, c.customerApp.checkClaimed(i.passTokenHash))),

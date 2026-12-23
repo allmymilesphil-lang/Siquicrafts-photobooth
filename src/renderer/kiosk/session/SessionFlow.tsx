@@ -534,6 +534,7 @@ export function SessionFlow({
         templates={step.kind === 'start' ? null : templates}
         products={products ?? []}
         party={party.current}
+        suggest={asksParty}
         hosted={config.mode === 'event' && products?.length === 0}
         onBack={() => (asksParty && templates?.length ? setStep({ kind: 'party' }) : onExit())}
         onUse={(t, pr) => void begin(t, pr)}

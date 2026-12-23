@@ -37,7 +37,7 @@ Migrations live in `src/main/db/migrations` and run automatically at start-up, e
 | `event_designs` | Print designs of an event (migration 016): layout, theme, options, copy of the theme's look, and the private template each one makes. `events.details_json` holds the names and message |
 | `print_formats` | Print sizes: kind, mm, dpi, bleed, safe margin, `enabled` (= approved for customers). Seeded: 2×6 strip and 4R |
 | `template_collections` | Collections (unique name, case-insensitive), accent color, active/archived |
-| `templates` | Template identity: name, collection, print size, visibility, status (`draft`/`enabled`/`disabled`/`archived`), current version |
+| `templates` | Template identity: name, collection, print size, visibility, status (`draft`/`enabled`/`disabled`/`archived`), current version, `parties_json` (groups it is suggested to at the booth) |
 | `template_versions` | Immutable versions: layout JSON (`sqc-template@1`), permissions JSON, preview asset, note, author. UNIQUE(template, version) |
 | `event_templates` | Which templates an event offers, in order |
 
