@@ -121,7 +121,7 @@
 .check__actions { display: flex; flex-wrap: wrap; gap: 1em; margin-top: 0.6em; }
 
 /* Thank you */
-.ks--done { flex-direction: row; align-items: center; justify-content: center; gap: 4em; padding: 2em 3em; background: var(--g-main); color: #fff; }
+.ks--done { flex-direction: row; align-items: center; justify-content: center; gap: 4em; padding: 2em 3em; overflow: hidden; background: linear-gradient(var(--g-sky1), var(--g-sky2) 42%, var(--g-sky3) 68%); }
 /* The strip slides out of a slot, then keeps floating a little */
 .done__out { position: relative; flex: none; overflow: hidden; padding: 1.2em 1em 1.6em; }
 .done__out::before { content: ''; position: absolute; z-index: 1; left: 0; right: 0; top: 0; height: 1.2em; border-radius: 0.6em; background: #001f3d; }
@@ -129,10 +129,10 @@
 .done__out.is-still .done__img { animation: none; }
 @keyframes print-out { from { transform: translateY(-101%); } to { transform: none; } }
 @keyframes print-float { from { transform: none; } to { transform: translateY(-3%); } }
-.done__text { display: flex; flex-direction: column; gap: 1.3em; align-items: flex-start; max-width: 36em; }
+.done__text { position: relative; display: flex; flex-direction: column; gap: 1.1em; align-items: flex-start; max-width: 36em; }
+.done__logo { position: absolute; right: 2em; top: 1.2em; width: 10.5em; height: 10.5em; }
 .done__text .ks__title { font-size: 3.6em; overflow-wrap: anywhere; }
-.done__status { margin: 0; display: flex; align-items: center; gap: 0.6em; font-size: 1.2em; font-weight: 600; }
-.done__status .kspinner { border-color: rgba(255, 255, 255, 0.3); border-top-color: #fff; }
+.done__status { margin: 0; display: flex; align-items: center; gap: 0.6em; font-size: 1.2em; font-weight: 700; max-width: 21em; }
 .done__row { display: flex; flex-wrap: wrap; gap: 1em; align-items: stretch; }
 .done__qr, .done__code { background: #fff; color: var(--sqc-navy); border-radius: 1.2em; padding: 1em 1.2em; }
 .done__qr { display: flex; align-items: center; gap: 1.2em; }
@@ -180,4 +180,5 @@
   .ks__thumb { flex: 1; height: 4em; }
   .ks--done { flex-direction: column; gap: 1.6em; justify-content: safe center; overflow-y: auto; }
   .done__img { max-height: 36vh; max-width: 80vw; }
+  .done__logo { right: 1em; width: 7em; height: 7em; }
 }

@@ -5,7 +5,9 @@ import { formatPeso } from '@shared/util/money';
 import { formatCalendarDate, manilaDate } from '@shared/util/time';
 import { QrCode } from '../../components/QrCode';
 import { Icon } from '../../design-system/Icon';
+import { Logo } from '../../design-system/Logo';
 import { api } from '../../lib/api';
+import { IslandScene } from '../IslandScene';
 import { isStrip } from './choices';
 
 /** "Happy with it?": the whole print, how many come out, and the price. Nothing is printed before this screen. */
@@ -158,6 +160,8 @@ export function DoneScreen({
   }, [printing, sessionId]);
   return (
     <div className="ks ks--done">
+      <IslandScene decor={!event} />
+      <Logo size={210} className="done__logo" />
       {/* A decoration, not printer progress: the words beside it say where the print really is. */}
       <div className={`done__out ${state === 'failed' ? 'is-still' : ''}`}>
         <img className="done__img" src={previewUrl} alt="Your print" draggable={false} />
