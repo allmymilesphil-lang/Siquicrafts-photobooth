@@ -160,7 +160,7 @@ export function DoneScreen({
   }, [printing, sessionId]);
   return (
     <div className="ks ks--done">
-      <IslandScene decor={!event} />
+      <IslandScene />
       <Logo size={210} className="done__logo" />
       {/* A decoration, not printer progress: the words beside it say where the print really is. */}
       <div className={`done__out ${state === 'failed' ? 'is-still' : ''}`}>
