@@ -128,6 +128,11 @@ try {
   await kiosk.getByRole('heading', { name: 'Happy with it?' }).waitFor();
   await kiosk.getByRole('button', { name: /^(Print|Finish)$/ }).click();
   await kiosk.getByRole('heading', { name: /^(Salamat|Thank you)/ }).waitFor({ timeout: 60_000 });
+  // The strip slides out of the slot while the guest reads the thank-you
+  const stripTop = () => kiosk.getByRole('img', { name: 'Your print' }).evaluate((el) => el.getBoundingClientRect().top);
+  const top1 = await stripTop();
+  await kiosk.waitForTimeout(500);
+  assert.ok((await stripTop()) > top1, 'the finished print moves on the last screen');
   const done = (await invoke('sessions:list', { status: 'completed', eventId: event.id, search: '', withPhotos: true, limit: 5, offset: 0 })).items[0];
   if (printLogs().length < 2) await invoke('print:session', { sessionId: done.id, reprint: false });
   const job = await waitPrints(2);

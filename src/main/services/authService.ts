@@ -131,21 +131,21 @@ export class AuthService {
   }
 
   /** Checks the kiosk exit PIN with a short lockout after repeated failures. */
-  verifyKioskPin(pin: string): boolean {
+  verifyKioskPin(pin: string, action = 'kiosk.exit'): boolean {
     const now = Date.now();
     if (now < this.kioskPinLockedUntil) return false;
     const stored = this.repos.secrets.get(KIOSK_PIN);
     const ok = !!stored && verifySecret(pin, stored);
     if (ok) {
       this.kioskPinFailures = 0;
-      this.repos.audit.record({ actorUserId: null, action: 'kiosk.exit' });
+      this.repos.audit.record({ actorUserId: null, action });
     } else {
       this.kioskPinFailures += 1;
       if (this.kioskPinFailures >= MAX_FAILED_ATTEMPTS) {
         this.kioskPinLockedUntil = now + 60_000;
         this.kioskPinFailures = 0;
       }
-      this.repos.audit.record({ actorUserId: null, action: 'kiosk.exit_failed' });
+      this.repos.audit.record({ actorUserId: null, action: `${action}_failed` });
     }
     return ok;
   }

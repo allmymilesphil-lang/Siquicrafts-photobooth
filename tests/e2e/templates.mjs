@@ -72,6 +72,24 @@ try {
   const toast = (t) => page.locator('.toast', { hasText: t }).first().waitFor();
   const navTo = (name) => page.getByRole('navigation').getByRole('link', { name, exact: true }).click();
 
+  // Staff take the money at the booth: Cash or GCash, then the PIN
+  const typePin = async (kiosk, pin) => {
+    for (const d of pin) await kiosk.locator('.pinpad').getByRole('button', { name: d, exact: true }).click();
+  };
+  const staffPays = async (kiosk, method = 'Cash') => {
+    await kiosk.getByRole('heading', { name: 'Pay first' }).waitFor();
+    await kiosk.getByRole('button', { name: 'Pay our staff' }).click();
+    await kiosk.getByRole('button', { name: method, exact: true }).click();
+    await typePin(kiosk, '2468');
+    await kiosk.getByRole('button', { name: 'Paid, open the camera' }).click();
+  };
+  const setPayFirst = (on) =>
+    page.evaluate(async (payFirst) => {
+      const all = await window.siquicrafts.invoke('settings:getAll');
+      const r = await window.siquicrafts.invoke('settings:update', { section: 'kiosk', value: { ...all.data.kiosk, payFirst } });
+      if (!r.ok) throw new Error(JSON.stringify(r));
+    }, on);
+
   // Setup
   await page.getByLabel('Your name').fill('Demo Owner');
   await page.getByLabel('Username').fill('owner');
@@ -332,11 +350,11 @@ try {
   await kiosk.mouse.up();
   assert.equal(await arrPv.getAttribute('data-arrangement'), '2,1,3');
   await kiosk.getByRole('button', { name: 'Photo 5, not used' }).click();
-  await kiosk.getByText('Now tap the spot on your print').waitFor();
+  await kiosk.getByText('Tap a spot on your print').waitFor();
   await kiosk.mouse.click(spotPt(arrSpots[2]).x, spotPt(arrSpots[2]).y);
   assert.equal(await arrPv.getAttribute('data-arrangement'), '2,1,5');
   await kiosk.mouse.click(spotPt(arrSpots[0]).x, spotPt(arrSpots[0]).y);
-  await kiosk.getByText(/Spot 1 is picked/).waitFor();
+  await kiosk.getByText('Tap another photo to swap.').waitFor();
   await kiosk.waitForTimeout(300);
   await kshot('32b-kiosk-arrange');
   await kiosk.getByRole('button', { name: 'Photo 6, not used' }).click();
@@ -541,15 +559,31 @@ try {
   assert.equal(await kiosk2.getByText('₱250.00').count(), 0, 'a product without a design is not offered');
   await kiosk2.screenshot({ path: join(shots, '42-kiosk-products.png') });
   await kiosk2.getByRole('button', { name: /^Classic/ }).click();
-  await kiosk2.getByRole('button', { name: 'I am ready' }).click();
-  await kiosk2.getByRole('heading', { name: 'Make it yours' }).waitFor({ timeout: 90_000 });
-  await kiosk2.getByRole('button', { name: 'See my print' }).click();
-  await kiosk2.getByRole('heading', { name: 'Happy with it?' }).waitFor();
-  // Two sets cost twice as much; back to one
+  // Pay first: two sets cost twice as much; back to one. The camera opens only after staff enter the PIN.
+  await kiosk2.getByRole('heading', { name: 'Pay first' }).waitFor();
   await kiosk2.getByText('₱200.00').waitFor();
   await kiosk2.getByRole('button', { name: 'More' }).click();
   await kiosk2.getByText('₱400.00').waitFor();
   await kiosk2.getByRole('button', { name: 'Fewer' }).click();
+  await kiosk2.waitForTimeout(300);
+  await kiosk2.screenshot({ path: join(shots, '42b-kiosk-pay.png') });
+  await kiosk2.getByRole('button', { name: 'Pay our staff' }).click();
+  await typePin(kiosk2, '1111');
+  await kiosk2.getByRole('button', { name: 'Paid, open the camera' }).click();
+  await kiosk2.getByText('Incorrect PIN').waitFor();
+  assert.equal(await kiosk2.getByRole('button', { name: 'I am ready' }).count(), 0, 'no camera without payment');
+  await kiosk2.screenshot({ path: join(shots, '42c-kiosk-pay-staff.png') });
+  await kiosk2.getByRole('button', { name: 'Cancel' }).click();
+  await staffPays(kiosk2);
+  await kiosk2.getByRole('button', { name: 'I am ready' }).click();
+  await kiosk2.getByRole('heading', { name: 'Make it yours' }).waitFor({ timeout: 90_000 });
+  await kiosk2.getByRole('button', { name: 'See my print' }).click();
+  await kiosk2.getByRole('heading', { name: 'Happy with it?' }).waitFor();
+  // The product says 1 copy, but a sheet always holds two strips: show both
+  await kiosk2.getByText('We cut along the dotted line').waitFor();
+  assert.equal(await kiosk2.locator('.check__paper img').count(), 2, 'both strips are shown');
+  await kiosk2.getByText('Paid', { exact: true }).waitFor();
+  assert.equal(await kiosk2.getByRole('button', { name: 'More' }).count(), 0, 'paid sets are fixed');
   await kiosk2.waitForTimeout(300);
   await kiosk2.screenshot({ path: join(shots, '43-kiosk-check.png') });
   await kiosk2.getByRole('button', { name: /^(Print|Finish)$/ }).click();
@@ -557,7 +591,7 @@ try {
   const code2 = (await kiosk2.locator('.done__code strong').textContent()).trim();
   await kiosk2.getByRole('img', { name: 'QR code to download your photo' }).waitFor();
   // Delivery is connected, so the booth also recorded the moving clip after the photos.
-  await kiosk2.getByText('Scan for your photo and moving clip').waitFor();
+  await kiosk2.getByText('Scan for your photo and clip').waitFor();
   await kiosk2.waitForTimeout(400);
   await kiosk2.screenshot({ path: join(shots, '44-kiosk-qr.png') });
   await kiosk2.getByRole('button', { name: 'Finish' }).click();
@@ -576,6 +610,7 @@ try {
   await page.getByRole('button', { name: code2 }).click();
   const dlg2 = page.getByRole('dialog', { name: `Session ${code2}` });
   await dlg2.getByText('DEMO 2×6 strip · ₱200.00').waitFor();
+  await dlg2.locator('.badge', { hasText: 'Paid · Cash' }).waitFor();
   await dlg2.getByText('Not printed yet.').waitFor();
   await dlg2.getByRole('button', { name: 'Print', exact: true }).click();
   await toast('Sent to the print queue');
@@ -718,6 +753,8 @@ try {
   assert.ok(!JSON.stringify(cloud.state.passes).includes(passToken), 'cloud keeps only the pass token hash');
   step(`customer app: guest saved a design, Session Pass ${passCode}`);
 
+  // This session is paid after the photos ("Pay before the photos" switched off), so staff can take credits in Sessions.
+  await setPayFirst(false);
   await navTo('Launch Photo Booth');
   const kp3 = app.waitForEvent('window');
   await page.getByRole('button', { name: 'Launch Photo Booth' }).click();
@@ -751,6 +788,11 @@ try {
   if (designedOnPhone) assert.ok(placed >= 3, `stickers from the phone design are on the strip (got ${placed})`);
   await kiosk3.getByRole('button', { name: 'See my print' }).click();
   await kiosk3.getByRole('heading', { name: 'Happy with it?' }).waitFor();
+  await kiosk3.getByText('Please pay our staff.').waitFor();
+  await kiosk3.getByRole('button', { name: 'More' }).click();
+  await kiosk3.getByText('₱400.00').waitFor();
+  await kiosk3.getByRole('button', { name: 'Fewer' }).click();
+  await kiosk3.getByText('₱200.00').waitFor();
   await kiosk3.getByRole('button', { name: /^(Print|Finish)$/ }).click();
   await kiosk3.getByRole('heading', { name: /^(Salamat|Thank you)/ }).waitFor({ timeout: 60_000 });
   const code3 = (await kiosk3.locator('.done__code strong').textContent()).trim();
@@ -821,6 +863,7 @@ try {
     } else step(`credits: balance shown for session ${code3} (session has no price, so no pay button)`);
   } else throw new Error('credits box not shown for a Session Pass session');
   await dlgC.getByRole('button', { name: 'Close' }).click();
+  await setPayFirst(true);
 
   // A guest creates their own design from scratch (keeps the strip's photo slots, built-in art only).
   assert.equal(published.ownDesigns, true, 'Create my own is on by default');
@@ -867,8 +910,24 @@ try {
     await kiosk4.getByRole('button', { name: /Type my pass code/ }).click();
     await kiosk4.getByRole('dialog', { name: /Pass code/ }).locator('input').fill(ownCode);
     await kiosk4.getByRole('button', { name: 'Done', exact: true }).click();
-    await kiosk4.getByRole('button', { name: 'I am ready' }).or(kiosk4.getByRole('alert')).first().waitFor({ timeout: 30_000 });
+    await kiosk4.getByRole('heading', { name: 'Pay first' }).or(kiosk4.getByRole('alert')).first().waitFor({ timeout: 30_000 });
     if (await kiosk4.getByRole('alert').isVisible()) throw new Error(`own pass refused: ${await kiosk4.getByRole('alert').textContent()}`);
+    // The guest pays with credits: an unknown code is refused, the code from their app opens the camera
+    const { createHash } = await import('node:crypto');
+    cloud.state.payCodes.push({ codeHash: createHash('sha256').update('P4Y2F7RS').digest('hex'), userId: 'guest-user', expiresAt: new Date(Date.now() + 300e3).toISOString(), usedRef: null });
+    const typePayCode = async (text) => {
+      await kiosk4.getByRole('button', { name: 'Type my pay code' }).click();
+      await kiosk4.getByRole('dialog', { name: /Pay code/ }).locator('input').fill(text);
+      await kiosk4.getByRole('button', { name: 'Done', exact: true }).click();
+    };
+    await typePayCode('ZZZZ2222');
+    await kiosk4.getByText('This code is not known').waitFor();
+    await kiosk4.screenshot({ path: join(shots, '59b-kiosk-pay-credits.png') });
+    const spends = () => cloud.state.credits.filter((x) => x.kind === 'spend').length;
+    const before = spends();
+    await typePayCode('P4Y2F7RS');
+    await kiosk4.getByRole('button', { name: 'I am ready' }).waitFor({ timeout: 30_000 });
+    assert.equal(spends(), before + 1, 'credits taken once, before the camera');
     await kiosk4.getByRole('button', { name: 'I am ready' }).click();
     await kiosk4.getByRole('heading', { name: 'Make it yours' }).waitFor({ timeout: 90_000 });
     // Name and message belong to the original artwork, so an own design does not offer them.
@@ -935,6 +994,16 @@ try {
   await page.getByRole('button', { name: 'Launch Photo Booth' }).click();
   const kiosk5 = await kp5;
   await kiosk5.getByRole('button', { name: 'Start', exact: true }).click();
+  await staffPays(kiosk5, 'GCash');
+  await kiosk5.getByRole('button', { name: 'I am ready' }).waitFor();
+  assert.equal(await kiosk5.getByRole('button', { name: 'Back' }).count(), 0, 'a paid guest cannot go back by accident');
+  // The booth screen reloads before the first photo: the payment is kept, and only staff can continue it.
+  await kiosk5.reload();
+  await kiosk5.getByText('Your payment is safe.').waitFor();
+  await kiosk5.screenshot({ path: join(shots, '62b-kiosk-paid-continue.png') });
+  await kiosk5.getByRole('button', { name: 'Yes, continue' }).click();
+  await typePin(kiosk5, '2468');
+  await kiosk5.getByRole('button', { name: 'Continue', exact: true }).click();
   await kiosk5.getByRole('button', { name: 'I am ready' }).click();
   await kiosk5.getByRole('heading', { name: 'Make it yours' }).waitFor({ timeout: 90_000 });
   await kiosk5.waitForTimeout(500);

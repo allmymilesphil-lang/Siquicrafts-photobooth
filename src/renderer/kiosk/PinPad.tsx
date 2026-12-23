@@ -1,11 +1,27 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError } from '../lib/api';
 import { Icon } from '../design-system/Icon';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back'] as const;
 
-/** Staff-only PIN entry to leave the kiosk. The PIN is checked in the main process; nothing is stored here. */
-export function PinPad({ onClose }: { onClose: () => void }) {
+/**
+ * Staff-only PIN entry: to leave the kiosk, or with `check` to confirm something else. The PIN is checked in the main
+ * process; nothing is stored here.
+ */
+export function PinPad({
+  onClose,
+  title = 'Staff exit',
+  action = 'Exit to admin',
+  check,
+  children
+}: {
+  onClose: () => void;
+  title?: string;
+  action?: string;
+  /** Resolves to false when the PIN is wrong. */
+  check?: (pin: string) => Promise<boolean>;
+  children?: ReactNode;
+}) {
   const [pin, setPin] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -22,13 +38,14 @@ export function PinPad({ onClose }: { onClose: () => void }) {
     if (pin.length < 4) return;
     setBusy(true);
     try {
-      const r = await api('kiosk:exit', { pin });
-      if (!r.ok) {
+      const ok = check ? await check(pin) : (await api('kiosk:exit', { pin })).ok;
+      if (!ok) {
         setMsg('Incorrect PIN');
         setPin('');
       }
-    } catch {
-      setMsg('Could not check the PIN');
+    } catch (e) {
+      setMsg(check && e instanceof ApiError ? e.message : 'Could not check the PIN');
+      setPin('');
     } finally {
       setBusy(false);
     }
@@ -55,15 +72,16 @@ export function PinPad({ onClose }: { onClose: () => void }) {
   if (forgot) return <AccountExit onClose={onClose} onBack={() => setForgot(false)} />;
 
   return (
-    <div className="pinpad-backdrop" role="dialog" aria-modal="true" aria-label="Staff exit">
+    <div className="pinpad-backdrop" role="dialog" aria-modal="true" aria-label={title}>
       <div className="pinpad">
         <div className="pinpad__head">
           <Icon name="lock" size={22} />
-          <span>Staff exit</span>
+          <span>{title}</span>
           <button type="button" className="pinpad__close" onClick={onClose} aria-label="Cancel">
             <Icon name="x" size={22} />
           </button>
         </div>
+        {children}
         <div className="pinpad__dots" aria-live="polite">
           {Array.from({ length: Math.max(4, pin.length) }, (_, i) => (
             <span key={i} className={i < pin.length ? 'on' : ''} />
@@ -78,11 +96,13 @@ export function PinPad({ onClose }: { onClose: () => void }) {
           ))}
         </div>
         <button type="button" className="kbtn kbtn--primary pinpad__go" disabled={pin.length < 4 || busy} onClick={() => void submit()}>
-          Exit to admin
+          {action}
         </button>
-        <button type="button" className="pinpad__link" onClick={() => setForgot(true)}>
-          Forgot PIN? Sign in with the owner account
-        </button>
+        {!check && (
+          <button type="button" className="pinpad__link" onClick={() => setForgot(true)}>
+            Forgot PIN? Sign in with the owner account
+          </button>
+        )}
       </div>
     </div>
   );

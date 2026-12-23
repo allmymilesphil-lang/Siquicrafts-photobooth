@@ -2,11 +2,13 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { KioskDelivery } from '@shared/schemas/delivery';
 import { MAX_QUANTITY, type GuestPrintState, type PrintPlan, type StartedSession } from '@shared/schemas/session';
 import { formatPeso } from '@shared/util/money';
-import { formatCalendarDate, manilaDate } from '@shared/util/time';
 import { QrCode } from '../../components/QrCode';
 import { Icon } from '../../design-system/Icon';
+import { Logo } from '../../design-system/Logo';
 import { api } from '../../lib/api';
+import { IslandScene } from '../IslandScene';
 import { isStrip } from './choices';
+import { Stepper } from './Stepper';
 
 /** "Happy with it?": the whole print, how many come out, and the price. Nothing is printed before this screen. */
 export function CheckScreen({
@@ -38,7 +40,7 @@ export function CheckScreen({
   const strip = isStrip(l);
   const product = session.product;
   const total = (plan?.copies ?? product?.copies ?? 1) * quantity;
-  const twoUp = strip && plan?.perSheet === 2 && plan.copies >= 2;
+  const twoUp = strip && plan?.perSheet === 2;
   const unit = `${strip ? 'strip' : 'print'}${total === 1 ? '' : 's'}`;
   return (
     <div className="ks ks--split">
@@ -51,22 +53,18 @@ export function CheckScreen({
       <div className="check__side">
         <h1 className="ks__title">Happy with it?</h1>
         <p className="ks__body">
-          {twoUp ? 'One sheet makes two matching strips. We cut along the dotted line.' : 'This is your full print.'}
+          {twoUp ? 'We cut along the dotted line.' : 'This is your print.'}
           {!product && total > 1 && ` You get ${total} ${unit}.`}
         </p>
-        {product && (
+        {product && session.payFirst && (
+          <p className="check__price">
+            {total} {unit}
+            <span>Paid</span>
+          </p>
+        )}
+        {product && !session.payFirst && (
           <>
-            <div className="stepper" role="group" aria-label="How many">
-              <button type="button" className="ks__back" aria-label="Fewer" disabled={quantity <= 1} onClick={() => onQuantity(quantity - 1)}>
-                <span aria-hidden>−</span>
-              </button>
-              <strong aria-live="polite">
-                {total} {unit}
-              </strong>
-              <button type="button" className="ks__back" aria-label="More" disabled={quantity >= MAX_QUANTITY} onClick={() => onQuantity(quantity + 1)}>
-                <Icon name="plus" size={30} />
-              </button>
-            </div>
+            <Stepper label={`${total} ${unit}`} value={quantity} max={MAX_QUANTITY} onChange={onQuantity} />
             <p className="check__price">
               {formatPeso(product.priceCentavos * quantity)}
               <span>Please pay our staff.</span>
@@ -87,11 +85,11 @@ export function CheckScreen({
 }
 
 const PRINT_TEXT: Record<GuestPrintState, string> = {
-  none: 'Your photos are saved on this booth. Please see our staff for your printed copy.',
-  waiting: 'Your print is next in line.',
-  sending: 'Sending your print to the printer…',
-  sent: 'Your print is with the printer. Please wait there, and see our staff if it does not come out.',
-  failed: 'The printer needs our staff. Your photos are safe, and we will print them for you.'
+  none: 'Please see our staff for your print.',
+  waiting: 'Your print is next.',
+  sending: 'Sending to the printer…',
+  sent: 'Sent to the printer. Please wait there.',
+  failed: 'Please call our staff to print your photos.'
 };
 
 /** The last screen. It says where the print really is, from the booth's print queue. */
@@ -158,7 +156,12 @@ export function DoneScreen({
   }, [printing, sessionId]);
   return (
     <div className="ks ks--done">
-      <img className="done__img" src={previewUrl} alt="Your print" draggable={false} />
+      <IslandScene />
+      <Logo size={210} className="done__logo" />
+      {/* A decoration, not printer progress: the words beside it say where the print really is. */}
+      <div className={`done__out ${state === 'failed' ? 'is-still' : ''}`}>
+        <img className="done__img" src={previewUrl} alt="Your print" draggable={false} />
+      </div>
       <div className="done__text">
         <h1 className="ks__title">
           {event ? 'Thank you' : 'Salamat'}
@@ -171,16 +174,12 @@ export function DoneScreen({
         <div className="done__row">
           {delivery && (
             <div className="done__qr">
-              <QrCode value={delivery.url} size="9.5em" label="QR code to download your photo" />
-              <div>
-                <strong>{clip ? 'Scan for your photo and moving clip' : 'Scan for your photo'}</strong>
-                <span>Not there yet? Open the same link again in a few minutes.</span>
-                <span>Works until {formatCalendarDate(manilaDate(delivery.expiresAt))}</span>
-              </div>
+              <QrCode value={delivery.url} size="11em" label="QR code to download your photo" />
+              <strong>{clip ? 'Scan for your photo and clip' : 'Scan for your photo'}</strong>
             </div>
           )}
           <div className="done__code">
-            <span>Your session code</span>
+            <span>Your code</span>
             <strong>{shortCode}</strong>
           </div>
         </div>

@@ -42,6 +42,8 @@ import {
   markPaidSchema,
   type CreditInfo,
   startSessionSchema,
+  kioskPayCreditsSchema,
+  kioskPayStaffSchema,
   kioskTemplatesSchema,
   type KioskProduct,
   type DevicesInfo,
@@ -266,7 +268,11 @@ export const IPC = {
   'kiosk:savePhoto': ch<{ retakesUsed: number }>()(savePhotoSchema, 'kiosk'),
   'kiosk:saveProgress': ch<{ ok: true }>()(saveProgressSchema, 'kiosk'),
   'kiosk:interrupted': ch<InterruptedSession | null>()(none, 'kiosk'),
-  'kiosk:resumeSession': ch<ResumedSession>()(z.object({ sessionId: idSchema }), 'kiosk'),
+  /** `pin`: needed for a session that was already paid, so only staff can hand it back to its guest. */
+  'kiosk:resumeSession': ch<ResumedSession>()(z.object({ sessionId: idSchema, pin: z.string().max(8).optional() }), 'kiosk'),
+  'kiosk:payCredits': ch<{ ok: true }>()(kioskPayCreditsSchema, 'kiosk'),
+  /** `ok` is false when the PIN is wrong. */
+  'kiosk:payStaff': ch<{ ok: boolean }>()(kioskPayStaffSchema, 'kiosk'),
   /** Moves the photos already taken to another design of the same print size. */
   'kiosk:changeDesign': ch<StartedSession>()(changeDesignSchema, 'kiosk'),
   'kiosk:printPlan': ch<PrintPlan>()(z.object({ sessionId: idSchema }), 'kiosk'),

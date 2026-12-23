@@ -29,6 +29,10 @@ export interface SessionRow {
   payment_method?: 'cash' | 'gcash' | 'other' | null;
   credits_centavos?: number | null;
   paid_by?: string | null;
+  /** Pay before the camera (migration 020). */
+  pay_first: number;
+  credits_tried: number;
+  refund_due: number;
   sale_version?: number;
   sale_synced_version?: number;
   sale_attempts?: number;
@@ -85,13 +89,14 @@ export class SessionsRepo {
     productId: string | null;
     priceCentavos: number | null;
     passTokenHash?: string | null;
+    payFirst?: boolean;
     at: string;
   }): void {
     this.db.run(
       `INSERT INTO sessions (id, short_code, booth_id, mode, event_id, location_name, status, session_config_json, started_at,
-         template_id, template_version_id, photo_count, product_id, price_centavos, pass_token_hash, last_activity_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [r.id, r.shortCode, r.boothId, r.mode, r.eventId, r.locationName, r.configJson, r.at, r.templateId, r.templateVersionId, r.photoCount, r.productId, r.priceCentavos, r.passTokenHash ?? null, r.at]
+         template_id, template_version_id, photo_count, product_id, price_centavos, pass_token_hash, last_activity_at, pay_first)
+       VALUES (?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [r.id, r.shortCode, r.boothId, r.mode, r.eventId, r.locationName, r.configJson, r.at, r.templateId, r.templateVersionId, r.photoCount, r.productId, r.priceCentavos, r.passTokenHash ?? null, r.at, r.payFirst ? 1 : 0]
     );
   }
 
@@ -137,6 +142,19 @@ export class SessionsRepo {
 
   setQuantity(id: string, quantity: number): void {
     this.db.run('UPDATE sessions SET price_centavos = price_centavos / quantity * ?, quantity = ? WHERE id = ?', [quantity, quantity, id]);
+  }
+
+  setCreditsTried(id: string, tried: boolean): void {
+    this.db.run('UPDATE sessions SET credits_tried = ? WHERE id = ?', [tried ? 1 : 0, id]);
+  }
+
+  setRefundDue(id: string, due: boolean): void {
+    this.db.run('UPDATE sessions SET refund_due = ? WHERE id = ?', [due ? 1 : 0, id]);
+  }
+
+  /** Sessions whose credits, if any were taken, must go back to the guest. */
+  refundsDue(limit: number): string[] {
+    return this.db.all<{ id: string }>('SELECT id FROM sessions WHERE refund_due = 1 ORDER BY started_at LIMIT ?', [limit]).map((r) => r.id);
   }
 
   complete(id: string, customizationJson: string, at: string): void {
@@ -258,8 +276,8 @@ export class SessionsRepo {
   interrupted(mode: 'tourist' | 'event', eventId: string | null, since: string): SessionRow | undefined {
     return this.db.get<SessionRow>(
       `${SELECT} WHERE s.status = 'in_progress' AND s.mode = ? AND s.event_id IS ? AND s.last_activity_at >= ?
-         AND EXISTS (SELECT 1 FROM session_files f WHERE f.session_id = s.id AND f.kind = 'original')
-       ORDER BY s.last_activity_at DESC LIMIT 1`,
+         AND ((s.pay_first = 1 AND s.paid_at IS NOT NULL) OR EXISTS (SELECT 1 FROM session_files f WHERE f.session_id = s.id AND f.kind = 'original'))
+       ORDER BY (s.pay_first = 1 AND s.paid_at IS NOT NULL) DESC, s.last_activity_at DESC LIMIT 1`,
       [mode, eventId, since]
     );
   }

@@ -18,6 +18,7 @@ import { m016_event_designs } from './016_event_designs';
 import { m017_event_booth } from './017_event_booth';
 import { m018_never_lose } from './018_never_lose';
 import { m019_quantity } from './019_quantity';
+import { m020_pay_first } from './020_pay_first';
 
 export interface Migration {
   version: number;
@@ -26,7 +27,9 @@ export interface Migration {
 }
 
 /** Ordered list. Never edit a released migration; add a new one instead. */
-export const MIGRATIONS: Migration[] = [m001_foundation, m002_templates, m003_capture, m004_production, m005_delivery, m006_print_adjust, m007_sticker_packs, m008_customer_app, m009_own_designs, m010_sales, m011_print_orders, m012_credits, m013_template_delete, m014_sheet_grid, m015_event_themes, m016_event_designs, m017_event_booth, m018_never_lose, m019_quantity];
+export const MIGRATIONS: Migration[] = [m001_foundation, m002_templates, m003_capture, m004_production, m005_delivery, m006_print_adjust, m007_sticker_packs, m008_customer_app, m009_own_designs, m010_sales, m011_print_orders, m012_credits, m013_template_delete, m014_sheet_grid, m015_event_themes, m016_event_designs, m017_event_booth, m018_never_lose, m019_quantity,
+  m020_pay_first
+];
 
 export function runMigrations(db: Db): { applied: number[]; current: number } {
   db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (

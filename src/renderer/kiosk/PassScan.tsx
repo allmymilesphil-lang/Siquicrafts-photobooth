@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import jsQR from 'jsqr';
+import { useRef, useState } from 'react';
 import type { KioskConfig } from '@shared/schemas/booth';
 import { parsePassInput, type KioskPass } from '@shared/schemas/customerApp';
 import { GuestTop } from './GuestTop';
 import { Icon } from '../design-system/Icon';
 import { api, ApiError } from '../lib/api';
-import { openCamera, stopStream } from '../camera/camera';
+import { useQrScan } from './useQrScan';
 import { OnScreenKeyboard } from './session/OnScreenKeyboard';
 
 /**
@@ -26,13 +25,11 @@ export function PassScan({
   keepAlive: () => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
-  const [camError, setCamError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
   const [code, setCode] = useState('');
   const busyRef = useRef(false);
-  const lastText = useRef('');
 
   const claim = async (text: string) => {
     const input = parsePassInput(text);
@@ -48,49 +45,17 @@ export function PassScan({
       onPass(await api('kiosk:claimPass', input));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Something went wrong. You can design here at the booth.');
-      lastText.current = '';
+      again();
     } finally {
       busyRef.current = false;
       setBusy(false);
     }
   };
 
-  useEffect(() => {
-    let stream: MediaStream | null = null;
-    let timer: ReturnType<typeof setInterval> | null = null;
-    let alive = true;
-    const canvas = document.createElement('canvas');
-    void openCamera(config.camera)
-      .then((s) => {
-        if (!alive) return stopStream(s);
-        stream = s;
-        const v = video.current;
-        if (!v) return;
-        v.srcObject = s;
-        void v.play().catch(() => {});
-        timer = setInterval(() => {
-          if (busyRef.current || !v.videoWidth) return;
-          const k = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight));
-          canvas.width = Math.round(v.videoWidth * k);
-          canvas.height = Math.round(v.videoHeight * k);
-          const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-          ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
-          const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const found = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
-          if (found?.data && found.data !== lastText.current) {
-            lastText.current = found.data;
-            void claim(found.data);
-          }
-        }, 250);
-      })
-      .catch(() => setCamError(true));
-    return () => {
-      alive = false;
-      if (timer) clearInterval(timer);
-      stopStream(stream);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config.camera]);
+  const { failed: camError, again } = useQrScan(video, config.camera, true, (text) => {
+    if (busyRef.current) again();
+    else void claim(text);
+  });
 
   return (
     <div className="ks passscan">
@@ -108,7 +73,7 @@ export function PassScan({
         </div>
         <div className="passscan__side">
           <h2 className="ks__h2">Designed yours already?</h2>
-          <p className="ks__body">Hold the QR code on your phone up to the camera. Your design comes with it, so you go straight to the photos.</p>
+          <p className="ks__body">Show your QR code to the camera.</p>
           {busy && (
             <p className="passscan__status" role="status">
               <span className="kspinner kspinner--sm" /> Loading your design…

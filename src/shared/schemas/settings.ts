@@ -42,6 +42,8 @@ export const kioskSettingsSchema = z.object({
   inactivityTimeoutSeconds: z.number().int().min(15).max(600),
   /** Seconds the thank-you screen stays before resetting. */
   thankYouSeconds: z.number().int().min(3).max(60),
+  /** Guests pay for a product before the camera opens. */
+  payFirst: z.boolean().default(true),
   /** Locks the kiosk window (no window controls, no Alt+Tab escape on supported OSes). */
   lockKioskWindow: z.boolean(),
   /** Installed Mac app only: open the booth app by itself when the Mac starts. */
@@ -133,6 +135,7 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   kiosk: {
     inactivityTimeoutSeconds: 60,
     thankYouSeconds: 10,
+    payFirst: true,
     lockKioskWindow: true,
     openAtLogin: false,
     showConsentNotice: true,

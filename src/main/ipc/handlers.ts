@@ -268,7 +268,19 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
     'kiosk:savePhoto': (i: In<'kiosk:savePhoto'>) => c.sessions.savePhoto(i.sessionId, i.captureIndex, i.data),
     'kiosk:saveProgress': (i: In<'kiosk:saveProgress'>) => (c.sessions.saveProgress(i.sessionId, i.customization), { ok: true as const }),
     'kiosk:interrupted': () => c.sessions.interrupted(),
-    'kiosk:resumeSession': (i: In<'kiosk:resumeSession'>) => c.sessions.resume(i.sessionId),
+    'kiosk:resumeSession': (i: In<'kiosk:resumeSession'>) => {
+      if (c.sessions.interrupted()?.paid && !(i.pin && c.auth.verifyKioskPin(i.pin, 'kiosk.resume_paid'))) throw new AppError('FORBIDDEN', 'Incorrect PIN');
+      return c.sessions.resume(i.sessionId);
+    },
+    'kiosk:payCredits': async (i: In<'kiosk:payCredits'>) => {
+      await c.credits.payAtBooth(i.sessionId, i.quantity, i.payCode);
+      return changed({ ok: true as const });
+    },
+    'kiosk:payStaff': (i: In<'kiosk:payStaff'>) => {
+      const ok = c.auth.verifyKioskPin(i.pin, 'kiosk.staff_paid');
+      if (ok) c.credits.staffPaid(i.sessionId, i.quantity, i.method);
+      return changed({ ok });
+    },
     'kiosk:changeDesign': (i: In<'kiosk:changeDesign'>) => c.sessions.changeDesign(i.sessionId, i.templateId),
     'kiosk:printPlan': (i: In<'kiosk:printPlan'>) => c.printing.plan(i.sessionId),
     'kiosk:printState': (i: In<'kiosk:printState'>) => ({ state: c.printing.guestState(i.sessionId) }),

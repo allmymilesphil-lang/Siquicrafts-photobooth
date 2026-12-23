@@ -76,7 +76,7 @@
 .review__side { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 0.9em; padding: 1.2em 1.5em 1.5em; }
 .gtabs { display: flex; gap: 0.3em; padding: 0.3em; border-radius: 1em; background: var(--g-wash); }
 .gtabs button { flex: 1; min-height: max(3em, 48px); padding: 0 0.3em; border: 0; border-radius: 0.8em; background: none; font: 700 1em var(--font-sans); color: inherit; cursor: pointer; }
-.gtabs button[aria-selected='true'] { background: var(--sqc-navy); color: #fff; }
+.gtabs button[aria-selected='true'], .gtabs button[aria-pressed='true'] { background: var(--sqc-navy); color: #fff; }
 .review__pane { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 1em; padding: 0.2em; }
 .review__tools { display: flex; flex-direction: column; gap: 0.6em; }
 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.7em; }
@@ -120,19 +120,30 @@
 .check__price span { display: block; margin-top: 0.4em; font: 600 0.37em/1.3 var(--font-sans); color: var(--color-text-muted); }
 .check__actions { display: flex; flex-wrap: wrap; gap: 1em; margin-top: 0.6em; }
 
+/* Pay first */
+.pay .passscan__side { gap: 1.2em; }
+.pay--staff .passscan__body { grid-template-columns: 1fr; }
+.pay--staff .passscan__side { align-items: center; }
+.pay__hint { position: absolute; left: 50%; bottom: 1.2em; transform: translateX(-50%); margin: 0; padding: 0.6em 1.2em; border-radius: 2em; background: var(--sqc-gold); color: #3a2700; font-weight: 800; white-space: nowrap; }
+
 /* Thank you */
-.ks--done { flex-direction: row; align-items: center; justify-content: center; gap: 4em; padding: 2em 3em; background: var(--g-main); color: #fff; }
-.done__img { max-height: 84%; max-width: 42%; box-shadow: 0 0.8em 2.4em rgba(0, 20, 50, 0.35); }
-.done__text { display: flex; flex-direction: column; gap: 1.3em; align-items: flex-start; max-width: 36em; }
+.ks--done { flex-direction: row; align-items: center; justify-content: center; gap: 4em; padding: 2em 3em; overflow: hidden; background: linear-gradient(var(--g-sky1), var(--g-sky2) 42%, var(--g-sky3) 68%); }
+/* The strip slides out of a slot, then keeps floating a little */
+.done__out { position: relative; flex: none; overflow: hidden; padding: 1.2em 1em 1.6em; }
+.done__out::before { content: ''; position: absolute; z-index: 1; left: 0; right: 0; top: 0; height: 1.2em; border-radius: 0.6em; background: #001f3d; }
+.done__img { display: block; max-height: 78vh; max-width: 40vw; box-shadow: 0 0.4em 1em rgba(0, 20, 50, 0.35); animation: print-out 6s linear both, print-float 2.4s ease-in-out 6s infinite alternate; }
+.done__out.is-still .done__img { animation: none; }
+@keyframes print-out { from { transform: translateY(-101%); } to { transform: none; } }
+@keyframes print-float { from { transform: none; } to { transform: translateY(-3%); } }
+.done__text { position: relative; display: flex; flex-direction: column; gap: 1.1em; align-items: flex-start; max-width: 36em; }
+.done__logo { position: absolute; right: 2em; top: 1.2em; width: 10.5em; height: 10.5em; }
 .done__text .ks__title { font-size: 3.6em; overflow-wrap: anywhere; }
-.done__status { margin: 0; display: flex; align-items: center; gap: 0.6em; font-size: 1.2em; font-weight: 600; }
-.done__status .kspinner { border-color: rgba(255, 255, 255, 0.3); border-top-color: #fff; }
+.done__status { margin: 0; display: flex; align-items: center; gap: 0.6em; font-size: 1.2em; font-weight: 700; max-width: 21em; }
 .done__row { display: flex; flex-wrap: wrap; gap: 1em; align-items: stretch; }
 .done__qr, .done__code { background: #fff; color: var(--sqc-navy); border-radius: 1.2em; padding: 1em 1.2em; }
 .done__qr { display: flex; align-items: center; gap: 1.2em; }
-.done__qr div { display: flex; flex-direction: column; gap: 0.4em; max-width: 17em; }
-.done__qr strong { font-size: 1.2em; line-height: 1.2; }
-.done__qr span, .done__code span { color: var(--color-text-muted); }
+.done__qr strong { font-size: 1.4em; line-height: 1.2; max-width: 7em; }
+.done__code span { color: var(--color-text-muted); }
 .done__code { display: flex; flex-direction: column; justify-content: center; }
 .done__code strong { font-size: 1.7em; letter-spacing: 0.14em; }
 .done__left { min-width: 2.2em; text-align: left; }
@@ -173,5 +184,6 @@
   .ks__thumbs { flex-direction: row; width: auto; }
   .ks__thumb { flex: 1; height: 4em; }
   .ks--done { flex-direction: column; gap: 1.6em; justify-content: safe center; overflow-y: auto; }
-  .done__img { max-height: 40%; max-width: 80%; }
+  .done__img { max-height: 36vh; max-width: 80vw; }
+  .done__logo { right: 1em; width: 7em; height: 7em; }
 }

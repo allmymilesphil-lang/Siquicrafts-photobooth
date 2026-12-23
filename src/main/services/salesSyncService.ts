@@ -42,6 +42,27 @@ export class SalesSyncService {
   private async run(): Promise<void> {
     await this.upload();
     await this.pullCreditPayments();
+    await this.giveCreditsBack();
+  }
+
+  /** Sessions that ended without a print, or were paid another way after all: the guest gets their credits back. */
+  private async giveCreditsBack(): Promise<void> {
+    const access = this.delivery.access();
+    if (!access) return;
+    for (const id of this.repos.sessions.refundsDue(20)) {
+      try {
+        // Safe to repeat, and does nothing when no credits were taken.
+        await this.delivery.cloud.refundCredits(access.target, access.key, id);
+      } catch {
+        return; // Offline or cloud busy: try again on the next round.
+      }
+      this.repos.db.transaction(() => {
+        this.repos.sessions.setRefundDue(id, false);
+        this.repos.sessions.setCreditsTried(id, false);
+        if (this.repos.sessions.get(id)?.credits_centavos != null) this.repos.sessions.setPaid(id, null);
+        this.repos.audit.record({ actorUserId: null, action: 'sessions.credits_refunded', entityType: 'session', entityId: id });
+      });
+    }
   }
 
   /** Guests can pay their own session with credits in the app; mark those sessions paid here too (no staff tap). */
