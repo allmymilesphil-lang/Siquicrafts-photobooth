@@ -42,9 +42,13 @@ export class Db {
     return (Array.isArray(params) ? stmt.all(...params) : stmt.all(params)) as T[];
   }
 
-  /** Runs fn inside a transaction; rolls back on any thrown error. */
+  private inTransaction = false;
+
+  /** Runs fn inside a transaction; rolls back on any thrown error. Called inside another one, it joins it. */
   transaction<T>(fn: () => T): T {
+    if (this.inTransaction) return fn();
     this.raw.exec('BEGIN IMMEDIATE');
+    this.inTransaction = true;
     try {
       const result = fn();
       this.raw.exec('COMMIT');
@@ -52,6 +56,8 @@ export class Db {
     } catch (err) {
       this.raw.exec('ROLLBACK');
       throw err;
+    } finally {
+      this.inTransaction = false;
     }
   }
 

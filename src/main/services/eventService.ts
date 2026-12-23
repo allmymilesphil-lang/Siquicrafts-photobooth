@@ -7,6 +7,7 @@ import {
   type EventListItem,
   type EventStatus
 } from '@shared/schemas/event';
+import { EMPTY_EVENT_DETAILS } from '@shared/schemas/eventDesign';
 import { manilaDate } from '@shared/util/time';
 import { AppError } from '@shared/util/result';
 import type { Actor, Repos } from './context';
@@ -35,6 +36,7 @@ export class EventService {
       organizerContact: '',
       notes: '',
       status: 'draft',
+      details: EMPTY_EVENT_DETAILS,
       branding: {
         primaryColor: tourist.primaryColor,
         accentColor: tourist.accentColor,
@@ -110,15 +112,43 @@ export class EventService {
       organizerName: src.organizerName,
       organizerContact: src.organizerContact,
       notes: src.notes,
+      details: src.details,
       branding: src.branding,
       sessionConfig: src.sessionConfig,
       qrDelivery: src.qrDelivery,
       retention: src.retention,
       schedule: src.schedule
     };
-    const created = this.create(copy, actor);
-    this.repos.audit.record({ actorUserId: actor.userId, action: 'events.duplicate', entityType: 'event', entityId: created.id, details: { from: id } });
-    return created;
+    return this.repos.db.transaction(() => {
+      const created = this.create(copy, actor);
+      this.copyChoices(id, created.id, actor);
+      this.repos.audit.record({ actorUserId: actor.userId, action: 'events.duplicate', entityType: 'event', entityId: created.id, details: { from: id } });
+      return created;
+    });
+  }
+
+  /** Templates, products and printers of an event. Its own designs are copied, so changing the copy never changes the original. */
+  private copyChoices(from: string, to: string, actor: Actor): void {
+    const { templates, eventDesigns, products, printing } = this.repos;
+    const at = new Date().toISOString();
+    const copies = new Map<string, string>();
+    for (const d of eventDesigns.list(from)) {
+      const t = templates.getTemplate(d.template_id)!;
+      if (templates.isDeleted(t.id) || !t.current_version_id) continue;
+      const v = templates.getVersion(t.current_version_id)!;
+      const [templateId, versionId] = [randomUUID(), randomUUID()];
+      templates.insertTemplate({ id: templateId, name: t.name, description: t.description, collectionId: null, formatId: t.format_id, visibility: 'private', at });
+      templates.insertVersion({ id: versionId, templateId, layoutJson: v.layout_json, permissionsJson: v.permissions_json, previewAssetId: v.preview_asset_id, note: 'Copied with its event', at, by: actor.userId });
+      templates.setTemplateStatus(templateId, t.status, at);
+      this.repos.outbox.enqueue('template', templateId, 'upsert');
+      // A design changed by hand stays marked that way: its version is not the one the event setup made.
+      const byHand = d.version_id !== t.current_version_id;
+      eventDesigns.insert({ ...d, id: randomUUID(), event_id: to, template_id: templateId, version_id: byHand ? d.version_id : versionId }, at);
+      copies.set(d.template_id, templateId);
+    }
+    templates.setEventTemplates(to, templates.eventTemplateIds(from).map((t) => copies.get(t) ?? t));
+    products.setEventProducts(to, products.eventProductIds(from));
+    printing.setRoutes(to, printing.routes(from).map((r) => ({ formatId: r.format_id, printerId: r.printer_id })));
   }
 
   setStatus(id: string, status: EventStatus, actor: Actor): BoothEvent {

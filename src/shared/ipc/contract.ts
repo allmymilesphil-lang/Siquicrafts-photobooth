@@ -4,6 +4,7 @@ import type { AdminUser, AuthState, Permission } from '../schemas/auth';
 import { changeKioskPinSchema, changePasswordSchema, createUserSchema, firstRunSetupSchema, loginSchema } from '../schemas/auth';
 import type { KioskConfig, OperatingState, OverviewData } from '../schemas/booth';
 import { categoryIdSchema, importThemeArtSchema, type EventCategory, type EventTheme } from '../schemas/eventTheme';
+import type { EventDesign } from '../schemas/eventDesign';
 import { kioskExitAccountInputSchema, kioskExitInputSchema, setModeInputSchema } from '../schemas/booth';
 import { idSchema } from '../schemas/common';
 import type { BoothEvent, EventListItem } from '../schemas/event';
@@ -114,6 +115,12 @@ export const IPC = {
   'eventThemes:delete': ch<{ ok: true }>()(byId, 'admin', 'templates.manage'),
   // Opens the file dialog; null when cancelled. The theme itself changes only when it is saved.
   'eventThemes:importArt': ch<{ asset: StoredAsset; warning: string | null } | null>()(importThemeArtSchema, 'admin', 'templates.manage'),
+
+  // Print designs of one event (layout + theme + details). Bodies are validated in EventDesignService.
+  'eventDesigns:list': ch<EventDesign[]>()(z.object({ eventId: idSchema }), 'admin', 'booth.view'),
+  'eventDesigns:get': ch<EventDesign>()(byId, 'admin', 'booth.view'),
+  'eventDesigns:save': ch<EventDesign>()(z.object({ eventId: idSchema, id: idSchema.nullable(), input: z.record(z.string(), z.unknown()) }), 'admin', 'events.manage'),
+  'eventDesigns:delete': ch<EventDesign[]>()(byId, 'admin', 'events.manage'),
 
   // Print sizes, collections and templates. Bodies are validated in TemplateService (field errors keep plain names).
   'formats:list': ch<PrintFormat[]>()(none, 'admin', 'booth.view'),

@@ -60,6 +60,18 @@ export function wrapText(text: string, maxWidth: number, measure: (s: string) =>
   return out;
 }
 
+/**
+ * Largest font size, up to `size`, at which `text` fits inside a w × h box when wrapped. Long names shrink; nothing grows.
+ * `measureAt` gives the width of a string at a font size.
+ */
+export function fitFontSize(text: string, size: number, w: number, h: number, measureAt: (s: string, size: number) => number, lineHeight = 1.2): number {
+  for (let s = size; s > 6; s *= 0.96) {
+    const lines = wrapText(text, w, (t) => measureAt(t, s));
+    if (lines.length * s * lineHeight <= h && lines.every((l) => measureAt(l, s) <= w)) return s;
+  }
+  return 6;
+}
+
 /** Snaps a value to the nearest guide within `threshold`, returning the snapped value and the guide used. */
 export function snap(value: number, guides: number[], threshold: number): { value: number; guide: number | null } {
   let best: number | null = null;
