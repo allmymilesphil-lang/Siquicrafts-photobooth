@@ -24,12 +24,17 @@ import {
   type TemplateSummary
 } from '../schemas/template';
 import { hardwareSettingsSchema } from '../schemas/settings';
+import { backupOptionsSchema, type BackupPreview, type BackupStatus } from '../schemas/backup';
+import { setPaperSchema, type PaperCount, type ReadyCheck } from '../schemas/ready';
 import { PRODUCT_STATUSES, productInputSchema, type Product } from '../schemas/product';
 import { PRINTER_MODELS, profileInputSchema, routesInputSchema, type PrintJob, type PrintRoute, type Printer, type SheetPreview, type SystemPrinter } from '../schemas/printing';
 import {
   completeSessionSchema,
   reportCameraSchema,
   savePhotoSchema,
+  saveProgressSchema,
+  type InterruptedSession,
+  type ResumedSession,
   sessionListSchema,
   markPaidSchema,
   type CreditInfo,
@@ -163,6 +168,15 @@ export const IPC = {
     'admin',
     'booth.view'
   ),
+  'ready:check': ch<ReadyCheck>()(none, 'admin', 'booth.view'),
+  'ready:setPaper': ch<PaperCount[]>()(setPaperSchema, 'admin', 'booth.launch'),
+  // Backup: folders are picked in a native dialog in main; the renderer never sends a path.
+  'backup:status': ch<BackupStatus>()(none, 'admin', 'booth.view'),
+  'backup:chooseFolder': ch<BackupStatus | null>()(none, 'admin', 'settings.manage'),
+  'backup:setOptions': ch<BackupStatus>()(backupOptionsSchema, 'admin', 'settings.manage'),
+  'backup:run': ch<BackupStatus>()(none, 'admin', 'booth.launch'),
+  'backup:inspect': ch<BackupPreview | null>()(none, 'admin', 'settings.manage'),
+  'backup:restore': ch<{ ok: true }>()(z.object({ token: idSchema }), 'admin', 'settings.manage'),
   'system:openDataFolder': ch<{ ok: true }>()(none, 'admin', 'settings.manage'),
 
   // Devices: webcam and booth screen (Phase 3). Printers arrive in Phase 4.
@@ -247,6 +261,9 @@ export const IPC = {
   'kiosk:templates': ch<KioskTemplate[]>()(kioskTemplatesSchema.default({ productId: null }), 'kiosk'),
   'kiosk:startSession': ch<StartedSession>()(startSessionSchema, 'kiosk'),
   'kiosk:savePhoto': ch<{ retakesUsed: number }>()(savePhotoSchema, 'kiosk'),
+  'kiosk:saveProgress': ch<{ ok: true }>()(saveProgressSchema, 'kiosk'),
+  'kiosk:interrupted': ch<InterruptedSession | null>()(none, 'kiosk'),
+  'kiosk:resumeSession': ch<ResumedSession>()(z.object({ sessionId: idSchema }), 'kiosk'),
   'kiosk:completeSession': ch<{ shortCode: string; printing: boolean; delivery: KioskDelivery | null }>()(completeSessionSchema, 'kiosk'),
   'kiosk:abandonSession': ch<{ ok: true }>()(z.object({ sessionId: idSchema }), 'kiosk'),
   'kiosk:reportCamera': ch<{ ok: true }>()(reportCameraSchema, 'kiosk'),

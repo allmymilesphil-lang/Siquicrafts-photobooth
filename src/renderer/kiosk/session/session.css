@@ -124,3 +124,15 @@
 .review__note { margin: 1vh 0 0; font-size: 1.9vh; color: var(--color-text-muted); }
 .livepreview canvas { cursor: grab; }
 .sticker-packs { margin-bottom: 1.2vh; }
+
+/* Camera unplugged or frozen: covers the last picture, above the countdown */
+.cam__lost { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.4vh; padding: 6vh 16vw; text-align: center; background: rgba(0, 38, 92, 0.94); color: #fff; }
+.cam__lost h2 { margin: 1vh 0 0; font-family: var(--font-display); font-weight: 600; font-size: 5.4vh; line-height: 1.1; }
+.cam__lost p { margin: 0; font-size: 2.8vh; max-width: 60vw; }
+.cam__lost .cam__lost-staff { font-size: 2.2vh; opacity: 0.8; }
+.cam__lost .kspinner { border-color: rgba(255, 255, 255, 0.25); border-top-color: #fff; }
+
+/* "Are you still there?" */
+.still { position: absolute; inset: 0; z-index: 28; display: grid; place-items: center; background: rgba(0, 38, 92, 0.6); animation: fade-in 0.15s; }
+.still__box { display: flex; flex-direction: column; align-items: center; gap: 3vh; padding: 6vh 6vw; border-radius: 4vh; background: var(--sqc-cream); box-shadow: var(--shadow-lg); color: var(--sqc-navy); }
+.still__box strong { display: inline-block; min-width: 1.3em; color: var(--sqc-navy); }

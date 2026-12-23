@@ -6,6 +6,7 @@ import { Icon } from '../../design-system/Icon';
 import { api, ApiError, useApi } from '../../lib/api';
 import { useCan } from '../auth';
 import { PageHeader } from '../AdminLayout';
+import { ReadyCheckCard } from './ReadyCheckCard';
 
 export function SessionSummary({ c }: { c: SessionConfig }) {
   const rows: Array<[string, string]> = [
@@ -150,6 +151,8 @@ export function LaunchPage() {
           </div>
         </Card>
       </div>
+
+      <ReadyCheckCard hardware={settings.data.hardware} modeKey={`${current.mode}:${current.activeEventId ?? ''}`} />
 
       <Card
         title="Templates customers can choose"

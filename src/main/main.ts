@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, safeStorage, screen, session, shell, systemPreferences, type WebContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, net, powerMonitor, powerSaveBlocker, protocol, safeStorage, screen, session, shell, systemPreferences, type WebContents } from 'electron';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import type { ConnectivityStatus } from '@shared/schemas/booth';
 import { createContainer, type Container } from './services/container';
 import { ASSET_PROTOCOL } from './services/assetService';
+import { applyPendingRestore } from './services/backupService';
 import { createHandlers } from './ipc/handlers';
 import { dispatch, type WindowRole } from './ipc/router';
 import type { DevicesInfo, DisplayInfo } from '@shared/schemas/session';
@@ -30,6 +31,11 @@ const rendererUrl = process.env.SQC_RENDERER_URL;
 if (process.env.SQC_USER_DATA) app.setPath('userData', process.env.SQC_USER_DATA);
 app.setName('SiquiCrafts Photo Booth');
 
+// Two copies of the booth would write to the same database. A second start only brings the first one forward.
+const isFirstInstance = app.requestSingleInstanceLock();
+if (!isFirstInstance) app.quit();
+app.on('second-instance', () => (kioskWindow ?? adminWindow)?.focus());
+
 // Automated tests only: Chromium's built-in fake webcam (a moving test pattern) and auto-accepted camera prompt.
 // Never set in normal use; the Devices page always reports what the real camera does.
 if (process.env.SQC_E2E_FAKE_CAMERA === '1') {
@@ -44,6 +50,48 @@ protocol.registerSchemesAsPrivileged([
 let container: Container;
 let adminWindow: BrowserWindow | null = null;
 let kioskWindow: BrowserWindow | null = null;
+let quitting = false;
+let awake: number | null = null;
+
+/** booth_state key: set while the customer screen is open, so it opens again by itself after a crash or power cut. */
+const KIOSK_OPEN = 'kiosk_open';
+/** Older than this, the operator probably started a new day and wants the dashboard first. */
+const REOPEN_KIOSK_MS = 12 * 3_600_000;
+
+/** Keeps the Mac and its screens awake while customers use the booth (also with the lid open and nobody touching). */
+function keepAwake(on: boolean) {
+  if (on && awake === null) awake = powerSaveBlocker.start('prevent-display-sleep');
+  else if (!on && awake !== null) {
+    powerSaveBlocker.stop(awake);
+    awake = null;
+  }
+}
+
+/** Loads a window again if its page crashes or freezes. Waits a little longer after each crash in a row. */
+function recoverWindow(win: BrowserWindow, route: string, name: string) {
+  let crashes = 0;
+  let lastCrash = 0;
+  let frozen: NodeJS.Timeout | null = null;
+  win.webContents.on('render-process-gone', (_e, details) => {
+    if (details.reason === 'clean-exit' || quitting) return;
+    console.error(`[${name}] screen stopped: ${details.reason}`);
+    crashes = Date.now() - lastCrash > 300_000 ? 1 : crashes + 1;
+    lastCrash = Date.now();
+    setTimeout(() => {
+      if (!win.isDestroyed()) loadRoute(win, route);
+    }, Math.min(30_000, 500 * 2 ** (crashes - 1)));
+  });
+  win.on('unresponsive', () => {
+    frozen ??= setTimeout(() => {
+      frozen = null;
+      if (!win.isDestroyed()) win.webContents.forcefullyCrashRenderer();
+    }, 15_000);
+  });
+  win.on('responsive', () => {
+    if (frozen) clearTimeout(frozen);
+    frozen = null;
+  });
+}
 
 const connectivity: ConnectivityStatus = { online: false, checkedAt: new Date().toISOString(), method: 'not checked yet' };
 async function checkConnectivity() {
@@ -101,6 +149,7 @@ function createAdminWindow() {
     adminWindow = null;
     if (!kioskWindow) app.quit();
   });
+  recoverWindow(adminWindow, '/', 'admin');
   loadRoute(adminWindow, '/');
 }
 
@@ -229,10 +278,16 @@ function launchKiosk(): boolean {
   hardenWebContents(kioskWindow.webContents);
   kioskWindow.on('closed', () => {
     kioskWindow = null;
+    keepAwake(false);
+    if (quitting) return;
+    container.repos.boothState.remove(KIOSK_OPEN);
     adminWindow?.show();
     notifyStateChanged();
   });
+  recoverWindow(kioskWindow, '/kiosk', 'kiosk');
   loadRoute(kioskWindow, '/kiosk');
+  keepAwake(true);
+  container.repos.boothState.set(KIOSK_OPEN, { at: new Date().toISOString() });
   adminWindow?.hide();
   notifyStateChanged();
   return true;
@@ -265,8 +320,10 @@ function roleOf(sender: WebContents): WindowRole {
 }
 
 app.whenReady().then(async () => {
+  if (!isFirstInstance) return;
   const dataDir = app.getPath('userData');
   mkdirSync(dataDir, { recursive: true });
+  applyPendingRestore(dataDir);
   container = createContainer({
     databaseFile: join(dataDir, 'siquicrafts-booth.sqlite'),
     dataDir,
@@ -284,7 +341,7 @@ app.whenReady().then(async () => {
   });
   session.defaultSession.setPermissionCheckHandler((wc, permission) => permission === 'media' && ours(wc));
 
-  // Purge photos past the local retention period, and sessions left open by a crash. Every 6 hours.
+  // Purge photos past the local retention period, and unfinished sessions nobody came back to. Every 10 minutes.
   const purge = () => {
     try {
       container.sessions.purge();
@@ -293,7 +350,7 @@ app.whenReady().then(async () => {
     }
   };
   purge();
-  setInterval(purge, 6 * 3_600_000).unref();
+  setInterval(purge, 10 * 60_000).unref();
   applyOpenAtLogin();
   container.printing.attach(printBackend, () => notifyStateChanged());
 
@@ -303,6 +360,10 @@ app.whenReady().then(async () => {
   setInterval(() => void container.delivery.kick(), 60_000).unref();
   void container.sales.kick();
   setInterval(() => void container.sales.kick(), 60_000).unref();
+  // Backup: once a day, whenever the chosen drive is connected.
+  container.backup.attach(() => notifyStateChanged());
+  setTimeout(() => void container.backup.runIfDue(), 60_000).unref();
+  setInterval(() => void container.backup.runIfDue(), 10 * 60_000).unref();
   void container.delivery.refreshUsage();
   setInterval(() => void container.delivery.refreshUsage(), 3_600_000).unref();
 
@@ -339,6 +400,17 @@ app.whenReady().then(async () => {
       };
       const r = adminWindow ? await dialog.showOpenDialog(adminWindow, opts) : await dialog.showOpenDialog(opts);
       return r.canceled ? [] : r.filePaths.slice(0, 60);
+    },
+    pickFolder: async (title) => {
+      if (e2eDialogDir) return process.env.SQC_E2E_PICK_FOLDER ?? null;
+      const opts = { title, message: title, properties: ['openDirectory' as const, 'createDirectory' as const] };
+      const r = adminWindow ? await dialog.showOpenDialog(adminWindow, opts) : await dialog.showOpenDialog(opts);
+      return r.canceled ? null : (r.filePaths[0] ?? null);
+    },
+    onBattery: () => powerMonitor.isOnBatteryPower(),
+    restart: () => {
+      if (!e2eDialogDir) app.relaunch(); // tests start it again themselves
+      app.quit();
     },
     pickTemplateFile: async () => {
       if (e2eDialogDir) return process.env.SQC_E2E_PICK_TEMPLATE ?? null;
@@ -377,7 +449,16 @@ app.whenReady().then(async () => {
   await checkConnectivity();
   setInterval(() => void checkConnectivity(), 30_000).unref();
   createAdminWindow();
+  // The customer screen was open when the booth stopped without being closed: open it again.
+  const open = container.repos.boothState.get<{ at: string }>(KIOSK_OPEN);
+  if (open && Date.now() - Date.parse(open.at) < REOPEN_KIOSK_MS && container.auth.state().setupComplete) launchKiosk();
+  else if (open) container.repos.boothState.remove(KIOSK_OPEN);
 });
 
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => container?.db.close());
+app.on('before-quit', () => {
+  // A normal quit means the operator is done; only a crash or power cut reopens the customer screen.
+  if (!quitting) container?.repos.boothState.remove(KIOSK_OPEN);
+  quitting = true;
+});
+app.on('will-quit', () => container?.db.close());

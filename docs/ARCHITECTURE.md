@@ -97,6 +97,24 @@ assets/brand/
 - Files are served to the app's windows as `sqc-asset://session/<file id>`; template artwork as `sqc-asset://asset/<id>`.
 - Electron grants camera permission only for video, only to the app's own windows. Microphone is always refused.
 
+### Interrupted sessions
+
+- Photos are flushed to disk before they are recorded, and the database runs with `synchronous = FULL`, so a power cut
+  loses at most the photo being taken. The guest's choices are saved as `sessions.progress_json` while they decide.
+- `SessionService.interrupted()` finds an unfinished session with photos from the last 30 minutes in the current mode.
+  The kiosk offers to continue it without showing any photo. After 60 minutes untouched it is abandoned and deleted.
+- `useCameraWatch` notices an unplugged or frozen camera, pauses the countdown and reopens the same camera only.
+- `main.ts` reloads a crashed or frozen window, keeps the Mac awake while the kiosk is open, allows one running copy,
+  and reopens the kiosk after an unclean stop (`booth_state.kiosk_open`).
+
+## Backup and ready check
+
+- `BackupService` writes to `<drive>/SiquiCrafts Booth Backup/<booth id>/`: a checked database copy, artwork, and photos
+  only if the owner turns them on. `backup.json` is written last. Photos deleted on the booth leave the backup next run.
+- Restoring copies into `restore-staging`; `applyPendingRestore` swaps it in at the next start, before the database
+  opens, and keeps the replaced data in `before-restore-…`.
+- `ReadyService` reports only what it can read. Paper is entered by staff; the booth subtracts the sheets it sent.
+
 ## Printing and products
 
 - `ProductService` holds products and event products; `SessionService.start` requires a product when any is on sale,
@@ -121,7 +139,8 @@ End-to-end tests replace native dialogs with environment variables read in `main
 (save dialogs write there), `SQC_E2E_PICK_FILE` and `SQC_E2E_PICK_TEMPLATE` (open dialogs return that file).
 `SQC_E2E_FAKE_CAMERA=1` turns on Chromium's fake webcam. `SQC_E2E_PRINT_LOG=1` (with the dialog dir) lists one stand-in
 printer and writes each sheet spec as `print-*.json` instead of printing. `SQC_E2E_CLOUD=1` lets the booth key be
-stored without a keychain (Linux test machines); the tests run a local fake cloud (`tests/e2e/fakeCloud.mjs`). They have no effect when unset.
+stored without a keychain (Linux test machines); the tests run a local fake cloud (`tests/e2e/fakeCloud.mjs`).
+`SQC_E2E_PICK_FOLDER` is the folder returned by folder dialogs (backup). They have no effect when unset.
 
 ## Time, money and language
 

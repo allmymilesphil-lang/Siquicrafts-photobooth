@@ -29,6 +29,18 @@ export async function openCamera(c: CameraChoice): Promise<MediaStream> {
   }
 }
 
+/**
+ * Opens the same camera again after it was unplugged. Never switches to another camera (the Mac's own camera faces the
+ * operator, not the guest). A camera moved to another USB port can get a new id, so its name is tried too.
+ */
+export async function reopenCamera(c: CameraChoice, label: string): Promise<MediaStream> {
+  const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+  const same = cams.find((d) => d.deviceId === c.deviceId) ?? cams.find((d) => !!label && d.label === label);
+  if (!same) throw new DOMException('The camera is not connected', 'NotFoundError');
+  const video: MediaTrackConstraints = { width: { ideal: c.width }, height: { ideal: c.height }, frameRate: { ideal: 30 }, deviceId: { exact: same.deviceId } };
+  return navigator.mediaDevices.getUserMedia({ video, audio: false });
+}
+
 export function stopStream(s: MediaStream | null | undefined) {
   s?.getTracks().forEach((t) => t.stop());
 }

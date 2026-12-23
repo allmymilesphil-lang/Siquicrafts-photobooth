@@ -1,10 +1,12 @@
 import { createHash, randomInt, randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   customizationSchema,
   MAX_SESSION_IMAGE_BYTES,
   type Customization,
+  type InterruptedSession,
+  type ResumedSession,
   type PaymentMethod,
   type SessionDetail,
   type SessionListFilter,
@@ -20,6 +22,7 @@ import type { SessionFileRow, SessionRow } from '../db/repositories/sessionsRepo
 import { ASSET_PROTOCOL, sniffImage } from './assetService';
 import type { Actor, Repos } from './context';
 import type { KioskService } from './kioskService';
+import { writeDurable } from './durableFile';
 import type { ProductService } from './productService';
 import type { SettingsService } from './settingsService';
 import type { TemplateService } from './templateService';
@@ -29,6 +32,10 @@ export const sessionFileUrl = (id: string) => `${ASSET_PROTOCOL}://session/${id}
 /** Unambiguous characters (no 0/O, 1/I/L) so staff can read codes aloud. */
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const DAY_MS = 86_400_000;
+/** How long the booth offers to continue an interrupted session. */
+const RESUME_MS = 30 * 60_000;
+/** Unfinished sessions nobody touched for this long are ended and their photos deleted. */
+const STALE_MS = 60 * 60_000;
 
 /**
  * Photo sessions: started by the kiosk once a template is chosen, filled with original photos,
@@ -99,9 +106,17 @@ export class SessionService {
       });
       this.repos.audit.record({ actorUserId: null, action: 'sessions.start', entityType: 'session', entityId: id, details: { template: t.id } });
     });
+    return this.started(this.repos.sessions.get(id)!);
+  }
+
+  /** What the booth screen needs to run a session: used when it starts and when it is resumed. */
+  private started(s: SessionRow): StartedSession {
+    const t = this.templates.get(s.template_id!, s.template_version_id!);
+    const config = sessionConfigSchema.parse(JSON.parse(s.session_config_json));
+    const product = s.product_id ? this.repos.products.get(s.product_id) : undefined;
     return {
-      sessionId: id,
-      shortCode,
+      sessionId: s.id,
+      shortCode: s.short_code,
       config,
       template: {
         id: t.id,
@@ -110,12 +125,49 @@ export class SessionService {
         layout: t.layout,
         permissions: this.boothPermissions(t.permissions),
         assetUrls: t.assetUrls,
-        captureOrder
+        captureOrder: this.captureOrder(s)
       },
-      eventName: cfg.eventName,
-      product: product ? { id: product.id, name: product.name, priceCentavos: product.priceCentavos, copies: product.copies } : null,
+      eventName: s.event_name ?? null,
+      product: product ? { id: product.id, name: product.name, priceCentavos: Number(s.price_centavos ?? 0), copies: Number(product.copies) } : null,
       autoPrint: config.autoPrint
     };
+  }
+
+  /* ---------------- Interrupted sessions ---------------- */
+
+  /** Saves what the guest has chosen so far. The final check happens in complete(). */
+  saveProgress(sessionId: string, customization: Customization): void {
+    this.inProgress(sessionId);
+    this.repos.sessions.saveProgress(sessionId, JSON.stringify(customization), new Date().toISOString());
+  }
+
+  /** An unfinished session with photos that a crash, power cut or staff exit cut short. Null when there is none. */
+  interrupted(now = new Date()): InterruptedSession | null {
+    const cfg = this.kiosk.config();
+    const s = this.repos.sessions.interrupted(cfg.mode, cfg.eventId, new Date(now.getTime() - RESUME_MS).toISOString());
+    const photosTaken = s ? this.originals(s.id).length : 0;
+    if (!s || photosTaken === 0) return null;
+    return { sessionId: s.id, photosTaken, photosTotal: this.shotCount(s) };
+  }
+
+  resume(sessionId: string, now = new Date()): ResumedSession {
+    if (this.interrupted(now)?.sessionId !== sessionId) throw new AppError('NOT_FOUND', 'These photos are no longer available');
+    const s = this.inProgress(sessionId);
+    const saved = s.progress_json ? customizationSchema.safeParse(JSON.parse(s.progress_json)) : null;
+    this.repos.sessions.touch(sessionId, now.toISOString());
+    this.repos.audit.record({ actorUserId: null, action: 'sessions.resume', entityType: 'session', entityId: sessionId });
+    return {
+      session: this.started(s),
+      startedAt: s.started_at,
+      photos: this.originals(sessionId).map((f) => ({ number: Number(f.capture_index), url: sessionFileUrl(f.id) })),
+      customization: saved?.success ? saved.data : null,
+      retakesUsed: Number(s.retakes_used)
+    };
+  }
+
+  /** Original photos whose file is really on disk. */
+  private originals(sessionId: string): SessionFileRow[] {
+    return this.repos.sessions.files(sessionId).filter((f) => f.kind === 'original' && existsSync(join(this.sessionsDir, f.storage_path)));
   }
 
   /** Stores (or, for a retake, replaces) one original photo. `captureIndex` = photo number, 1 = first photo taken. */
@@ -134,11 +186,14 @@ export class SessionService {
     }
     this.repos.db.transaction(() => {
       if (existing) {
-        this.removeFile(existing);
+        this.repos.sessions.deleteFile(existing.id);
         this.repos.sessions.incrementRetakes(sessionId);
       }
       this.writeFile(s, 'original', captureIndex, buf, info);
+      this.repos.sessions.touch(sessionId, new Date().toISOString());
     });
+    // The old photo goes only once the new one is safely saved.
+    if (existing) rmSync(join(this.sessionsDir, existing.storage_path), { force: true });
     return { retakesUsed: s.retakes_used + (existing ? 1 : 0) };
   }
 
@@ -256,7 +311,7 @@ export class SessionService {
         expired++;
       }
     }
-    const staleCutoff = new Date(now.getTime() - 2 * 3_600_000).toISOString();
+    const staleCutoff = new Date(now.getTime() - STALE_MS).toISOString();
     const staleIds = this.repos.sessions.staleInProgress(staleCutoff);
     for (const id of staleIds) this.abandon(id);
     return { expired, stale: staleIds.length };
@@ -298,7 +353,7 @@ export class SessionService {
     const id = randomUUID();
     const name = kind === 'final' ? `final-${id.slice(0, 8)}.png` : `photo-${captureIndex}-${id.slice(0, 8)}.jpg`;
     const rel = join(dir, name);
-    writeFileSync(join(this.sessionsDir, rel), buf);
+    writeDurable(join(this.sessionsDir, rel), buf);
     const row: SessionFileRow = {
       id,
       session_id: s.id,

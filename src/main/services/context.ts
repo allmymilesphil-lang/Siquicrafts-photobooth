@@ -14,6 +14,7 @@ import { DeliveryRepo } from '../db/repositories/deliveryRepo';
 import { StickersRepo } from '../db/repositories/stickersRepo';
 import { EventThemesRepo } from '../db/repositories/eventThemesRepo';
 import { EventDesignsRepo } from '../db/repositories/eventDesignsRepo';
+import { BoothStateRepo } from '../db/repositories/boothStateRepo';
 import { SecretsRepo, UsersRepo } from '../db/repositories/usersRepo';
 
 /** Repositories bundled for services. Created once per database connection. */
@@ -36,7 +37,8 @@ export function createRepos(db: Db) {
     delivery: new DeliveryRepo(db),
     stickers: new StickersRepo(db),
     eventThemes: new EventThemesRepo(db),
-    eventDesigns: new EventDesignsRepo(db)
+    eventDesigns: new EventDesignsRepo(db),
+    boothState: new BoothStateRepo(db)
   };
 }
 export type Repos = ReturnType<typeof createRepos>;

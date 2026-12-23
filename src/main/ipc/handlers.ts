@@ -11,6 +11,10 @@ export interface ShellDeps {
   pickImageFile: () => Promise<string | null>;
   /** Several images at once (sticker packs). Empty when cancelled. */
   pickImageFiles: () => Promise<string[]>;
+  pickFolder: (title: string) => Promise<string | null>;
+  onBattery: () => boolean;
+  /** Closes the booth and opens it again. */
+  restart: () => void;
   pickTemplateFile: () => Promise<string | null>;
   saveFile: (defaultName: string, filters: Array<{ name: string; extensions: string[] }>, data: Buffer | string) => Promise<boolean>;
   openPath: (p: string) => void;
@@ -136,6 +140,25 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
     'system:info': () => ({ ...shell.appInfo(), schemaVersion: c.migrations.current, boothId: c.boothId }),
     'system:openDataFolder': () => (shell.openPath(shell.appInfo().dataDirectory), { ok: true as const }),
 
+    'ready:check': () => c.ready.check({ displays: shell.displays(), onBattery: shell.onBattery() }),
+    'ready:setPaper': (i: In<'ready:setPaper'>) => changed(c.ready.setPaper(i.printerId, i.sheets, actor())),
+    'backup:status': () => c.backup.status(),
+    'backup:chooseFolder': async () => {
+      const folder = await shell.pickFolder('Choose the backup drive or folder');
+      return folder ? changed(c.backup.chooseFolder(folder, actor())) : null;
+    },
+    'backup:setOptions': (i: In<'backup:setOptions'>) => changed(c.backup.setOptions(i, actor())),
+    'backup:run': () => c.backup.run(actor()),
+    'backup:inspect': async () => {
+      const folder = await shell.pickFolder('Choose the drive or folder with the backup');
+      return folder ? c.backup.inspect(folder) : null;
+    },
+    'backup:restore': async (i: In<'backup:restore'>) => {
+      await c.backup.prepareRestore(i.token, actor());
+      shell.restart();
+      return { ok: true as const };
+    },
+
     'devices:info': () => devicesInfo(),
     'devices:requestCameraAccess': async () => {
       await shell.requestCameraAccess();
@@ -240,6 +263,9 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
     },
     'kiosk:startSession': (i: In<'kiosk:startSession'>) => changed(c.sessions.start(i.templateId, i.productId, c.customerApp.checkClaimed(i.passTokenHash))),
     'kiosk:savePhoto': (i: In<'kiosk:savePhoto'>) => c.sessions.savePhoto(i.sessionId, i.captureIndex, i.data),
+    'kiosk:saveProgress': (i: In<'kiosk:saveProgress'>) => (c.sessions.saveProgress(i.sessionId, i.customization), { ok: true as const }),
+    'kiosk:interrupted': () => c.sessions.interrupted(),
+    'kiosk:resumeSession': (i: In<'kiosk:resumeSession'>) => c.sessions.resume(i.sessionId),
     'cloud:status': () => c.delivery.status(),
     'cloud:connect': async (i: In<'cloud:connect'>) => changed(await c.delivery.connect(i, actor())),
     'cloud:disconnect': () => changed(c.delivery.disconnect(actor())),

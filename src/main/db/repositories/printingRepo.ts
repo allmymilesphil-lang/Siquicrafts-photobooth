@@ -135,6 +135,10 @@ export class PrintingRepo {
       [r.id, r.sessionId, r.copies, r.at, r.at, r.printerId, r.profileId, r.sheets, r.reason, r.orderId ?? null, r.orderLabel ?? null, r.imagePath ?? null]
     );
   }
+  /** Sheets handed to a printer since a moment (what the booth sent; the printer does not report what came out). */
+  sheetsSentSince(printerId: string, since: string): number {
+    return Number(this.db.get<{ n: number }>("SELECT COALESCE(SUM(sheets), 0) AS n FROM print_jobs WHERE printer_id = ? AND status = 'completed' AND updated_at > ?", [printerId, since])?.n ?? 0);
+  }
   jobsForOrder(orderId: string): JobRow[] {
     return this.db.all<JobRow>(`${this.JOBS} WHERE j.order_id = ? ORDER BY j.created_at`, [orderId]);
   }
