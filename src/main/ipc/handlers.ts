@@ -74,6 +74,10 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
     'eventThemes:get': (i: In<'eventThemes:get'>) => c.eventThemes.get(i.id),
     'eventThemes:save': (i: In<'eventThemes:save'>) => changed(c.eventThemes.save(i.id, i.input, actor())),
     'eventThemes:delete': (i: In<'eventThemes:delete'>) => (c.eventThemes.delete(i.id, actor()), changed({ ok: true as const })),
+    'eventDesigns:list': (i: In<'eventDesigns:list'>) => c.eventDesigns.list(i.eventId),
+    'eventDesigns:get': (i: In<'eventDesigns:get'>) => c.eventDesigns.get(i.id),
+    'eventDesigns:save': (i: In<'eventDesigns:save'>) => changed(c.eventDesigns.save(i.eventId, i.id, i.input, actor())),
+    'eventDesigns:delete': (i: In<'eventDesigns:delete'>) => changed(c.eventDesigns.delete(i.id, actor())),
     'eventThemes:importArt': async (i: In<'eventThemes:importArt'>) => {
       const file = await shell.pickImageFile();
       return file ? c.eventThemes.importArt(file, i.role, i.group, actor()) : null;

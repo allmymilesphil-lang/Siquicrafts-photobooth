@@ -68,6 +68,8 @@ export const textLayerSchema = z.object({
   color: hexColorSchema,
   align: z.enum(['left', 'center', 'right']),
   letterSpacing: z.number().min(-50).max(200),
+  /** Shrinks the text (never enlarges it) until all of it fits its box, for names of any length. */
+  autoFit: z.boolean().optional(),
   /** Customers may recolor this text using the template's approved color presets. */
   usesCustomerColor: z.boolean()
 });

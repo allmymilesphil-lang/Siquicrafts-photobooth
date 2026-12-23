@@ -177,6 +177,7 @@ export function PropertiesPanel({ layer, layout, onChange }: { layer: Layer; lay
               <ColorField label="Color" value={layer.color} onValue={(v) => onChange({ color: v })} />
               <NumberField label="Letter spacing" value={layer.letterSpacing} onValue={(n) => onChange({ letterSpacing: n })} min={0} max={200} suffix="px" />
             </div>
+            <Toggle label="Shrink long text to fit" description="Makes the text smaller when it does not fit its box" checked={!!layer.autoFit} onChange={(v) => onChange({ autoFit: v })} />
             <Toggle label="Italic" checked={layer.italic} onChange={(v) => onChange({ italic: v })} />
             <Toggle label="Customer can recolor" description="Uses the template's approved color presets" checked={layer.usesCustomerColor} onChange={(v) => onChange({ usesCustomerColor: v })} />
           </div>

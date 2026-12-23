@@ -209,4 +209,20 @@ shots) and still show the "ARRIVED" passport stamp when it is on in Settings; bo
 - Template Library → New template can use a theme with an event layout. No artwork is included; everything is uploaded.
 - Booth only: themes are not part of the customer app catalog.
 
-Known limitations: one decoration per format or layout; four built-in fonts. Event names and logos are filled in by stage 3.
+Known limitations: one decoration per format or layout; four built-in fonts.
+
+### Stage 3: event setup and personalization — 2026-12-23
+
+- Event page: "Names and message on prints" (bride, groom, celebrant, age, message; `events.details_json`) and "Print designs".
+- A design = print format + event layout + theme (or none) + options (which words, font, size, colors, alignment, position, logo,
+  artwork on/off). `composeDesign.ts` turns it into a layout, saved as a private, enabled template owned by one event
+  (`event_designs`, migration 016). The booth screen, printing and reprints therefore needed no changes.
+- Event designs are not listed in the Template Library and cannot be assigned to another event. A design changed in the Template
+  Editor is marked and no longer updated by itself.
+- Saving an event redoes only the designs whose print changes (`refreshDesigns`). A design keeps a copy of its theme's look, so
+  editing or deleting a theme does not change it until the design is saved again.
+- Text layers have an optional `autoFit`: long text shrinks to fit its box. The designer warns when text is under 5 pt.
+- Duplicate copies details, designs, library templates, products and printers. `Db.transaction` calls may now be nested.
+
+Known limitations: photo count, default print quantity, included prints, cut guides and event test print come with stage 4. One logo
+per event. The words use the event date, not the day the photo is taken.

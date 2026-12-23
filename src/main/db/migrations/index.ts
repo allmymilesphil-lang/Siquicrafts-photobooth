@@ -14,6 +14,7 @@ import { m012_credits } from './012_credits';
 import { m013_template_delete } from './013_template_delete';
 import { m014_sheet_grid } from './014_sheet_grid';
 import { m015_event_themes } from './015_event_themes';
+import { m016_event_designs } from './016_event_designs';
 
 export interface Migration {
   version: number;
@@ -22,7 +23,7 @@ export interface Migration {
 }
 
 /** Ordered list. Never edit a released migration; add a new one instead. */
-export const MIGRATIONS: Migration[] = [m001_foundation, m002_templates, m003_capture, m004_production, m005_delivery, m006_print_adjust, m007_sticker_packs, m008_customer_app, m009_own_designs, m010_sales, m011_print_orders, m012_credits, m013_template_delete, m014_sheet_grid, m015_event_themes];
+export const MIGRATIONS: Migration[] = [m001_foundation, m002_templates, m003_capture, m004_production, m005_delivery, m006_print_adjust, m007_sticker_packs, m008_customer_app, m009_own_designs, m010_sales, m011_print_orders, m012_credits, m013_template_delete, m014_sheet_grid, m015_event_themes, m016_event_designs];
 
 export function runMigrations(db: Db): { applied: number[]; current: number } {
   db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (

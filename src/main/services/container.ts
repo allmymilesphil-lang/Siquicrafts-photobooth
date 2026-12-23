@@ -5,6 +5,7 @@ import { Db } from '../db/sqlite';
 import { AssetService } from './assetService';
 import { AuthService } from './authService';
 import { createRepos } from './context';
+import { EventDesignService } from './eventDesignService';
 import { EventThemeService } from './eventThemeService';
 import { EventService } from './eventService';
 import { KioskService } from './kioskService';
@@ -87,6 +88,7 @@ export function createContainer(opts: ContainerOptions) {
     auth: new AuthService(repos, settings),
     events: new EventService(repos, settings),
     eventThemes: new EventThemeService(repos, assets),
+    eventDesigns: new EventDesignService(repos, templates),
     overview: new OverviewService(repos, mode, { isKioskOpen: opts.isKioskOpen, connectivity: opts.connectivity, devices, printing, delivery }),
     kiosk,
     devices,

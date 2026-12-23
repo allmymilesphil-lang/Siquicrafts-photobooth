@@ -34,6 +34,7 @@ Migrations live in `src/main/db/migrations` and run automatically at start-up, e
 | `seed_runs` | Records which one-time seeds ran (confirmed print sizes, Siquijor collections), so deleting or renaming them is respected |
 | `event_categories` | Event categories (migration 015). Built-in ids such as `wedding`; `other` always exists. `events.event_type` holds the id |
 | `event_themes`, `event_theme_art` | Event themes: category, cover, colors and font; artwork per print format, or per layout (`layout_id`, '' = all) and role |
+| `event_designs` | Print designs of an event (migration 016): layout, theme, options, copy of the theme's look, and the private template each one makes. `events.details_json` holds the names and message |
 | `print_formats` | Print sizes: kind, mm, dpi, bleed, safe margin, `enabled` (= approved for customers). Seeded: 2×6 strip and 4R |
 | `template_collections` | Collections (unique name, case-insensitive), accent color, active/archived |
 | `templates` | Template identity: name, collection, print size, visibility, status (`draft`/`enabled`/`disabled`/`archived`), current version |

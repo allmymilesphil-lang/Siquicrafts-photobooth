@@ -199,7 +199,9 @@ export class TemplateService {
   }
 
   list(filter: TemplateListFilter): TemplateSummary[] {
-    return this.repos.templates.listTemplates(filter).map((r) => this.toSummary(r));
+    // Designs made in an event's setup belong to that event only, so they are listed there and not in the library.
+    const owned = this.repos.eventDesigns.owners();
+    return this.repos.templates.listTemplates(filter).filter((r) => !owned.has(r.id)).map((r) => this.toSummary(r));
   }
 
   get(id: string, versionId?: string): TemplateDetail {
@@ -371,23 +373,28 @@ export class TemplateService {
   }
 
   /* ---------------- Events ---------------- */
+  /** Library templates assigned to an event (its own designs are listed by EventDesignService). */
   eventTemplateIds(eventId: string): string[] {
     if (!this.repos.events.get(eventId)) throw new AppError('NOT_FOUND', 'Event not found');
-    return this.repos.templates.eventTemplateIds(eventId);
+    const owned = this.repos.eventDesigns.owners();
+    return this.repos.templates.eventTemplateIds(eventId).filter((t) => !owned.has(t));
   }
 
   setEventTemplates(eventId: string, templateIds: string[], actor: Actor): string[] {
     const ev = this.repos.events.get(eventId);
     if (!ev) throw new AppError('NOT_FOUND', 'Event not found');
     if (ev.status === 'archived') throw new AppError('CONFLICT', 'Restore this event before editing it');
+    const owned = this.repos.eventDesigns.owners();
     const unique = [...new Set(templateIds)];
+    if (unique.some((t) => owned.has(t))) throw new AppError('VALIDATION', 'Designs made for an event can only be used in that event');
+    const own = this.repos.templates.eventTemplateIds(eventId).filter((t) => owned.has(t));
     for (const tid of unique) {
       const t = this.repos.templates.getTemplate(tid);
       if (!t) throw new AppError('VALIDATION', 'A selected template no longer exists');
       if (t.status === 'archived') throw new AppError('VALIDATION', `"${t.name}" is archived`);
     }
     this.repos.db.transaction(() => {
-      this.repos.templates.setEventTemplates(eventId, unique);
+      this.repos.templates.setEventTemplates(eventId, [...own, ...unique]);
       this.repos.audit.record({ actorUserId: actor.userId, action: 'events.templates', entityType: 'event', entityId: eventId, details: { count: unique.length } });
       this.repos.outbox.enqueue('event', eventId, 'upsert');
     });

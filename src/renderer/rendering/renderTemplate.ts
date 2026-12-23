@@ -1,5 +1,5 @@
 import type { Layer, PhotoLayer, TemplateLayout, TextLayer } from '@shared/schemas/template';
-import { fitRect, wrapText } from '@shared/render/geometry';
+import { fitFontSize, fitRect, wrapText } from '@shared/render/geometry';
 import { BUSINESS_TIME_ZONE } from '@shared/util/time';
 
 /**
@@ -90,16 +90,34 @@ function drawPhoto(ctx: CanvasRenderingContext2D, l: PhotoLayer, opts: RenderOpt
   ctx.restore();
 }
 
+/** The size a text layer is drawn at: its own size, or smaller when it must fit its box. */
+function textSize(ctx: CanvasRenderingContext2D, l: TextLayer, text: string): number {
+  if (!l.autoFit) return l.fontSize;
+  return fitFontSize(text, l.fontSize, l.w, l.h, (s, size) => {
+    ctx.font = fontString(l, size);
+    return ctx.measureText(s).width;
+  });
+}
+
+/** Smallest printed text of a layout, in points, to warn about words too small to read. Null when it has no text. */
+export async function smallestTextPt(layout: TemplateLayout): Promise<number | null> {
+  await ensureFonts(layout);
+  const ctx = document.createElement('canvas').getContext('2d')!;
+  const sizes = layout.layers.flatMap((l) => (l.type === 'text' && l.visible && resolveText(l) ? [textSize(ctx, l, resolveText(l))] : []));
+  return sizes.length ? (Math.min(...sizes) / layout.dpi) * 72 : null;
+}
+
 function drawText(ctx: CanvasRenderingContext2D, l: TextLayer, opts: RenderOptions) {
   const text = resolveText(l, opts.values);
   if (!text) return;
-  ctx.font = fontString(l);
+  (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${l.letterSpacing}px`;
+  const fontSize = textSize(ctx, l, text);
+  ctx.font = fontString(l, fontSize);
   ctx.fillStyle = l.usesCustomerColor && opts.values?.customerColor ? opts.values.customerColor : l.color;
   ctx.textBaseline = 'middle';
   ctx.textAlign = l.align;
-  (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${l.letterSpacing}px`;
   const lines = wrapText(text, l.w, (s) => ctx.measureText(s).width);
-  const lineH = l.fontSize * 1.2;
+  const lineH = fontSize * 1.2;
   const x = l.align === 'left' ? -l.w / 2 : l.align === 'right' ? l.w / 2 : 0;
   const top = -((lines.length - 1) * lineH) / 2;
   lines.forEach((line, i) => ctx.fillText(line, x, top + i * lineH));

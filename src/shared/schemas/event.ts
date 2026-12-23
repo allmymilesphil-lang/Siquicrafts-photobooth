@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { calendarDateSchema, hexColorSchema, idSchema, optionalText, timeOfDaySchema, trimmed } from './common';
+import { EMPTY_EVENT_DETAILS, eventDetailsSchema } from './eventDesign';
 import { categoryIdSchema } from './eventTheme';
 import { qrDeliverySchema, retentionSchema, sessionConfigSchema } from './sessionConfig';
 
@@ -32,6 +33,8 @@ export const eventInputSchema = z.object({
   organizerName: optionalText(120, 'Organizer'),
   organizerContact: optionalText(160, 'Organizer contact'),
   notes: optionalText(2000, 'Notes'),
+  /** Names, age and message printed on the event's designs. */
+  details: eventDetailsSchema.default(EMPTY_EVENT_DETAILS),
   branding: eventBrandingSchema,
   sessionConfig: sessionConfigSchema,
   qrDelivery: qrDeliverySchema,

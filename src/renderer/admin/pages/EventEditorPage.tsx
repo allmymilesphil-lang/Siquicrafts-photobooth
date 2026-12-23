@@ -23,6 +23,9 @@ import { StatusBadge } from './EventsPage';
 import { DeliveryEditor, RetentionEditor, SessionConfigEditor } from './SessionConfigEditor';
 import { WelcomePreview } from '../../kiosk/WelcomeScreen';
 import { RoutesEditor } from '../production/PrintManagerPage';
+import { EventDesignsCard } from '../events/EventDesignsCard';
+import { refreshDesigns } from '../events/designs';
+import '../themes/themes.css';
 import { formatPeso } from '@shared/util/money';
 
 function toInput(e: BoothEvent): EventInput {
@@ -79,6 +82,7 @@ export function EventEditorPage() {
     setForm({ ...form, ...patch });
     setDirty(true);
   };
+  const updateDetails = (patch: Partial<EventInput['details']>) => update({ details: { ...form.details, ...patch } });
   const updateBranding = (patch: Partial<EventInput['branding']>) => update({ branding: { ...form.branding, ...patch } });
 
   const save = async () => {
@@ -90,7 +94,14 @@ export function EventEditorPage() {
       setEvent(saved);
       setForm(toInput(saved));
       setDirty(false);
-      toast(isNew ? 'Event created as a draft' : 'Event saved');
+      const redone = isNew
+        ? 0
+        : await refreshDesigns(saved).catch((e) => {
+            toast(`The event is saved, but its designs could not be updated: ${e instanceof Error ? e.message : String(e)}. Save the event again to retry.`, 'error');
+            setDirty(true);
+            return -1;
+          });
+      if (redone >= 0) toast(isNew ? 'Event created as a draft' : redone ? `Event saved and ${redone} design${redone === 1 ? '' : 's'} updated` : 'Event saved');
       if (isNew) nav(`/events/${saved.id}`, { replace: true });
     } catch (e) {
       if (e instanceof ApiError) {
@@ -214,6 +225,26 @@ export function EventEditorPage() {
           </div>
         </Card>
 
+        <Card title="Names and message on prints" subtitle="Optional. Fill in only what this event needs, then choose what each design shows.">
+          <div className="form-grid">
+            <TextField label="Bride's name" value={form.details.brideName} onChange={(e) => updateDetails({ brideName: e.target.value })} error={errors['details.brideName']} />
+            <TextField label="Groom's name" value={form.details.groomName} onChange={(e) => updateDetails({ groomName: e.target.value })} error={errors['details.groomName']} />
+            <TextField label="Celebrant" value={form.details.celebrant} onChange={(e) => updateDetails({ celebrant: e.target.value })} error={errors['details.celebrant']} />
+            <TextField
+              label="Birthday age"
+              inputMode="numeric"
+              value={form.details.age ?? ''}
+              onChange={(e) => {
+                const n = e.target.value.replace(/[^0-9]/g, '').slice(0, 3);
+                updateDetails({ age: n ? Number(n) : null });
+              }}
+              error={errors['details.age']}
+              hint='Prints as "18th Birthday"'
+            />
+            <TextField className="span-2" label="Message or dedication" value={form.details.message} maxLength={120} onChange={(e) => updateDetails({ message: e.target.value })} error={errors['details.message']} hint="Up to 120 characters" />
+          </div>
+        </Card>
+
         <Card title="Branding and welcome screen" subtitle="What guests see when they walk up to the booth">
           <div className="branding">
             <div className="stack">
@@ -233,7 +264,7 @@ export function EventEditorPage() {
               />
               <AssetPicker
                 label="Event or client logo"
-                hint="Transparent PNG works best."
+                hint="Logo or monogram, also for prints. Transparent PNG works best."
                 url={form.branding.logoAssetId ? assetUrls[form.branding.logoAssetId] : undefined}
                 onImport={() => void importImage('event_logo', 'logoAssetId')}
                 onClear={() => updateBranding({ logoAssetId: null })}
@@ -300,7 +331,15 @@ export function EventEditorPage() {
           )}
         </Card>
 
-        <Card title="Templates for this event" subtitle="Guests choose from these. With none selected, the booth offers your public templates.">
+        {isNew ? (
+          <Card title="Print designs" subtitle="What guests of this event choose from">
+            <p className="page-sub">Create the event first, then add its designs.</p>
+          </Card>
+        ) : (
+          <EventDesignsCard eventId={id!} readOnly={readOnly} dirty={dirty} />
+        )}
+
+        <Card title="Library templates for this event" subtitle="Optional. Also offer designs from your Template Library.">
           {isNew ? <p className="page-sub">Create the event first, then choose its templates.</p> : <EventTemplatePicker eventId={id!} readOnly={readOnly} />}
         </Card>
 
