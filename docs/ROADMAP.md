@@ -238,3 +238,15 @@ Known limitations: one logo per event. The words use the event date, not the day
 
 Known limitations: cut guides and the event test print are tested with the stand-in printer only, not yet on the SELPHY CP1500 or
 Epson L8050. The event test print prints the saved design with sample photos, so filters and stickers are not part of it.
+
+### Stage 5: event dashboard — 2026-12-23
+
+- Events → Dashboard (`/events/:id/dashboard`, channels `events:dashboard` and `print:eventJobs`): sessions, prints and sheets sent,
+  waiting and failed prints, sessions never sent to print, layouts used, session history, print history (reprint, retry, cancel) and
+  gallery. Everything is filtered by the session's `event_id`; demo sessions and test prints do not count. No migration.
+- "Layouts used" is read from the printed template version (`layoutIdOf`), so it stays right after a design is changed or removed.
+- The Sessions and Gallery pages share their lists with the dashboard; the Gallery now has pages of 200.
+- `tests/e2e/eventWorkflow.mjs` runs the whole workflow: create event, format, layout, upload artwork, personalize, capture, preview,
+  print, dashboard, with a second event to prove they never mix.
+
+Known limitations: a print counts once macOS accepts it; the booth cannot see paper or ink problems after that.

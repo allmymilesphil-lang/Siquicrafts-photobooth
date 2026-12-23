@@ -105,6 +105,14 @@ export class PrintingRepo {
   jobs(limit: number): JobRow[] {
     return this.db.all<JobRow>(`${this.JOBS} ORDER BY j.created_at DESC LIMIT ?`, [limit]);
   }
+  /** Print jobs of one event's sessions, newest first. */
+  jobsForEvent(eventId: string, status: 'all' | 'waiting' | 'failed', limit: number, offset: number): { rows: JobRow[]; total: number } {
+    const w = `WHERE s.event_id = ? AND s.is_demo = 0${status === 'waiting' ? " AND j.status IN ('pending', 'processing')" : status === 'failed' ? " AND j.status = 'failed'" : ''}`;
+    return {
+      rows: this.db.all<JobRow>(`${this.JOBS} ${w} ORDER BY j.created_at DESC LIMIT ? OFFSET ?`, [eventId, limit, offset]),
+      total: Number(this.db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM print_jobs j JOIN sessions s ON s.id = j.session_id ${w}`, [eventId])?.n ?? 0)
+    };
+  }
   job(id: string): JobRow | undefined {
     return this.db.get<JobRow>(`${this.JOBS} WHERE j.id = ?`, [id]);
   }

@@ -746,6 +746,7 @@ try {
       for (let i = 0; i < 75; i++) {
         await page.waitForTimeout(2000); // the booth checks the cloud every minute
         await page.getByRole('button', { name: code3 }).click();
+        await dlgC.getByText('Completed', { exact: true }).waitFor(); // the session has loaded, so its badges are there
         if (await page.getByRole('dialog', { name: `Session ${code3}` }).locator('.badge', { hasText: 'Paid · Credits' }).isVisible().catch(() => false)) break;
         await page.getByRole('dialog', { name: `Session ${code3}` }).getByRole('button', { name: 'Close' }).click();
       }

@@ -159,6 +159,9 @@ export function EventEditorPage() {
           !isNew && (
             <div className="row">
               <StatusBadge status={event.status} live={isLive} />
+              <Link className="btn btn--secondary" to={`/events/${id}/dashboard`}>
+                <Icon name="overview" size={18} /> Dashboard
+              </Link>
               {canManage && event.status === 'draft' && (
                 <Button icon="check" disabled={dirty} onClick={() => void run(() => api('events:setStatus', { id: id!, status: 'active' }), 'Event activated')}>
                   Activate

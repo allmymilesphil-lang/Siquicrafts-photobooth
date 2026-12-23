@@ -359,11 +359,12 @@ export function RoutesEditor({ scope }: { scope: string }) {
   );
 }
 
-export function JobsTable({ jobs, onChange }: { jobs: PrintJob[] | null; onChange: () => void }) {
+/** With `onReprint`, finished session prints get a Reprint button. */
+export function JobsTable({ jobs, onChange, onReprint, empty = 'Nothing has been printed yet.' }: { jobs: PrintJob[] | null; onChange: () => void; onReprint?: (j: PrintJob) => void; empty?: string }) {
   const act = useAct();
   const canPrint = useCan('booth.launch');
   if (!jobs) return <Spinner />;
-  if (jobs.length === 0) return <p className="field__hint">Nothing has been printed yet.</p>;
+  if (jobs.length === 0) return <p className="field__hint">{empty}</p>;
   return (
     <table className="table table--compact">
       <thead>
@@ -392,6 +393,11 @@ export function JobsTable({ jobs, onChange }: { jobs: PrintJob[] | null; onChang
             <td>
               {canPrint && (
                 <div className="row" style={{ justifyContent: 'flex-end' }}>
+                  {onReprint && j.sessionId && j.status === 'completed' && (
+                    <Button size="sm" variant="ghost" icon="print" aria-label={`Reprint ${j.shortCode}`} onClick={() => onReprint(j)}>
+                      Reprint
+                    </Button>
+                  )}
                   {j.status === 'failed' && (
                     <Button size="sm" variant="ghost" icon="restore" onClick={async () => (await act(() => api('print:retry', { id: j.id }), 'Sent to the queue again'), onChange())}>
                       Retry

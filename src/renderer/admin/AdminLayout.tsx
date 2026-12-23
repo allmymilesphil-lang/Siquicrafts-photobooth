@@ -13,6 +13,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { PlannedPage } from './pages/PlannedPage';
 import { TemplateLibraryPage } from './templates/TemplateLibraryPage';
 import { TemplateEditorPage } from './templates/TemplateEditorPage';
+import { EventDashboardPage } from './events/EventDashboardPage';
 import { EventDesignPage } from './events/EventDesignPage';
 import { ThemesPage } from './themes/ThemesPage';
 import { ThemeEditorPage } from './themes/ThemeEditorPage';
@@ -91,6 +92,7 @@ export function AdminLayout() {
             <Route path="/events" element={<EventsPage />} />
             <Route path="/events/new" element={<EventEditorPage />} />
             <Route path="/events/:id" element={<EventEditorPage />} />
+            <Route path="/events/:id/dashboard" element={<EventDashboardPage />} />
             <Route path="/events/:id/designs/new" element={<EventDesignPage />} />
             <Route path="/events/:id/designs/:designId" element={<EventDesignPage />} />
             <Route path="/themes" element={<ThemesPage />} />

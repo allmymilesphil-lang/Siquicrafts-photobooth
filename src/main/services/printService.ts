@@ -14,6 +14,7 @@ import {
   type SheetSpec,
   type SystemPrinter
 } from '@shared/schemas/printing';
+import type { EventJobsFilter } from '@shared/schemas/eventDashboard';
 import type { PrintFormat } from '@shared/schemas/printFormat';
 import { sessionConfigSchema } from '@shared/schemas/sessionConfig';
 import { AppError } from '@shared/util/result';
@@ -237,6 +238,11 @@ export class PrintService {
 
   jobs(limit = 100): PrintJob[] {
     return this.repos.printing.jobs(limit).map(toJob);
+  }
+
+  jobsForEvent(f: EventJobsFilter): { items: PrintJob[]; total: number } {
+    const { rows, total } = this.repos.printing.jobsForEvent(f.id, f.status, f.limit, f.offset);
+    return { items: rows.map(toJob), total };
   }
 
   jobsForSession(sessionId: string): PrintJob[] {

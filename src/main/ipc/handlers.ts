@@ -57,6 +57,7 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
     'mode:set': (i: In<'mode:set'>) => changed(c.mode.set(i, actor())),
 
     'events:list': (i: In<'events:list'>) => c.events.list(i),
+    'events:dashboard': (i: In<'events:dashboard'>) => c.eventDashboard.get(i.id),
     'events:get': (i: In<'events:get'>) => c.events.get(i.id),
     'events:defaults': () => c.events.defaults(),
     'events:create': (i: In<'events:create'>) => changed(c.events.create(i, actor())),
@@ -196,6 +197,7 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
     'printers:routes': (i: In<'printers:routes'>) => c.printing.routes(i.scope),
     'printers:setRoutes': (i: In<'printers:setRoutes'>) => changed(c.printing.setRoutes(i.scope, i.routes, actor())),
     'print:jobs': () => c.printing.jobs(),
+    'print:eventJobs': (i: In<'print:eventJobs'>) => c.printing.jobsForEvent(i),
     'print:designPreview': (i: In<'print:designPreview'>) => c.printing.previewDesign(i.designId, i.png),
     'print:designTest': (i: In<'print:designTest'>) => changed(c.printing.printDesignTest(i.designId, i.png, actor())),
     'print:session': (i: In<'print:session'>) => changed(c.printing.printSession(i.sessionId, i.reprint ? 'reprint' : 'session', actor(), i.copies)),
