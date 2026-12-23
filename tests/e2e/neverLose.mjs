@@ -39,6 +39,24 @@ const windowAt = async (hash) => {
   }
   throw new Error(`No window at ${hash}`);
 };
+// This computer has no voices, so these stand in: they note what the booth would say.
+const fakeVoices = () => {
+  const voice = (name, lang) => ({ name, lang, localService: true, default: false, voiceURI: name });
+  window.__said = [];
+  window.SpeechSynthesisUtterance = class {
+    constructor(text) {
+      this.text = text;
+    }
+  };
+  const synth = Object.assign(new EventTarget(), {
+    speaking: false,
+    pending: false,
+    getVoices: () => [voice('Zarvox', 'en-US'), voice('Samantha', 'en-US'), voice('Daniel', 'en-GB')],
+    speak: (u) => window.__said.push(u.text),
+    cancel: () => {}
+  });
+  Object.defineProperty(window, 'speechSynthesis', { value: synth, configurable: true });
+};
 const invokeOn = (page) => (channel, input) =>
   page.evaluate(async ([c, i]) => {
     const r = await window.siquicrafts.invoke(c, i);
@@ -178,9 +196,17 @@ try {
   assert.equal((await invoke('sessions:get', { id: done.items[0].id })).customization.filter, 'bw');
   await invoke('booth:launch');
   kiosk = await windowAt('/kiosk');
+  await kiosk.getByRole('button', { name: 'Sound on' }).waitFor();
+  await kiosk.evaluate(fakeVoices);
   await kiosk.getByRole('button', { name: 'Start', exact: true }).click();
   await kiosk.getByRole('button', { name: 'I am ready' }).click();
   await kiosk.getByRole('heading', { name: 'Make it yours' }).waitFor({ timeout: 60_000 });
+  const said = await kiosk.evaluate(() => window.__said);
+  const photo = ['2', '1', 'Smile!'];
+  const next = ['1', 'Smile!'];
+  assert.deepEqual(said.slice(0, 12), [...photo, 'Nice! Next pose.', ...next, 'Nice! Next pose.', ...next, 'Lovely! Last one.', ...next]);
+  assert.equal(said[12], 'All done! Beautiful!');
+  step('the voice counts down and talks between the photos');
   const ask = kiosk.getByRole('alertdialog', { name: 'Are you still there?' });
   await ask.waitFor({ timeout: 25_000 });
   await kiosk.waitForTimeout(300);
@@ -202,6 +228,17 @@ try {
   await page.waitForTimeout(800);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole('navigation').getByRole('link', { name: 'Settings' }).click();
+  await page.evaluate(fakeVoices);
+  await page.getByRole('tab', { name: 'Kiosk' }).click();
+  const voiceCard = page.locator('.card', { hasText: 'Booth voice' }).last();
+  await voiceCard.getByLabel('Voice', { exact: true }).selectOption('Daniel');
+  await voiceCard.getByRole('button', { name: 'Listen' }).click();
+  assert.deepEqual(await page.evaluate(() => window.__said), ['Ready? 3, 2, 1, smile!']);
+  await voiceCard.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(shots, '97-voice.png') });
+  await page.getByRole('button', { name: /^Save/ }).first().click();
+  await page.locator('.toast').first().waitFor();
+  assert.equal((await invoke('settings:getAll')).kiosk.voiceName, 'Daniel');
   await page.getByRole('tab', { name: 'Storage and sync' }).click();
   await page.getByRole('button', { name: 'Choose drive or folder' }).click();
   await page.getByRole('button', { name: 'Back up now' }).click();

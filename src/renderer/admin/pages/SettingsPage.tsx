@@ -21,6 +21,7 @@ import {
   useToast
 } from '../../design-system/components';
 import { api, ApiError, useApi } from '../../lib/api';
+import { allVoices, pickVoice, say, stopTalking, usableVoices } from '../../lib/voice';
 import { useAuth, useCan } from '../auth';
 import { PageHeader } from '../AdminLayout';
 import { BackupCard } from './BackupCard';
@@ -172,6 +173,47 @@ function TouristTab({ all }: { all: SettingsMap }) {
   );
 }
 
+function VoiceCard({ on, name, set }: { on: boolean; name: string; set: (p: { voice?: boolean; voiceName?: string }) => void }) {
+  // The computer's voices can load a moment after the page.
+  const [voices, setVoices] = useState(allVoices);
+  useEffect(() => {
+    const s = window.speechSynthesis;
+    const load = () => setVoices(allVoices());
+    load();
+    s?.addEventListener('voiceschanged', load);
+    return () => {
+      s?.removeEventListener('voiceschanged', load);
+      stopTalking();
+    };
+  }, []);
+  const usable = usableVoices(voices);
+  const auto = pickVoice(voices, '');
+  const missing = name && !usable.some((v) => v.name === name);
+  return (
+    <Card title="Booth voice" subtitle="This computer's own voice talks to guests during the photos. Free, and works without internet.">
+      <div className="stack">
+        <div className="toggle-list">
+          <Toggle label="Speak during the photos" description="“Ready? 3, 2, 1, smile!” and a short line after each photo. Guests can still turn the sound off on the welcome screen." checked={on} onChange={(v) => set({ voice: v })} />
+        </div>
+        {on && !auto && <Alert tone="warn">No English voice was found on this computer, so the booth beeps instead.</Alert>}
+        {on && auto && (
+          <div className="voice-row">
+            <SelectField
+              label="Voice"
+              value={missing ? '' : name}
+              onChange={(e) => set({ voiceName: e.target.value })}
+              options={[{ value: '', label: `Automatic (${auto.name})` }, ...usable.map((v) => ({ value: v.name, label: `${v.name} (${v.lang})` }))]}
+            />
+            <Button variant="secondary" onClick={() => say('Ready? 3, 2, 1, smile!', name)}>
+              Listen
+            </Button>
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 function KioskTab({ all }: { all: SettingsMap }) {
   const s = useSection(all, ['kiosk']);
   const toast = useToast();
@@ -197,6 +239,7 @@ function KioskTab({ all }: { all: SettingsMap }) {
           <TextAreaField label="Privacy notice" value={k.consentNotice} onChange={(e) => set({ consentNotice: e.target.value })} error={s.errors.consentNotice} disabled={!k.showConsentNotice} hint="Keep it short and plain. Shown in small print on the welcome screen." />
         </div>
       </Card>
+      <VoiceCard on={k.voice} name={k.voiceName} set={set} />
       <Card title="Photo filters" subtitle="Looks guests can choose after taking their photos. Offered for every design. Original photos are never changed.">
         <div className="stack">
           <div className="checks">

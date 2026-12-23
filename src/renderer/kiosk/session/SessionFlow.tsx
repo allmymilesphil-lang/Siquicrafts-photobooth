@@ -8,6 +8,7 @@ import { Icon } from '../../design-system/Icon';
 import { api, ApiError } from '../../lib/api';
 import { ensureFonts, loadLayoutImages, renderToCanvas, type Drawable, type RenderValues } from '../../rendering/renderTemplate';
 import { drawStickers, loadStickerImages, type StampInfo, type StickerImages } from '../../rendering/stickers';
+import { afterPhotoLine, allVoices, countdownLine, say, SMILE, SMILE_MS, stopTalking, untilQuiet } from '../../lib/voice';
 import { poseFor } from '../poses';
 import { beep } from '../sound';
 import { CameraScreen } from './CameraScreen';
@@ -66,7 +67,7 @@ export function SessionFlow({
   resumeId?: string | null;
   /** A paid session that staff opened again with the PIN. */
   resumed?: ResumedSession | null;
-  /** Countdown and shutter beeps. */
+  /** Countdown and shutter beeps, and the voice when the booth has one. */
   sound?: boolean;
 }) {
   const [step, setStep] = useState<Step>({ kind: 'start' });
@@ -122,6 +123,8 @@ export function SessionFlow({
   soundOn.current = sound;
   const cfg = useRef(config);
   cfg.current = config;
+  /** Speaks a short line. False when the voice or the sound is off, or this computer has no voice. */
+  const speak = (line: string) => soundOn.current && cfg.current.voice && say(line, cfg.current.voiceName);
   const passTemplate = useRef<KioskTemplate | null>(null);
   const live = useRef<{ sessionId: string | null; done: boolean }>({ sessionId: null, done: false });
   /** Set while the booth itself has a problem (camera gone, saving failed): leaving then keeps the photos. */
@@ -134,8 +137,10 @@ export function SessionFlow({
   // photos are kept instead, so the session can be continued from the welcome screen. So is a session that is paid.
   useEffect(() => {
     alive.current = true;
+    allVoices(); // the computer loads its voices the first time they are asked for
     return () => {
       alive.current = false;
+      stopTalking();
       stopStream(stream.current);
       stream.current = null;
       const l = live.current;
@@ -358,12 +363,14 @@ export function SessionFlow({
         if (await whenReady(() => setCount(null))) n = seconds;
         if (!alive.current) return;
         setCount(n);
-        if (soundOn.current) beep(n === 1 ? 880 : 520);
+        const line = countdownLine(n, seconds);
+        if (soundOn.current && !(line && speak(line))) beep(n === 1 ? 880 : 520);
         keepAlive();
         await sleep(1000);
         if (!alive.current) return;
       }
       setCount(null);
+      if (speak(SMILE)) await sleep(SMILE_MS);
       if (await whenReady()) {
         k--;
         continue;
@@ -382,7 +389,9 @@ export function SessionFlow({
         return;
       }
       setPhotos((m) => new Map(m).set(idx, frame));
+      const talking = !isRetake && speak(afterPhotoLine(indices.length - 1 - k));
       await sleep(Math.max(0, SHOW_PHOTO_MS - (Date.now() - taken)));
+      if (talking) await untilQuiet(1500);
       if (!alive.current) return;
     }
     setCurrent(null);
@@ -402,9 +411,12 @@ export function SessionFlow({
   /** Bonus moving clip after the photos (not on retakes). Frames stay in memory until the print is saved. */
   const recordClip = async () => {
     setClipText('Bonus: a moving clip! Wave, jump or make a funny face');
+    const talking = speak('Bonus! Wave or jump!');
     await sleep(1200);
+    if (talking) await untilQuiet(1500);
     for (let n = 3; n > 0; n--) {
       setCount(n);
+      speak(String(n));
       keepAlive();
       await sleep(1000);
       if (!alive.current) return;
@@ -413,6 +425,7 @@ export function SessionFlow({
     const v = video.current;
     if (!v || !v.videoWidth) return;
     setClipText('● Recording… keep moving!');
+    speak('Go!');
     const w = CLIP_WIDTH;
     const h = Math.round((w * v.videoHeight) / v.videoWidth / 2) * 2;
     const frames: HTMLCanvasElement[] = [];

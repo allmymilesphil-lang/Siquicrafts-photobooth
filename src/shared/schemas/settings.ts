@@ -57,6 +57,10 @@ export const kioskSettingsSchema = z.object({
   stickersEnabled: z.boolean(),
   /** After the photos, record a 2-second moving clip (boomerang GIF) that guests download with their photo. */
   movingClip: z.boolean(),
+  /** The computer's own voice counts down and says "Smile!". Guests can turn the sound off on the welcome screen. */
+  voice: z.boolean().default(true),
+  /** Name of the voice on this computer. Empty = the booth picks one. */
+  voiceName: z.string().max(200).default(''),
   /** Travel-style stamp with the place and date, added to each print (guests can move or remove it). */
   passportStamp: z.boolean(),
   /** Place on the stamp in Tourist Mode (events use the event name). */
@@ -147,6 +151,8 @@ export const DEFAULT_SETTINGS: SettingsMap = {
     defaultPhotoFilter: 'original',
     stickersEnabled: true,
     movingClip: true,
+    voice: true,
+    voiceName: '',
     passportStamp: true,
     stampPlace: 'Siquijor Island'
   },
