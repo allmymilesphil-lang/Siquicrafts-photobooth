@@ -308,6 +308,9 @@ function launchKiosk(): boolean {
     width: Math.min(1280, display.bounds.width),
     height: Math.min(800, display.bounds.height),
     autoHideMenuBar: true,
+    // On a Mac, the first tap on a window that isn't in front only brings it forward. With the admin in use on the other
+    // screen, that would swallow the guest's tap.
+    acceptFirstMouse: true,
     title: 'SiquiCrafts Photo Booth',
     backgroundColor: '#FFF9F0',
     webPreferences: webPreferences()
