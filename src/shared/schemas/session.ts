@@ -29,6 +29,24 @@ export const savePhotoSchema = z.object({
   data: base64
 });
 
+/** Who is in the photo: chooses the pose ideas (families also get more time for the first photo). */
+export const PARTIES = ['classic', 'couple', 'barkada', 'family'] as const;
+export type Party = (typeof PARTIES)[number];
+
+/** How far a photo is zoomed in and moved inside its spot. x and y go from -1 to 1 of the hidden part of the photo. */
+export const MAX_ZOOM = 2.5;
+export const photoCropSchema = z.object({
+  photo: z.number().int().min(1).max(8),
+  zoom: z.number().min(1).max(MAX_ZOOM),
+  x: z.number().min(-1).max(1),
+  y: z.number().min(-1).max(1)
+});
+export type PhotoCrop = z.infer<typeof photoCropSchema>;
+export const MAX_BRIGHTNESS = 30;
+
+/** Most sets of prints a guest can order in one session. */
+export const MAX_QUANTITY = 3;
+
 /** What the customer chose. Checked against the template's permissions in the main process. */
 /** A sticker a guest placed on their print, in template pixels (center point). */
 export const placedStickerSchema = z.object({
@@ -53,7 +71,11 @@ export const customizationSchema = z.object({
    * Which photo goes in each photo spot: one photo number (1 = first photo taken) per spot, in the design's
    * capture order. Null = photos in the order they were taken.
    */
-  arrangement: z.array(z.number().int().min(1).max(8)).max(8).nullable().default(null)
+  arrangement: z.array(z.number().int().min(1).max(8)).max(8).nullable().default(null),
+  party: z.enum(PARTIES).default('classic'),
+  crops: z.array(photoCropSchema).max(8).default([]),
+  /** Percent brighter or darker, for the photos only. */
+  brightness: z.number().int().min(-MAX_BRIGHTNESS).max(MAX_BRIGHTNESS).default(0)
 });
 export type Customization = z.infer<typeof customizationSchema>;
 
@@ -65,8 +87,20 @@ export const completeSessionSchema = z.object({
   /** Smaller JPEG copy of the final print for QR delivery (base64). Absent when delivery is off. */
   shareJpeg: base64.nullable().default(null),
   /** Short looping GIF (boomerang) recorded after the photos, delivered with the photo by QR. Absent when off. */
-  clipGif: base64.nullable().default(null)
+  clipGif: base64.nullable().default(null),
+  /** Sets of prints: the product's copies and price, this many times. Always 1 without a product. */
+  quantity: z.number().int().min(1).max(MAX_QUANTITY).default(1)
 });
+
+export const changeDesignSchema = z.object({ sessionId: idSchema, templateId: idSchema });
+
+/** What will come out of the printer for one set. `perSheet` is null when no printer is chosen for this print size. */
+export interface PrintPlan {
+  copies: number;
+  perSheet: number | null;
+}
+/** Where a guest's print is, from the booth's own print queue. 'sent' = the computer handed it to the printer. */
+export type GuestPrintState = 'none' | 'waiting' | 'sending' | 'sent' | 'failed';
 
 export const saveProgressSchema = z.object({ sessionId: idSchema, customization: customizationSchema });
 
@@ -102,6 +136,9 @@ export interface KioskTemplate {
   formatName: string;
   previewUrl: string | null;
   photoSlots: number;
+  /** To draw the design with sample pictures before the session starts. */
+  layout: TemplateLayout;
+  assetUrls: Record<string, string>;
 }
 
 export interface StartedSession {

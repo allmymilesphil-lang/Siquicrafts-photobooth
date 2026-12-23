@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
 import type { KioskConfig } from '@shared/schemas/booth';
 import { parsePassInput, type KioskPass } from '@shared/schemas/customerApp';
+import { GuestTop } from './GuestTop';
 import { Icon } from '../design-system/Icon';
 import { api, ApiError } from '../lib/api';
 import { openCamera, stopStream } from '../camera/camera';
@@ -32,7 +33,6 @@ export function PassScan({
   const [code, setCode] = useState('');
   const busyRef = useRef(false);
   const lastText = useRef('');
-  const theme = { ['--k-primary' as string]: config.primaryColor, ['--k-accent' as string]: config.accentColor } as CSSProperties;
 
   const claim = async (text: string) => {
     const input = parsePassInput(text);
@@ -93,13 +93,8 @@ export function PassScan({
   }, [config.camera]);
 
   return (
-    <div className="ks passscan" style={theme}>
-      <header className="ks__head">
-        <button type="button" className="ks__back" onClick={onBack} aria-label="Back">
-          <Icon name="back" size={34} />
-        </button>
-        <h1 className="ks__title">Scan your Session Pass</h1>
-      </header>
+    <div className="ks passscan">
+      <GuestTop title="Scan your Session Pass" onBack={onBack} />
       <div className="passscan__body">
         <div className="passscan__cam">
           {camError ? (
@@ -112,7 +107,8 @@ export function PassScan({
           )}
         </div>
         <div className="passscan__side">
-          <p className="ks__body">Hold the QR code on your phone up to the camera.</p>
+          <h2 className="ks__h2">Designed yours already?</h2>
+          <p className="ks__body">Hold the QR code on your phone up to the camera. Your design comes with it, so you go straight to the photos.</p>
           {busy && (
             <p className="passscan__status" role="status">
               <span className="kspinner kspinner--sm" /> Loading your design…

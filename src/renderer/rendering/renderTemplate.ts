@@ -1,5 +1,5 @@
 import type { Layer, PhotoLayer, TemplateLayout, TextLayer } from '@shared/schemas/template';
-import { fitFontSize, fitRect, wrapText } from '@shared/render/geometry';
+import { fitFontSize, fitRect, panRect, wrapText, type Pan } from '@shared/render/geometry';
 import { BUSINESS_TIME_ZONE } from '@shared/util/time';
 
 /**
@@ -25,6 +25,8 @@ export interface RenderOptions {
   includeBleed: boolean;
   images: Map<string, Drawable>;
   photos?: Map<number, Drawable>;
+  /** How the guest zoomed and moved the photo in each spot. */
+  pans?: Map<number, Pan>;
   values?: RenderValues;
   /** Draw "Photo N" labels inside empty photo slots. */
   labelPlaceholders?: boolean;
@@ -77,7 +79,9 @@ function drawPhoto(ctx: CanvasRenderingContext2D, l: PhotoLayer, opts: RenderOpt
   const photo = opts.photos?.get(l.captureIndex);
   if (photo) {
     const s = sizeOf(photo);
-    const r = fitRect(s.w, s.h, -l.w / 2, -l.h / 2, l.w, l.h, l.fit);
+    const pan = opts.pans?.get(l.captureIndex);
+    const whole = fitRect(s.w, s.h, -l.w / 2, -l.h / 2, l.w, l.h, l.fit);
+    const r = pan ? panRect(whole, s.w, s.h, pan) : whole;
     ctx.drawImage(photo, r.sx, r.sy, r.sw, r.sh, r.dx, r.dy, r.dw, r.dh);
   } else if (opts.labelPlaceholders) {
     const size = Math.max(14, Math.min(l.w, l.h) * 0.14);

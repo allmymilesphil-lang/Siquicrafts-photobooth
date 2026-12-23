@@ -103,8 +103,8 @@ try {
   // Session, then the whole app is killed as in a power cut
   await page.getByRole('button', { name: 'Launch Photo Booth' }).click();
   let kiosk = await windowAt('/kiosk');
-  await kiosk.getByRole('button', { name: /Start photo session/i }).click();
   await kiosk.getByRole('button', { name: 'Start', exact: true }).click();
+  await kiosk.getByRole('button', { name: 'I am ready' }).click();
   await kiosk.getByText('Photo 3 of 4').waitFor();
   app.process().kill('SIGKILL');
   await new Promise((r) => setTimeout(r, 1500));
@@ -141,6 +141,7 @@ try {
   step('camera unplugged: countdown waits, reconnects and carries on');
 
   // The screen itself crashes while the guest is choosing
+  await kiosk.getByRole('tab', { name: 'Look' }).click();
   await kiosk.getByRole('button', { name: 'Black and white' }).click();
   await kiosk.waitForTimeout(900);
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('/kiosk')).webContents.forcefullyCrashRenderer());
@@ -160,8 +161,8 @@ try {
       offered: await until(`document.body.innerText.includes('All the photos are safe.')`),
       continued: await until(press('Yes, continue')),
       review: await until(`document.body.innerText.includes('Make it yours')`),
-      look: await until(`document.querySelector('[aria-label="Look"] [aria-pressed="true"]')?.textContent === 'Black and white'`),
-      done: (await until(press('Finish'))) && (await until(`document.body.innerText.includes('All done!')`))
+      look: (await until(press('Look'))) && (await until(`document.querySelector('[aria-label="Look"] [aria-pressed="true"]')?.textContent === 'Black and white'`)),
+      done: (await until(press('See my print'))) && ((await js(press('Print'))) || (await until(press('Finish')))) && (await until(`document.body.innerText.includes('Thank you')`))
     };
   });
   assert.deepEqual(recovered, { offered: true, continued: true, review: true, look: true, done: true });
@@ -177,8 +178,8 @@ try {
   assert.equal((await invoke('sessions:get', { id: done.items[0].id })).customization.filter, 'bw');
   await invoke('booth:launch');
   kiosk = await windowAt('/kiosk');
-  await kiosk.getByRole('button', { name: /Start photo session/i }).click();
   await kiosk.getByRole('button', { name: 'Start', exact: true }).click();
+  await kiosk.getByRole('button', { name: 'I am ready' }).click();
   await kiosk.getByRole('heading', { name: 'Make it yours' }).waitFor({ timeout: 60_000 });
   const ask = kiosk.getByRole('alertdialog', { name: 'Are you still there?' });
   await ask.waitFor({ timeout: 25_000 });
@@ -188,7 +189,7 @@ try {
   await ask.waitFor({ state: 'detached' });
   await kiosk.getByRole('heading', { name: 'Make it yours' }).waitFor();
   await ask.waitFor({ timeout: 25_000 });
-  await kiosk.getByRole('button', { name: /Start photo session/i }).waitFor({ timeout: 30_000 });
+  await kiosk.getByRole('button', { name: 'Start', exact: true }).waitFor({ timeout: 30_000 });
   await kiosk.waitForTimeout(800);
   assert.equal(await kiosk.getByText('Were you in the middle').count(), 0, 'a guest who left is not offered to the next one');
   assert.equal((await invoke('sessions:list', { status: 'abandoned' })).total, 1);

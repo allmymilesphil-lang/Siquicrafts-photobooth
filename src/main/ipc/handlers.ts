@@ -252,7 +252,10 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
       return c.templates
         .available({ mode: k.mode, eventId: k.eventId })
         .filter((t) => !product || t.formatId === product.formatId)
-        .map((t) => ({
+        .map((t) => ({ t, full: c.templates.get(t.id) }))
+        .map(({ t, full }) => ({
+        layout: full.layout,
+        assetUrls: full.assetUrls,
         id: t.id,
         name: c.eventDesigns.guestName(t.id) ?? t.name,
         formatId: t.formatId,
@@ -266,6 +269,9 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
     'kiosk:saveProgress': (i: In<'kiosk:saveProgress'>) => (c.sessions.saveProgress(i.sessionId, i.customization), { ok: true as const }),
     'kiosk:interrupted': () => c.sessions.interrupted(),
     'kiosk:resumeSession': (i: In<'kiosk:resumeSession'>) => c.sessions.resume(i.sessionId),
+    'kiosk:changeDesign': (i: In<'kiosk:changeDesign'>) => c.sessions.changeDesign(i.sessionId, i.templateId),
+    'kiosk:printPlan': (i: In<'kiosk:printPlan'>) => c.printing.plan(i.sessionId),
+    'kiosk:printState': (i: In<'kiosk:printState'>) => ({ state: c.printing.guestState(i.sessionId) }),
     'cloud:status': () => c.delivery.status(),
     'cloud:connect': async (i: In<'cloud:connect'>) => changed(await c.delivery.connect(i, actor())),
     'cloud:disconnect': () => changed(c.delivery.disconnect(actor())),
@@ -278,7 +284,7 @@ export function createHandlers(c: Container, shell: ShellDeps): Handlers {
     'delivery:session': (i: In<'delivery:session'>) => c.delivery.forSession(i.id),
     'delivery:retry': (i: In<'delivery:retry'>) => changed(c.delivery.retry(i.id, actor())),
     'kiosk:completeSession': (i: In<'kiosk:completeSession'>) => {
-      const r = c.sessions.complete(i.sessionId, i.customization, i.finalPng);
+      const r = c.sessions.complete(i.sessionId, i.customization, i.finalPng, i.quantity);
       let delivery = null;
       try {
         delivery = c.delivery.createForSession(i.sessionId, i.shareJpeg, i.clipGif);

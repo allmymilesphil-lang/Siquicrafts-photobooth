@@ -281,29 +281,40 @@ try {
   await page.getByRole('button', { name: 'Launch Photo Booth' }).click();
   const kiosk = await kp;
   const kshot = (name) => kiosk.screenshot({ path: join(shots, `${name}.png`) });
-  await kiosk.getByRole('button', { name: /Start photo session/i }).click();
   await kiosk.getByRole('button', { name: 'Start', exact: true }).click();
+  await kiosk.getByRole('heading', { name: 'Who is in the photo?' }).waitFor();
+  await kshot('29c-kiosk-party');
+  await kiosk.getByRole('button', { name: /^Barkada/ }).click();
+  await kiosk.getByRole('button', { name: 'I am ready' }).click();
   await kiosk.locator('.cam__count').waitFor();
   await kshot('30-kiosk-countdown');
   await kiosk.getByRole('heading', { name: 'Make it yours' }).waitFor({ timeout: 90_000 });
   step('kiosk: 6 photos taken with countdown for a 3-photo strip');
 
+  await kshot('30a-kiosk-photos');
   // All booth filters are offered for every design (Settings → Kiosk → Photo filters).
+  await kiosk.getByRole('tab', { name: 'Look' }).click();
   for (const f of ['Original', 'Black and white', 'Warm vintage', 'Tropical warm', 'Soft film']) await kiosk.getByRole('group', { name: 'Look' }).getByRole('button', { name: f }).waitFor();
   await kiosk.getByRole('button', { name: 'Tropical warm' }).click();
   await kshot('30b-kiosk-filters');
   await kiosk.getByRole('button', { name: 'Black and white' }).click();
+  await kiosk.getByRole('tab', { name: 'Words' }).click();
   await kiosk.getByRole('button', { name: /^Message/ }).click();
   for (const k of ['S', 'A', 'L', 'A', 'M', 'A', 'T']) await kiosk.locator('.osk__key', { hasText: new RegExp(`^${k}$`, 'i') }).first().dispatchEvent('pointerdown');
   assert.equal(await kiosk.locator('.osk__field input').inputValue(), 'Salamat');
   await kshot('31-kiosk-keyboard');
   await kiosk.getByRole('button', { name: 'Done' }).click();
   await kiosk.getByText('Salamat').waitFor();
-  await kiosk.getByRole('button', { name: 'Retake' }).first().click();
-  await kiosk.getByText('Retake', { exact: true }).waitFor();
+  await kiosk.getByRole('tab', { name: 'Photos' }).click();
+  await kiosk.getByRole('button', { name: 'Photo 1, in spot 1' }).click();
+  await kiosk.getByRole('button', { name: /^Retake this photo/ }).click();
+  await kiosk.getByRole('button', { name: 'Take it again' }).click();
+  await kiosk.getByText('Retake photo 1').waitFor();
   await kiosk.getByRole('heading', { name: 'Make it yours' }).waitFor({ timeout: 60_000 });
-  // One retake allowed by default: the buttons are gone now
-  assert.equal(await kiosk.getByRole('button', { name: 'Retake' }).count(), 0);
+  // One retake allowed by default: the button is gone now
+  await kiosk.getByRole('button', { name: 'Photo 1, in spot 1' }).click();
+  assert.equal(await kiosk.getByRole('button', { name: /Retake/ }).count(), 0);
+  await kiosk.getByRole('button', { name: 'Done', exact: true }).click();
   await kiosk.waitForTimeout(500);
   await kshot('32-kiosk-review');
   step('kiosk: look, message on the touch keyboard, retake');
@@ -321,18 +332,38 @@ try {
   await kiosk.mouse.up();
   assert.equal(await arrPv.getAttribute('data-arrangement'), '2,1,3');
   await kiosk.getByRole('button', { name: 'Photo 5, not used' }).click();
-  await kiosk.getByText('Now tap the spot on your strip').waitFor();
+  await kiosk.getByText('Now tap the spot on your print').waitFor();
   await kiosk.mouse.click(spotPt(arrSpots[2]).x, spotPt(arrSpots[2]).y);
   assert.equal(await arrPv.getAttribute('data-arrangement'), '2,1,5');
   await kiosk.mouse.click(spotPt(arrSpots[0]).x, spotPt(arrSpots[0]).y);
-  await kiosk.getByText(/Now tap the photo you want in spot 1/).waitFor();
+  await kiosk.getByText(/Spot 1 is picked/).waitFor();
   await kiosk.waitForTimeout(300);
   await kshot('32b-kiosk-arrange');
   await kiosk.getByRole('button', { name: 'Photo 6, not used' }).click();
   assert.equal(await arrPv.getAttribute('data-arrangement'), '6,1,5');
+  // The picked photo zooms with the slider and moves with one finger; undo takes both back.
+  const crops = async () => JSON.parse(await arrPv.getAttribute('data-crops'));
+  await kiosk.getByLabel('Zoom').fill('2');
+  assert.deepEqual(await crops(), [{ photo: 6, zoom: 2, x: 0, y: 0 }]);
+  await kiosk.mouse.move(spotPt(arrSpots[0]).x, spotPt(arrSpots[0]).y);
+  await kiosk.mouse.down();
+  await kiosk.mouse.move(spotPt(arrSpots[0]).x + 30, spotPt(arrSpots[0]).y + 14, { steps: 4 });
+  await kiosk.mouse.up();
+  const moved = (await crops())[0];
+  assert.ok(moved.x > 0.05 && moved.y > 0.05, `photo moved inside its spot (${JSON.stringify(moved)})`);
+  assert.equal(await arrPv.getAttribute('data-arrangement'), '6,1,5', 'moving a picked photo does not swap it');
+  await kiosk.waitForTimeout(200);
+  await kshot('32a-kiosk-zoom');
+  await kiosk.waitForTimeout(900);
+  await kiosk.getByRole('button', { name: 'Undo' }).click();
+  assert.deepEqual(await crops(), []);
+  await kiosk.getByRole('button', { name: 'Redo' }).click();
+  assert.deepEqual(await crops(), [moved]);
+  step('kiosk: photo zoomed and moved, undo and redo');
   step('kiosk: photos swapped by dragging, unused photos 5 and 6 put on the strip');
 
   // Island stickers: the passport stamp is already on; add a sticker, resize, turn and drag it.
+  await kiosk.getByRole('tab', { name: 'Stickers' }).click();
   await kiosk.getByRole('group', { name: 'Stickers' }).waitFor();
   assert.equal(await kiosk.getByRole('button', { name: 'Add passport stamp' }).count(), 0);
   await kiosk.getByRole('button', { name: 'Add Hibiscus sticker' }).click();
@@ -393,13 +424,15 @@ try {
   await kshot('32b-kiosk-stickers');
   step('kiosk: island stickers and passport stamp');
 
-  await kiosk.getByRole('button', { name: 'Finish' }).click();
-  await kiosk.getByRole('heading', { name: 'All done!' }).waitFor({ timeout: 60_000 });
+  await kiosk.getByRole('button', { name: 'See my print' }).click();
+  await kiosk.getByRole('heading', { name: 'Happy with it?' }).waitFor();
+  await kiosk.getByRole('button', { name: /^(Print|Finish)$/ }).click();
+  await kiosk.getByRole('heading', { name: /^(Salamat|Thank you)/ }).waitFor({ timeout: 60_000 });
   const code = (await kiosk.locator('.done__code strong').textContent()).trim();
   assert.match(code, /^[A-Z2-9]{6}$/);
   await kshot('33-kiosk-done');
   await kiosk.getByRole('button', { name: 'Finish' }).click();
-  await kiosk.getByRole('button', { name: /Start photo session/i }).waitFor();
+  await kiosk.getByRole('button', { name: 'Start', exact: true }).waitFor();
   for (let i = 0; i < 5; i++) await kiosk.getByRole('button', { name: 'Staff' }).dispatchEvent('pointerdown');
   const kclosed = kiosk.waitForEvent('close');
   for (const d of '2468') await kiosk.getByRole('button', { name: d, exact: true }).click();
@@ -501,15 +534,26 @@ try {
   const kp2 = app.waitForEvent('window');
   await page.getByRole('button', { name: 'Launch Photo Booth' }).click();
   const kiosk2 = await kp2;
-  await kiosk2.getByRole('button', { name: /Start photo session/i }).click();
-  await kiosk2.getByRole('heading', { name: 'What would you like?' }).waitFor();
-  await kiosk2.getByText('₱250.00').waitFor();
-  await kiosk2.screenshot({ path: join(shots, '42-kiosk-products.png') });
-  await kiosk2.getByRole('button', { name: /DEMO 2×6 strip/ }).click();
   await kiosk2.getByRole('button', { name: 'Start', exact: true }).click();
+  await kiosk2.getByRole('heading', { name: 'Who is in the photo?' }).waitFor();
+  // The 4R photo has no design on offer in Tourist Mode, so guests only see the strip and its price.
+  await kiosk2.getByText('₱200.00').first().waitFor();
+  assert.equal(await kiosk2.getByText('₱250.00').count(), 0, 'a product without a design is not offered');
+  await kiosk2.screenshot({ path: join(shots, '42-kiosk-products.png') });
+  await kiosk2.getByRole('button', { name: /^Classic/ }).click();
+  await kiosk2.getByRole('button', { name: 'I am ready' }).click();
   await kiosk2.getByRole('heading', { name: 'Make it yours' }).waitFor({ timeout: 90_000 });
-  await kiosk2.getByRole('button', { name: 'Finish' }).click();
-  await kiosk2.getByRole('heading', { name: 'All done!' }).waitFor({ timeout: 60_000 });
+  await kiosk2.getByRole('button', { name: 'See my print' }).click();
+  await kiosk2.getByRole('heading', { name: 'Happy with it?' }).waitFor();
+  // Two sets cost twice as much; back to one
+  await kiosk2.getByText('₱200.00').waitFor();
+  await kiosk2.getByRole('button', { name: 'More' }).click();
+  await kiosk2.getByText('₱400.00').waitFor();
+  await kiosk2.getByRole('button', { name: 'Fewer' }).click();
+  await kiosk2.waitForTimeout(300);
+  await kiosk2.screenshot({ path: join(shots, '43-kiosk-check.png') });
+  await kiosk2.getByRole('button', { name: /^(Print|Finish)$/ }).click();
+  await kiosk2.getByRole('heading', { name: /^(Salamat|Thank you)/ }).waitFor({ timeout: 60_000 });
   const code2 = (await kiosk2.locator('.done__code strong').textContent()).trim();
   await kiosk2.getByRole('img', { name: 'QR code to download your photo' }).waitFor();
   // Delivery is connected, so the booth also recorded the moving clip after the photos.
@@ -517,7 +561,7 @@ try {
   await kiosk2.waitForTimeout(400);
   await kiosk2.screenshot({ path: join(shots, '44-kiosk-qr.png') });
   await kiosk2.getByRole('button', { name: 'Finish' }).click();
-  await kiosk2.getByRole('button', { name: /Start photo session/i }).waitFor();
+  await kiosk2.getByRole('button', { name: 'Start', exact: true }).waitFor();
   for (let i = 0; i < 5; i++) await kiosk2.getByRole('button', { name: 'Staff' }).dispatchEvent('pointerdown');
   // Forgot PIN: the owner leaves with their admin account instead.
   await kiosk2.getByRole('button', { name: /Forgot PIN/ }).click();
@@ -691,9 +735,9 @@ try {
   await kiosk3.getByRole('button', { name: 'Done', exact: true }).click();
   await kiosk3.getByRole('alert').waitFor({ state: 'hidden' });
   // The pass chose the strip design, so only the strip product fits and the camera opens straight away.
-  await kiosk3.getByRole('button', { name: 'Start', exact: true }).or(kiosk3.getByRole('alert')).first().waitFor({ timeout: 30_000 });
+  await kiosk3.getByRole('button', { name: 'I am ready' }).or(kiosk3.getByRole('alert')).first().waitFor({ timeout: 30_000 });
   if (await kiosk3.getByRole('alert').isVisible()) throw new Error(`pass refused: ${await kiosk3.getByRole('alert').textContent()}`);
-  await kiosk3.getByRole('button', { name: 'Start', exact: true }).click();
+  await kiosk3.getByRole('button', { name: 'I am ready' }).click();
   await kiosk3
     .getByRole('heading', { name: 'Make it yours' })
     .waitFor({ timeout: 90_000 })
@@ -705,11 +749,13 @@ try {
   await kiosk3.screenshot({ path: join(shots, '56-kiosk-pass-design.png') });
   const placed = Number(await kiosk3.locator('canvas[data-sticker-count]').first().getAttribute('data-sticker-count'));
   if (designedOnPhone) assert.ok(placed >= 3, `stickers from the phone design are on the strip (got ${placed})`);
-  await kiosk3.getByRole('button', { name: 'Finish' }).click();
-  await kiosk3.getByRole('heading', { name: 'All done!' }).waitFor({ timeout: 60_000 });
+  await kiosk3.getByRole('button', { name: 'See my print' }).click();
+  await kiosk3.getByRole('heading', { name: 'Happy with it?' }).waitFor();
+  await kiosk3.getByRole('button', { name: /^(Print|Finish)$/ }).click();
+  await kiosk3.getByRole('heading', { name: /^(Salamat|Thank you)/ }).waitFor({ timeout: 60_000 });
   const code3 = (await kiosk3.locator('.done__code strong').textContent()).trim();
   await kiosk3.getByRole('button', { name: 'Finish' }).click();
-  await kiosk3.getByRole('button', { name: /Start photo session/i }).waitFor();
+  await kiosk3.getByRole('button', { name: 'Start', exact: true }).waitFor();
   for (let i = 0; i < 5; i++) await kiosk3.getByRole('button', { name: 'Staff' }).dispatchEvent('pointerdown');
   await kiosk3.getByRole('button', { name: /Forgot PIN/ }).click();
   const kclosed3 = kiosk3.waitForEvent('close');
@@ -821,19 +867,21 @@ try {
     await kiosk4.getByRole('button', { name: /Type my pass code/ }).click();
     await kiosk4.getByRole('dialog', { name: /Pass code/ }).locator('input').fill(ownCode);
     await kiosk4.getByRole('button', { name: 'Done', exact: true }).click();
-    await kiosk4.getByRole('button', { name: 'Start', exact: true }).or(kiosk4.getByRole('alert')).first().waitFor({ timeout: 30_000 });
+    await kiosk4.getByRole('button', { name: 'I am ready' }).or(kiosk4.getByRole('alert')).first().waitFor({ timeout: 30_000 });
     if (await kiosk4.getByRole('alert').isVisible()) throw new Error(`own pass refused: ${await kiosk4.getByRole('alert').textContent()}`);
-    await kiosk4.getByRole('button', { name: 'Start', exact: true }).click();
+    await kiosk4.getByRole('button', { name: 'I am ready' }).click();
     await kiosk4.getByRole('heading', { name: 'Make it yours' }).waitFor({ timeout: 90_000 });
     // Name and message belong to the original artwork, so an own design does not offer them.
     assert.equal(await kiosk4.getByText('Your name', { exact: false }).count(), 0);
     await kiosk4.waitForTimeout(500);
     await kiosk4.screenshot({ path: join(shots, '60-kiosk-own-design.png') });
-    await kiosk4.getByRole('button', { name: 'Finish' }).click();
-    await kiosk4.getByRole('heading', { name: 'All done!' }).waitFor({ timeout: 60_000 });
+    await kiosk4.getByRole('button', { name: 'See my print' }).click();
+    await kiosk4.getByRole('heading', { name: 'Happy with it?' }).waitFor();
+    await kiosk4.getByRole('button', { name: /^(Print|Finish)$/ }).click();
+    await kiosk4.getByRole('heading', { name: /^(Salamat|Thank you)/ }).waitFor({ timeout: 60_000 });
     const code4 = (await kiosk4.locator('.done__code strong').textContent()).trim();
     await kiosk4.getByRole('button', { name: 'Finish' }).click();
-    await kiosk4.getByRole('button', { name: /Start photo session/i }).waitFor();
+    await kiosk4.getByRole('button', { name: 'Start', exact: true }).waitFor();
     for (let i = 0; i < 5; i++) await kiosk4.getByRole('button', { name: 'Staff' }).dispatchEvent('pointerdown');
     await kiosk4.getByRole('button', { name: /Forgot PIN/ }).click();
     const kclosed4 = kiosk4.waitForEvent('close');
@@ -886,13 +934,15 @@ try {
   const kp5 = app.waitForEvent('window');
   await page.getByRole('button', { name: 'Launch Photo Booth' }).click();
   const kiosk5 = await kp5;
-  await kiosk5.getByRole('button', { name: /Start photo session/i }).click();
   await kiosk5.getByRole('button', { name: 'Start', exact: true }).click();
+  await kiosk5.getByRole('button', { name: 'I am ready' }).click();
   await kiosk5.getByRole('heading', { name: 'Make it yours' }).waitFor({ timeout: 90_000 });
   await kiosk5.waitForTimeout(500);
   await kiosk5.screenshot({ path: join(shots, '63-kiosk-landscape.png') });
-  await kiosk5.getByRole('button', { name: 'Finish' }).click();
-  await kiosk5.getByRole('heading', { name: 'All done!' }).waitFor({ timeout: 60_000 });
+  await kiosk5.getByRole('button', { name: 'See my print' }).click();
+  await kiosk5.getByRole('heading', { name: 'Happy with it?' }).waitFor();
+  await kiosk5.getByRole('button', { name: /^(Print|Finish)$/ }).click();
+  await kiosk5.getByRole('heading', { name: /^(Salamat|Thank you)/ }).waitFor({ timeout: 60_000 });
   const done5 = (await call('sessions:list', { status: 'completed', eventId: wedding.id, search: '', withPhotos: true, limit: 5, offset: 0 })).items[0];
   const isLandscapeJob = (j) => !j.test && j.rotate;
   assert.ok(!printLogs().some(isLandscapeJob), 'nothing printed on its side before');

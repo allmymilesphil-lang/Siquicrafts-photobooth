@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { KioskConfig } from '@shared/schemas/booth';
 import { api, ApiError, onStateChanged } from '../lib/api';
 import { Icon } from '../design-system/Icon';
 import { Logo } from '../design-system/Logo';
+import { beep } from './sound';
+import { samplePrint } from './samplePrint';
+import { guestTheme } from './guestTheme';
 import { WelcomeScreen } from './WelcomeScreen';
 import { PinPad } from './PinPad';
 import { SessionFlow } from './session/SessionFlow';
@@ -17,7 +20,6 @@ const STILL_THERE_SECONDS = 20;
 
 /**
  * Customer-facing kiosk: welcome screen, the photo session (Phase 3), inactivity reset and the PIN-protected staff exit.
- * Session Pass scanning arrives with the customer app (Phase 5).
  */
 export function KioskApp() {
   const [config, setConfig] = useState<KioskConfig | null>(null);
@@ -28,6 +30,10 @@ export function KioskApp() {
   const [stillThere, setStillThere] = useState(false);
   /** An unfinished session to continue after a crash, power cut or camera problem. */
   const [interrupted, setInterrupted] = useState<InterruptedSession | null>(null);
+  /** Pictures of the designs on offer, for the welcome screen. */
+  const [designs, setDesigns] = useState<string[]>([]);
+  const [largeText, setLargeText] = useState(false);
+  const [sound, setSound] = useState(false);
   const [resumeId, setResumeId] = useState<string | null>(null);
   const declined = useRef(new Set<string>());
   const taps = useRef<number[]>([]);
@@ -36,6 +42,9 @@ export function KioskApp() {
   const load = useCallback(async () => {
     try {
       setConfig(await api('kiosk:config'));
+      const list = await api('kiosk:templates', { productId: null }).catch(() => []);
+      const pictures = await Promise.all(list.slice(0, 3).map((t, i) => samplePrint(t, (['couple', 'barkada', 'family'] as const)[i]!)));
+      setDesigns(pictures.filter((p) => p !== null));
       setError(null);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : String(e));
@@ -112,7 +121,9 @@ export function KioskApp() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const secretTap = () => {
+  /** Five quick taps in the top left corner. Taps on a button there (Back, Undo) belong to the guest and don't count. */
+  const secretTap = (e: ReactPointerEvent) => {
+    if (e.clientX > 90 || e.clientY > 90 || (e.target as Element).closest('button:not(.kiosk-secret)')) return;
     const now = Date.now();
     taps.current = [...taps.current.filter((t) => now - t < 3000), now];
     if (taps.current.length >= 5) {
@@ -126,6 +137,7 @@ export function KioskApp() {
     setResumeId(null);
     setInterrupted(null);
     setStillThere(false);
+    setLargeText(false);
     setScreen('welcome');
   }, []);
 
@@ -141,19 +153,37 @@ export function KioskApp() {
   if (!config) return <div className="kiosk-message" />;
 
   return (
-    <div className={`kiosk${config.hideCursor ? ' kiosk--no-cursor' : ''}`}>
+    <div className={`kiosk${config.hideCursor ? ' kiosk--no-cursor' : ''}${largeText ? ' kiosk--large' : ''}`} style={guestTheme(config)} onPointerDownCapture={secretTap}>
       {screen === 'welcome' && !interrupted && (
         <WelcomeScreen
           config={config}
+          designs={designs}
           onStart={() => {
             setPass(null);
             setScreen('start');
           }}
           onScan={config.customerAppEnabled ? () => setScreen('scan') : undefined}
           footer={config.showConsentNotice ? <p className="welcome__consent">{config.consentNotice}</p> : null}
+          tools={
+            <>
+              <button type="button" aria-pressed={largeText} onClick={() => setLargeText(!largeText)}>
+                Larger text
+              </button>
+              <button
+                type="button"
+                aria-pressed={sound}
+                onClick={() => {
+                  setSound(!sound);
+                  if (!sound) beep(660);
+                }}
+              >
+                Sound {sound ? 'on' : 'off'}
+              </button>
+            </>
+          }
         />
       )}
-      {screen === 'start' && <SessionFlow config={config} onExit={backToWelcome} keepAlive={() => resetIdle.current()} pass={pass} resumeId={resumeId} />}
+      {screen === 'start' && <SessionFlow config={config} onExit={backToWelcome} keepAlive={() => resetIdle.current()} pass={pass} resumeId={resumeId} sound={sound} />}
       {screen === 'scan' &&
         (config.customerAppEnabled ? (
           <PassScan
@@ -171,17 +201,15 @@ export function KioskApp() {
           />
         ) : (
           <NotYet
-            config={config}
             icon="qrScan"
             title="Session Pass scanning is not set up yet"
-            body="Please tap Start photo session to design your strip here."
+            body="Please tap Start to design your strip here."
             onBack={backToWelcome}
           />
         ))}
 
       {screen === 'welcome' && interrupted && (
         <ContinueSession
-          config={config}
           session={interrupted}
           onContinue={() => {
             setPass(null);
@@ -195,19 +223,19 @@ export function KioskApp() {
           }}
         />
       )}
-      {stillThere && screen === 'start' && <StillThere config={config} onStay={() => resetIdle.current()} onLeave={backToWelcome} />}
+      {stillThere && screen === 'start' && <StillThere onStay={() => resetIdle.current()} onLeave={backToWelcome} />}
 
-      <button type="button" className="kiosk-secret" aria-label="Staff" onPointerDown={secretTap} />
+      <button type="button" className="kiosk-secret" aria-label="Staff" tabIndex={-1} />
       {exitOpen && <PinPad onClose={() => setExitOpen(false)} />}
     </div>
   );
 }
 
 /** Shown after a crash, power cut or camera problem. Never shows the photos: the next person may not be the same guest. */
-function ContinueSession({ config, session, onContinue, onDecline }: { config: KioskConfig; session: InterruptedSession; onContinue: () => void; onDecline: () => void }) {
+function ContinueSession({ session, onContinue, onDecline }: { session: InterruptedSession; onContinue: () => void; onDecline: () => void }) {
   const n = session.photosTaken;
   return (
-    <div className="kscreen" style={{ ['--k-primary' as string]: config.primaryColor, ['--k-accent' as string]: config.accentColor }}>
+    <div className="kscreen">
       <div className="kscreen__icon">
         <Icon name="camera" size={64} />
       </div>
@@ -227,7 +255,7 @@ function ContinueSession({ config, session, onContinue, onDecline }: { config: K
   );
 }
 
-function StillThere({ config, onStay, onLeave }: { config: KioskConfig; onStay: () => void; onLeave: () => void }) {
+function StillThere({ onStay, onLeave }: { onStay: () => void; onLeave: () => void }) {
   const [left, setLeft] = useState(STILL_THERE_SECONDS);
   const leave = useRef(onLeave);
   leave.current = onLeave;
@@ -244,7 +272,7 @@ function StillThere({ config, onStay, onLeave }: { config: KioskConfig; onStay: 
     return () => clearInterval(t);
   }, []);
   return (
-    <div className="still" role="alertdialog" aria-modal="true" aria-label="Are you still there?" style={{ ['--k-primary' as string]: config.primaryColor, ['--k-accent' as string]: config.accentColor }}>
+    <div className="still" role="alertdialog" aria-modal="true" aria-label="Are you still there?">
       <div className="still__box">
         <h2 className="ks__h2">Are you still there?</h2>
         <p className="ks__body">
@@ -258,9 +286,9 @@ function StillThere({ config, onStay, onLeave }: { config: KioskConfig; onStay: 
   );
 }
 
-function NotYet({ config, icon, title, body, onBack }: { config: KioskConfig; icon: 'qrScan'; title: string; body: string; onBack: () => void }) {
+function NotYet({ icon, title, body, onBack }: { icon: 'qrScan'; title: string; body: string; onBack: () => void }) {
   return (
-    <div className="kscreen" style={{ ['--k-primary' as string]: config.primaryColor, ['--k-accent' as string]: config.accentColor }}>
+    <div className="kscreen">
       <div className="kscreen__icon">
         <Icon name={icon} size={64} />
       </div>

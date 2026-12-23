@@ -91,7 +91,7 @@ export function toRecord(r: SessionRow): SaleRecord {
     eventName: r.mode === 'event' ? r.event_name ?? null : null,
     locationName: r.location_name || null,
     productName: r.product_name ?? null,
-    copies: r.product_copies == null ? null : Number(r.product_copies),
+    copies: r.product_copies == null ? null : Number(r.product_copies) * Number(r.quantity ?? 1),
     priceCentavos: r.price_centavos == null ? null : Number(r.price_centavos),
     startedAt: r.started_at,
     completedAt: r.completed_at,
