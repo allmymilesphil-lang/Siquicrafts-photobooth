@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { formatPixels, mmToPx } from '../../src/shared/schemas/printFormat';
 import { DEFAULT_PERMISSIONS, photoSlotCount, type TemplateLayout, type TemplateSave } from '../../src/shared/schemas/template';
+import { NEW_EVENT_BOOTH } from '../../src/shared/schemas/event';
 import { eventInput, testContainer } from './helpers';
 
 const actor = { userId: null };
@@ -148,6 +149,8 @@ describe('templates', () => {
     expect(c.templates.available({ mode: 'tourist', eventId: null }).map((x) => x.id)).toEqual([t.id]);
 
     const ev = c.events.create(eventInput(c), actor);
+    expect(c.templates.available({ mode: 'event', eventId: ev.id })).toEqual([]);
+    c.events.update(ev.id, eventInput(c, { booth: { ...NEW_EVENT_BOOTH, publicTemplates: true } }), actor);
     expect(c.templates.available({ mode: 'event', eventId: ev.id }).map((x) => x.id)).toEqual([t.id]);
     c.templates.setEventTemplates(ev.id, [priv.id], actor);
     expect(c.templates.available({ mode: 'event', eventId: ev.id }).map((x) => x.id)).toEqual([priv.id]);

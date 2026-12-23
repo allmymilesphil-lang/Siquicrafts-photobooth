@@ -24,7 +24,7 @@ import {
 } from '../schemas/template';
 import { hardwareSettingsSchema } from '../schemas/settings';
 import { PRODUCT_STATUSES, productInputSchema, type Product } from '../schemas/product';
-import { PRINTER_MODELS, profileInputSchema, routesInputSchema, type PrintJob, type PrintRoute, type Printer, type SystemPrinter } from '../schemas/printing';
+import { PRINTER_MODELS, profileInputSchema, routesInputSchema, type PrintJob, type PrintRoute, type Printer, type SheetPreview, type SystemPrinter } from '../schemas/printing';
 import {
   completeSessionSchema,
   reportCameraSchema,
@@ -69,6 +69,7 @@ const ch =
   });
 
 const none = z.object({}).strict().optional();
+const pngData = z.string().max(40_000_000, 'Image is too large').regex(/^[A-Za-z0-9+/]+={0,2}$/, 'Image data is not valid');
 const byId = z.object({ id: idSchema });
 const creditPayInput = z.object({ id: idSchema, payCode: z.string().min(1).max(40).optional() });
 
@@ -216,6 +217,9 @@ export const IPC = {
   'printers:routes': ch<PrintRoute[]>()(z.object({ scope: routesInputSchema.shape.scope }), 'admin', 'booth.view'),
   'printers:setRoutes': ch<PrintRoute[]>()(routesInputSchema, 'admin', 'events.manage'),
   'print:jobs': ch<PrintJob[]>()(none, 'admin', 'booth.view'),
+  // `png`: the design drawn with sample photos, base64. The preview is a smaller copy; the test print is full size.
+  'print:designPreview': ch<SheetPreview>()(z.object({ designId: idSchema, png: pngData }), 'admin', 'booth.view'),
+  'print:designTest': ch<PrintJob>()(z.object({ designId: idSchema, png: pngData }), 'admin', 'booth.launch'),
   'print:session': ch<PrintJob>()(z.object({ sessionId: idSchema, reprint: z.boolean(), copies: z.number().int().min(1).max(10).optional() }), 'admin', 'booth.launch'),
   'print:retry': ch<PrintJob>()(byId, 'admin', 'booth.launch'),
   'print:cancel': ch<PrintJob>()(byId, 'admin', 'booth.launch'),

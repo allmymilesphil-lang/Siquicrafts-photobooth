@@ -9,10 +9,12 @@ import {
   Button,
   Card,
   ColorField,
+  NumberField,
   SelectField,
   Spinner,
   TextAreaField,
   TextField,
+  Toggle,
   useToast
 } from '../../design-system/components';
 import { Icon } from '../../design-system/Icon';
@@ -83,6 +85,7 @@ export function EventEditorPage() {
     setDirty(true);
   };
   const updateDetails = (patch: Partial<EventInput['details']>) => update({ details: { ...form.details, ...patch } });
+  const updateBooth = (patch: Partial<EventInput['booth']>) => update({ booth: { ...form.booth, ...patch } });
   const updateBranding = (patch: Partial<EventInput['branding']>) => update({ branding: { ...form.branding, ...patch } });
 
   const save = async () => {
@@ -289,8 +292,42 @@ export function EventEditorPage() {
           </div>
         </Card>
 
+        <Card title="Booth flow" subtitle="How the booth runs at this event">
+          <div className="stack">
+            <div className="form-grid">
+              <SelectField
+                label="How many photos guests take"
+                value={form.booth.photoCount}
+                onChange={(e) => updateBooth({ photoCount: e.target.value as 'layout' | 'fixed' })}
+                options={[
+                  { value: 'layout', label: 'As many as the layout has' },
+                  { value: 'fixed', label: 'Always the same number' }
+                ]}
+                hint={form.booth.photoCount === 'fixed' ? 'Set the number under "Photos to take" below.' : undefined}
+              />
+              {form.booth.photoCount === 'layout' && (
+                <NumberField label="Extra photos to choose from" value={form.booth.extraShots} onValue={(n) => updateBooth({ extraShots: n })} min={0} max={7} hint="0 = no extras. With extras, guests pick their favourites. A session has at most 8 photos." error={errors['booth.extraShots']} />
+              )}
+              <SelectField
+                label="Prints"
+                value={form.booth.prints}
+                onChange={(e) => updateBooth({ prints: e.target.value as 'included' | 'products' })}
+                options={[
+                  { value: 'included', label: 'Included in the event (no prices shown)' },
+                  { value: 'products', label: 'Guests choose a product and price' }
+                ]}
+                hint={form.booth.prints === 'included' ? `Each session prints ${Math.max(1, form.sessionConfig.printQuantity)}. Change it under "Prints per session" below.` : undefined}
+              />
+            </div>
+            <div className="toggle-list">
+              <Toggle label="Passport stamp" description={settings.data.kiosk.passportStamp ? 'Puts the "ARRIVED" stamp on prints. Guests can remove it.' : 'Turned off for the whole booth in Settings → Kiosk, so it does not print here either.'} checked={form.booth.passportStamp} onChange={(v) => updateBooth({ passportStamp: v })} disabled={!settings.data.kiosk.passportStamp} />
+              <Toggle label="Use public templates when this event has no designs" description="When off, guests see only the designs you chose for this event" checked={form.booth.publicTemplates} onChange={(v) => updateBooth({ publicTemplates: v })} />
+            </div>
+          </div>
+        </Card>
+
         <Card title="Photo session rules" subtitle="Copied from Tourist Mode when the event was created. Change them for this event only.">
-          <SessionConfigEditor value={form.sessionConfig} onChange={(v) => update({ sessionConfig: v })} errors={errors} />
+          <SessionConfigEditor value={form.sessionConfig} onChange={(v) => update({ sessionConfig: v })} errors={errors} photosByLayout={form.booth.photoCount === 'layout'} />
         </Card>
 
         <div className="grid-2">
@@ -336,16 +373,18 @@ export function EventEditorPage() {
             <p className="page-sub">Create the event first, then add its designs.</p>
           </Card>
         ) : (
-          <EventDesignsCard eventId={id!} readOnly={readOnly} dirty={dirty} />
+          <EventDesignsCard eventId={id!} readOnly={readOnly} dirty={dirty} publicTemplates={form.booth.publicTemplates} />
         )}
 
         <Card title="Library templates for this event" subtitle="Optional. Also offer designs from your Template Library.">
           {isNew ? <p className="page-sub">Create the event first, then choose its templates.</p> : <EventTemplatePicker eventId={id!} readOnly={readOnly} />}
         </Card>
 
-        <Card title="Products for this event" subtitle="What guests can buy. With none selected, the booth offers all active products.">
-          {isNew ? <p className="page-sub">Create the event first, then choose its products.</p> : <EventProductPicker eventId={id!} readOnly={readOnly} />}
-        </Card>
+        {form.booth.prints === 'products' && (
+          <Card title="Products for this event" subtitle="What guests can buy. With none selected, the booth offers all active products.">
+            {isNew ? <p className="page-sub">Create the event first, then choose its products.</p> : <EventProductPicker eventId={id!} readOnly={readOnly} />}
+          </Card>
+        )}
 
         <Card title="Printing for this event" subtitle="Which printer prints each size during this event. Sizes left on “Same as Tourist Mode” use the Tourist Mode printer.">
           {isNew ? <p className="page-sub">Create the event first, then choose its printers.</p> : <RoutesEditor scope={id!} />}

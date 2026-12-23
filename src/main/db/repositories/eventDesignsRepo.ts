@@ -21,6 +21,9 @@ export class EventDesignsRepo {
   get(id: string): DesignRow | undefined {
     return this.db.get<DesignRow>('SELECT * FROM event_designs WHERE id = ?', [id]);
   }
+  layoutOf(templateId: string): string | undefined {
+    return this.db.get<{ layout_id: string }>('SELECT layout_id FROM event_designs WHERE template_id = ?', [templateId])?.layout_id;
+  }
   /** Template ids that belong to event designs, with the event that owns each. */
   owners(): Map<string, string> {
     return new Map(this.db.all<{ template_id: string; event_id: string }>('SELECT template_id, event_id FROM event_designs').map((r) => [r.template_id, r.event_id]));

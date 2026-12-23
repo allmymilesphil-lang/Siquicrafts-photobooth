@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   eventInputSchema,
+  NEW_EVENT_BOOTH,
   type BoothEvent,
   type EventInput,
   type EventListFilter,
@@ -37,6 +38,7 @@ export class EventService {
       notes: '',
       status: 'draft',
       details: EMPTY_EVENT_DETAILS,
+      booth: NEW_EVENT_BOOTH,
       branding: {
         primaryColor: tourist.primaryColor,
         accentColor: tourist.accentColor,
@@ -113,6 +115,7 @@ export class EventService {
       organizerContact: src.organizerContact,
       notes: src.notes,
       details: src.details,
+      booth: src.booth,
       branding: src.branding,
       sessionConfig: src.sessionConfig,
       qrDelivery: src.qrDelivery,

@@ -38,7 +38,9 @@ export const profileInputSchema = z.object({
   /** Fine-tuning after a test print: move the page right/down (mm, negative = left/up) and enlarge it (%). */
   offsetXMm: z.number().min(-10).max(10).default(0),
   offsetYMm: z.number().min(-10).max(10).default(0),
-  scalePct: z.number().min(90).max(110).default(100)
+  scalePct: z.number().min(90).max(110).default(100),
+  /** Thin dashed lines to cut along: between prints that share a sheet, or around a print smaller than the paper. */
+  cutGuides: z.boolean().default(false)
 });
 export type ProfileInput = z.infer<typeof profileInputSchema>;
 
@@ -111,4 +113,19 @@ export interface SheetSpec {
   offsetXMm?: number;
   offsetYMm?: number;
   scalePct?: number;
+  cutGuides?: boolean;
+}
+
+/** How a design lands on the paper of the printer an event uses for it. */
+export interface SheetPreview {
+  html: string;
+  printerName: string;
+  paperWidthMm: number;
+  paperHeightMm: number;
+  perSheet: PerSheet;
+  fit: ProfileFit;
+  borderless: boolean;
+  cutGuides: boolean;
+  confirmed: boolean;
+  connected: boolean;
 }

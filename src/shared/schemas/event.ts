@@ -19,6 +19,22 @@ export const eventBrandingSchema = z.object({
 });
 export type EventBranding = z.infer<typeof eventBrandingSchema>;
 
+/** How the booth runs an event. */
+export const eventBoothSchema = z.object({
+  /** 'layout': one photo per photo spot of the design, plus extraShots. 'fixed': the "Photos to take" number. */
+  photoCount: z.enum(['layout', 'fixed']),
+  extraShots: z.number().int().min(0).max(7),
+  /** 'included': guests see no products or prices, and get the event's prints per session. */
+  prints: z.enum(['included', 'products']),
+  passportStamp: z.boolean(),
+  /** Offer the public templates while the event has no designs of its own. */
+  publicTemplates: z.boolean()
+});
+export type EventBooth = z.infer<typeof eventBoothSchema>;
+export const NEW_EVENT_BOOTH: EventBooth = { photoCount: 'layout', extraShots: 0, prints: 'included', passportStamp: false, publicTemplates: false };
+/** Events made before these settings existed keep running as they did. */
+export const OLD_EVENT_BOOTH: EventBooth = { photoCount: 'fixed', extraShots: 0, prints: 'products', passportStamp: true, publicTemplates: true };
+
 export const scheduleSlotSchema = z
   .object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), opensAt: timeOfDaySchema, closesAt: timeOfDaySchema })
   .refine((s) => s.opensAt < s.closesAt, { message: 'Closing time must be after opening time', path: ['closesAt'] });
@@ -36,6 +52,7 @@ export const eventInputSchema = z.object({
   /** Names, age and message printed on the event's designs. */
   details: eventDetailsSchema.default(EMPTY_EVENT_DETAILS),
   branding: eventBrandingSchema,
+  booth: eventBoothSchema.default(OLD_EVENT_BOOTH),
   sessionConfig: sessionConfigSchema,
   qrDelivery: qrDeliverySchema,
   retention: retentionSchema,

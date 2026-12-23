@@ -61,6 +61,8 @@ export class ProductService {
   available(context: { mode: 'tourist' | 'event'; eventId: string | null }): Product[] {
     const all = this.list().filter((p) => p.status === 'active' && p.formatEnabled);
     if (context.mode === 'event' && context.eventId) {
+      // Prints are part of the event: no product or price step at the booth.
+      if (this.repos.events.get(context.eventId)?.booth.prints === 'included') return [];
       const ids = this.repos.products.eventProductIds(context.eventId);
       if (ids.length) return ids.map((i) => all.find((p) => p.id === i)).filter((p): p is Product => !!p);
     }

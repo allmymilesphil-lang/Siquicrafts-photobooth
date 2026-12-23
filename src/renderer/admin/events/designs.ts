@@ -15,6 +15,13 @@ export async function eventLogo(e: Pick<BoothEvent, 'branding'>): Promise<(Desig
 export const renderDesign = (layout: TemplateLayout, urls: Record<string, string>, kind: 'live' | 'saved') =>
   renderToPng(layout, urls, kind === 'live' ? { scale: 1, maxSide: 1040, includeBleed: false, photos: samplePhotos(photoSlotCount(layout)) } : { scale: 1, maxSide: 640, includeBleed: false, labelPlaceholders: true });
 
+/** A saved design with sample photos, for the print preview (small) or a test print (full print size, with bleed). */
+export async function designPicture(d: EventDesign, full: boolean): Promise<string> {
+  const t = await api('templates:get', { id: d.templateId });
+  const url = await renderToPng(t.layout, t.assetUrls, { scale: 1, ...(full ? {} : { maxSide: 1000 }), includeBleed: true, photos: samplePhotos(photoSlotCount(t.layout)) });
+  return url.split(',')[1]!;
+}
+
 /**
  * Brings an event's designs up to date after its name, date, message, logo or colors changed. Designs that already match
  * are left alone, and so are designs changed by hand. Returns how many changed.

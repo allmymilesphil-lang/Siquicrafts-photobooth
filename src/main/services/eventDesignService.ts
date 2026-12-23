@@ -25,6 +25,12 @@ export class EventDesignService {
     return this.toDesign(this.row(id));
   }
 
+  /** Guests are already at the event, so its designs show only their layout's name. */
+  guestName(templateId: string): string | null {
+    const layoutId = this.repos.eventDesigns.layoutOf(templateId);
+    return EVENT_LAYOUTS.find((l) => l.id === layoutId)?.name ?? null;
+  }
+
   save(eventId: string, id: string | null, input: unknown, actor: Actor): EventDesign {
     const event = this.editableEvent(eventId);
     const existing = id ? this.row(id) : null;
