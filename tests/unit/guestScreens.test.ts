@@ -77,7 +77,7 @@ describe('more than one set of prints', () => {
     const p = c.products.save(null, { name: 'DEMO strips', description: '', kind: 'strip', formatId: t.formatId, priceCentavos: 18000, copies: 2 }, actor);
     c.products.setStatus(p.id, 'active', actor);
     const s = c.sessions.start(t.id, p.id);
-    expect(c.printing.plan(s.sessionId)).toEqual({ copies: 2, perSheet: null });
+    expect(c.printing.plan(s.sessionId)).toEqual({ copies: 2, perSheet: 2 });
     for (let i = 1; i <= s.config.shotsToTake; i++) c.sessions.savePhoto(s.sessionId, i, jpeg());
     c.sessions.complete(s.sessionId, none, png(600, 1800), 3);
     const d = c.sessions.get(s.sessionId);
@@ -85,6 +85,23 @@ describe('more than one set of prints', () => {
     const sale = toRecord(c.repos.sessions.get(s.sessionId)!);
     expect([sale.priceCentavos, sale.copies, sale.productName]).toEqual([54000, 6, 'DEMO strips']);
     expect(c.printing.guestState(s.sessionId)).toBe('none');
+  });
+
+  it('shows and prints two strips a set, even when the product says 1 copy', async () => {
+    const c = testContainer();
+    const t = strip(c);
+    const p = c.products.save(null, { name: 'DEMO strips', description: '', kind: 'strip', formatId: t.formatId, priceCentavos: 18000, copies: 1 }, actor);
+    c.products.setStatus(p.id, 'active', actor);
+    const s = c.sessions.start(t.id, p.id);
+    expect(c.printing.plan(s.sessionId)).toEqual({ copies: 2, perSheet: 2 }); // no printer chosen yet
+    c.printing.attach({ list: async () => [{ name: 'Canon_SELPHY_CP1500', displayName: 'Canon SELPHY CP1500', description: '', isDefault: true, status: '' }], print: async () => {} }, () => {});
+    const [printer] = await c.printing.addPrinter('Canon_SELPHY_CP1500', actor);
+    c.printing.setRoutes('tourist', [{ formatId: t.formatId, printerId: printer!.id }], actor);
+    expect(c.printing.plan(s.sessionId)).toEqual({ copies: 2, perSheet: 2 });
+    for (let i = 1; i <= s.config.shotsToTake; i++) c.sessions.savePhoto(s.sessionId, i, jpeg());
+    c.sessions.complete(s.sessionId, none, png(600, 1800), 2);
+    const job = c.printing.jobsForSession(s.sessionId).find((j) => j.reason === 'session') ?? c.printing.printSession(s.sessionId, 'session', actor);
+    expect(job.sheets).toBe(2); // two sets, two sheets
   });
 
   it('is only for products', () => {

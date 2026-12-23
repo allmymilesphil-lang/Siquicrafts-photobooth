@@ -271,6 +271,7 @@ export class PrintService {
     const product = s.product_id ? this.repos.products.get(s.product_id) : undefined;
     const config = sessionConfigSchema.parse(JSON.parse(s.session_config_json));
     const copies = copiesOverride ?? (product ? Number(product.copies) * Number(s.quantity ?? 1) : Math.max(1, config.printQuantity));
+    const sets = product && !copiesOverride ? Number(s.quantity ?? 1) : 1;
     const perSheet = perSheetOf(route.profile);
     const id = randomUUID();
     this.repos.db.transaction(() => {
@@ -280,7 +281,8 @@ export class PrintService {
         printerId: route.printerId,
         profileId: route.profile.id,
         copies,
-        sheets: Math.ceil(copies / perSheet),
+        // Every set a guest pays for gets its own whole sheets.
+        sheets: Math.ceil(copies / sets / perSheet) * sets,
         reason,
         at: new Date().toISOString()
       });
@@ -290,7 +292,11 @@ export class PrintService {
     return toJob(this.repos.printing.job(id)!);
   }
 
-  /** What the guest gets for one set of this session's design, for the "Happy with it?" screen. */
+  /**
+   * What the guest gets for one set of this session's design, for the "Happy with it?" screen. A sheet is always printed
+   * full, so one "copy" of a strip still gives two strips. Without a chosen printer, 2×6 strips count as two per sheet:
+   * that is how every strip setup here prints them.
+   */
   plan(sessionId: string): PrintPlan {
     const s = this.repos.sessions.get(sessionId);
     const v = s?.template_version_id ? this.repos.templates.getVersion(s.template_version_id) : undefined;
@@ -299,7 +305,9 @@ export class PrintService {
     const route = this.resolveRoute(s.mode === 'event' && s.event_id ? s.event_id : 'tourist', tpl.format_id);
     const product = s.product_id ? this.repos.products.get(s.product_id) : undefined;
     const config = sessionConfigSchema.parse(JSON.parse(s.session_config_json));
-    return { copies: product ? Number(product.copies) : Math.max(1, config.printQuantity), perSheet: route ? perSheetOf(route.profile) : null };
+    const perSheet = route ? perSheetOf(route.profile) : tpl.format_id === this.stripFormat()?.id ? 2 : null;
+    const copies = product ? Number(product.copies) : Math.max(1, config.printQuantity);
+    return { copies: Math.ceil(copies / (perSheet ?? 1)) * (perSheet ?? 1), perSheet };
   }
 
   /** Where the first print of a session is in the queue. "Sent" is all macOS tells us; nothing here claims it came out. */
@@ -309,11 +317,13 @@ export class PrintService {
     return job.status === 'pending' ? 'waiting' : job.status === 'processing' ? 'sending' : job.status === 'completed' ? 'sent' : 'failed';
   }
 
+  private stripFormat() {
+    return this.repos.templates.listFormats().find((f) => f.kind === 'strip' && Math.abs(f.widthMm - 50.8) < 0.5 && Math.abs(f.heightMm - 152.4) < 0.5);
+  }
+
   /** The 2×6 strip print size and the Tourist Mode printer chosen for it (used for app print orders). */
   stripRoute(): { formatId: string; printerId: string; profile: ProfileRow } | null {
-    const strip = this.repos.templates
-      .listFormats()
-      .find((f) => f.kind === 'strip' && Math.abs(f.widthMm - 50.8) < 0.5 && Math.abs(f.heightMm - 152.4) < 0.5);
+    const strip = this.stripFormat();
     if (!strip) return null;
     const r = this.resolveRoute('tourist', strip.id);
     return r ? { formatId: strip.id, ...r } : null;

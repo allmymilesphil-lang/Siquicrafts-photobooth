@@ -94,7 +94,7 @@ export const completeSessionSchema = z.object({
 
 export const changeDesignSchema = z.object({ sessionId: idSchema, templateId: idSchema });
 
-/** What will come out of the printer for one set. `perSheet` is null when no printer is chosen for this print size. */
+/** What will come out of the printer for one set, in whole sheets. `perSheet` is null when it isn't known yet. */
 export interface PrintPlan {
   copies: number;
   perSheet: number | null;

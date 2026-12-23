@@ -38,7 +38,7 @@ export function CheckScreen({
   const strip = isStrip(l);
   const product = session.product;
   const total = (plan?.copies ?? product?.copies ?? 1) * quantity;
-  const twoUp = strip && plan?.perSheet === 2 && plan.copies >= 2;
+  const twoUp = strip && plan?.perSheet === 2;
   const unit = `${strip ? 'strip' : 'print'}${total === 1 ? '' : 's'}`;
   return (
     <div className="ks ks--split">

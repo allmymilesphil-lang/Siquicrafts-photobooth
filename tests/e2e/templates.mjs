@@ -545,6 +545,9 @@ try {
   await kiosk2.getByRole('heading', { name: 'Make it yours' }).waitFor({ timeout: 90_000 });
   await kiosk2.getByRole('button', { name: 'See my print' }).click();
   await kiosk2.getByRole('heading', { name: 'Happy with it?' }).waitFor();
+  // The product says 1 copy, but a sheet always holds two strips: show both
+  await kiosk2.getByText('One sheet makes two matching strips').waitFor();
+  assert.equal(await kiosk2.locator('.check__paper img').count(), 2, 'both strips are shown');
   // Two sets cost twice as much; back to one
   await kiosk2.getByText('₱200.00').waitFor();
   await kiosk2.getByRole('button', { name: 'More' }).click();
