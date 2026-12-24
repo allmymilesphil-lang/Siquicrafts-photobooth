@@ -30,6 +30,8 @@ export class KioskService {
       customerAppEnabled: !!this.settings.get('cloud').appPageUrl && !!this.repos.delivery.link(),
       creditsEnabled: !!this.repos.delivery.link(),
       passportStamp: kiosk.passportStamp && (!ev || ev.status !== 'active' || ev.booth.passportStamp),
+      voice: kiosk.voice,
+      voiceName: kiosk.voiceName,
       movingClip: kiosk.movingClip && !!this.repos.delivery.link(),
       stampPlace: ev && ev.status === 'active' ? ev.name.slice(0, 40) : kiosk.stampPlace
     };

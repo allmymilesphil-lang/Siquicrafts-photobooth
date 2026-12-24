@@ -34,7 +34,9 @@ export function KioskApp() {
   /** Pictures of the designs on offer, for the welcome screen. */
   const [designs, setDesigns] = useState<string[]>([]);
   const [largeText, setLargeText] = useState(false);
-  const [sound, setSound] = useState(false);
+  /** Off or on by this guest; null = as set in the admin (on when the booth has a voice). */
+  const [soundChoice, setSoundChoice] = useState<boolean | null>(null);
+  const sound = soundChoice ?? config?.voice ?? false;
   const [resumeId, setResumeId] = useState<string | null>(null);
   const [resumed, setResumed] = useState<ResumedSession | null>(null);
   const declined = useRef(new Set<string>());
@@ -144,6 +146,7 @@ export function KioskApp() {
     setInterrupted(null);
     setStillThere(false);
     setLargeText(false);
+    setSoundChoice(null);
     setScreen('welcome');
   }, []);
 
@@ -179,7 +182,7 @@ export function KioskApp() {
                 type="button"
                 aria-pressed={sound}
                 onClick={() => {
-                  setSound(!sound);
+                  setSoundChoice(!sound);
                   if (!sound) beep(660);
                 }}
               >
