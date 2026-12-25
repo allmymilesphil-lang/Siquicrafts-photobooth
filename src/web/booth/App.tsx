@@ -181,6 +181,7 @@ export function App() {
         token={screen.token}
         onHome={() => setScreen({ kind: 'home' })}
         onEdit={(template, design) => setScreen({ kind: 'edit', template, design, token: screen.token })}
+        onReuse={(template, design) => setScreen({ kind: 'edit', template, design: { ...design }, token: null })}
       />
     );
 
@@ -753,12 +754,15 @@ function PassView({
   catalog,
   token,
   onHome,
-  onEdit
+  onEdit,
+  onReuse
 }: {
   catalog: AppCatalog;
   token: string;
   onHome: () => void;
   onEdit: (t: CatalogTemplate, d: PassDesign) => void;
+  /** Start a new pass with a copy of this pass's design (the old pass is not changed). */
+  onReuse: (t: CatalogTemplate, d: PassDesign) => void;
 }) {
   const [info, setInfo] = useState<PassInfo | 'loading' | 'error' | 'missing'>('loading');
   const [qr, setQr] = useState<string | null>(null);
@@ -836,6 +840,17 @@ function PassView({
             <p className="muted">Your session is done. Your photo appears here as soon as the booth uploads it, usually within a few minutes.</p>
           )}
         </div>
+        {template && images && info.design && (
+          <div className="card">
+            <h2>Your design: {designName(template, info.design)}</h2>
+            <Preview template={template} design={info.design} images={images} stickerImgs={stickerImgs} stamp={stamp} maxHeight={420} />
+            <button type="button" className="btn pri" onClick={() => onReuse(template, info.design!)}>
+              Use this design again
+            </button>
+            <p className="muted small">Makes a new Session Pass with the same design. You can still change it first.</p>
+          </div>
+        )}
+        {info.design && !template && <p className="msg">This design is no longer offered. You can choose another one at the booth.</p>}
       </Shell>
     );
 
